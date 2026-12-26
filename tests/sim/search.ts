@@ -9,7 +9,7 @@ export type Script = [Buttons, Buttons][];
 export type Search = {
   /** The same seed always gives the same search. */
   seed: number;
-  /** How many steps to play in all. A search takes about 50,000 a second. */
+  /** How many steps to play in all. A search plays some 15,000 to 30,000 a second. */
   steps: number;
   /** Where to begin: what this leads to. So a long room can be searched part by part. It is in the script that is returned. */
   after?: Script;
