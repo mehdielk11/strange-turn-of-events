@@ -1,5 +1,6 @@
 import type { Session } from '../net/session';
 import { INPUT_DELAY } from '../net/tuning';
+import type { Scene } from '../render/scene';
 import type { Buttons } from '../sim/buttons';
 import { greyRoom } from '../sim/room';
 import { DT } from '../sim/tuning';
@@ -16,7 +17,12 @@ export type Grey = {
   readonly view: WorldView;
   /** Fingerprints of this run by tick, each taken when nothing before that tick could change any more. */
   readonly prints: ReadonlyMap<number, number>;
-  /** This window's player presses their half of the script from tick `from` of this run on. The keys no longer count. */
+  /** Every frame that was both played and drawn: the time it was for, in ms since 1970, and the tick it got to. */
+  readonly frames: readonly { at: number; tick: number }[];
+  /**
+   * This window's player presses their half of the script from tick `from` of this run on. The keys no longer count.
+   * From then on the game catches up after a pause, where real play drops all but a few ticks of the time.
+   */
   press(script: Script, from: number): void;
 };
 
@@ -26,17 +32,28 @@ declare global {
   }
 }
 
-/** Sets `window.__grey`. Returns what to call every frame in place of `session.frame`. */
-export function addTestHook(session: Session, world: SimWorld, player: 0 | 1): Session['frame'] {
+/** Sets `window.__grey` and watches what `scene` draws. Returns what to call every frame in place of `session.frame`. */
+export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, scene: Scene): Session['frame'] {
   let run = session['run'];
   const prints = new Map<number, number>();
   let playing: { script: Script; from: number } | null = null;
   let last: number | null = null;
 
+  const frames: Grey['frames'][number][] = [];
+  /** The frame that was played but not drawn yet. */
+  let undrawn: Grey['frames'][number] | null = null;
+  const draw = scene.draw.bind(scene);
+  scene.draw = (...args) => {
+    draw(...args);
+    if (undrawn) frames.push(undrawn);
+    undrawn = null;
+  };
+
   window.__grey = {
     run: runScript,
     stats: session.stats,
     prints,
+    frames,
     get view() {
       return world.view();
     },
@@ -48,7 +65,8 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1): S
   return (local, at = performance.timeOrigin + performance.now()) => {
     const since = last ?? at;
     last = at;
-    // All ticks that run in one call get the same buttons. In parts shorter than a tick, each tick gets its own.
+    // All ticks that run in one call get the same buttons. In parts shorter than a tick, each tick gets its own. This
+    // also gets round the session's limit on ticks per call, so a script catches up after a pause and real play does not.
     const parts = playing ? Math.floor((at - since) / (DT * 1000)) + 1 : 1;
     for (let i = 1; i <= parts; i++) {
       const buttons = playing ? (playing.script[session['run'].tick + INPUT_DELAY - playing.from]?.[player] ?? 0) : local;
@@ -60,6 +78,7 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1): S
       playing = null;
     }
     run = session['run'];
+    undrawn = { at, tick: run.tick };
     // The first one stays: after a repair the session has the partner's.
     for (const [tick, print] of run.prints) if (!prints.has(tick)) prints.set(tick, print);
   };

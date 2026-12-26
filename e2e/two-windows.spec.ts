@@ -66,7 +66,8 @@ test('two windows at 100 ms ping and 2% loss finish the bell lift, 0 mismatches'
     // Without a mismatch, ticks are only run again after a wrong guess.
     expect(stats.replayed, `${name}: ticks replayed`).toBeGreaterThan(0);
     expect(stats.pingMs, `${name}: ping`).toBeGreaterThan(95);
-    expect(lost, `${name}: messages lost`).toBeGreaterThan(0);
+    // About 25 at 2%. A pause can look like one or two.
+    expect(lost, `${name}: messages lost`).toBeGreaterThanOrEqual(10);
     // Both windows, and a world that played the same buttons without lag, at the same confirmed ticks.
     const prints = (await printsOf(page)).filter(([tick]) => tick <= expected.at(-1)![0]);
     expect(prints, `${name}: fingerprints by tick`).toEqual(expected);

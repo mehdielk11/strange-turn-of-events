@@ -16,6 +16,11 @@ export default defineConfig({
     headless: false,
     viewport: null,
   },
+  // The speed checks must have the computer to themselves: when all are run, they wait until the others are done.
+  projects: [
+    { name: 'checks', testIgnore: '**/speed.spec.ts' },
+    { name: 'speed', testMatch: '**/speed.spec.ts', dependencies: ['checks'] },
+  ],
   webServer: {
     command: `npx vite --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,

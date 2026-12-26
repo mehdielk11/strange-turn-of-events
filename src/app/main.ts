@@ -132,7 +132,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
   window.addEventListener('blur', () => other.tell(false, 0), { signal: playing.signal });
 
   const showNumbers = numbersFor(session);
-  const runFrame = testHook?.addTestHook(session, world, player) ?? session.frame.bind(session);
+  const runFrame = testHook?.addTestHook(session, world, player, scene) ?? session.frame.bind(session);
   let last = performance.now();
   const frame = (time: number): void => {
     request = requestAnimationFrame(frame);

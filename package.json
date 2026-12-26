@@ -7,8 +7,8 @@
     "build": "vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test same-result two-windows",
-    "e2e:speed": "playwright test speed --workers=1"
+    "e2e": "playwright test --project=checks",
+    "e2e:speed": "playwright test --project=speed --no-deps"
   },
   "dependencies": {
     "@dimforge/rapier2d-deterministic-compat": "0.21.0",

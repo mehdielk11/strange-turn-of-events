@@ -52,7 +52,8 @@ Moving a slider in one window sets both.
   is a friend nearby, 100 is one far away, 150 and more is one on another continent.
 - **Loss** is how many messages never arrive. A good connection loses almost none; 2% is bad wifi.
 
-Your own hero answers your keys equally fast at any setting. With a high ping your partner may be corrected now and
+Your own hero answers your keys equally fast at almost any setting. Only with both sliders near their far end does the
+game stop for a moment now and then, to wait for the other player. With a high ping your partner may be corrected now and
 then: **replayed/s** counts the steps the game had to work out again because your partner did something unexpected.
 
 ## Checks
@@ -74,14 +75,14 @@ two windows finish the room in step at 100 ms ping and 2% loss, and that closing
 Laptop with an Intel Core i7-11370H, Intel Iris Xe and NVIDIA GeForce RTX 3050 graphics, 16 GB memory, a 1920 x 1080
 screen at 60 Hz, Windows 11, Chrome 158, on 26 December 2026.
 
-| | Measured, 8 runs | Limit |
+| | Measured | Limit |
 |---|---|---|
 | One step of the game (there are 60 a second), usually | 0.04 to 0.05 ms | 2 ms |
 | Working out 10 steps again, 99 times in 100 | under 1.5 to 1.7 ms | 8 ms |
-| Frames a second at 100 ms ping and 2% loss, both windows | 51.5 to 56.6 | 58/60 of an empty page |
-| Frames a second of an empty page at the same moment | 51.5 to 56.6 | |
+| Frames a second that the game plays and draws, in both windows at 100 ms ping and 2% loss | 53.7 to 56.4 | 58/60 of an empty page |
+| Frames a second of an empty page at the same moment | 53.9 to 56.4 | |
 
-The first second of play is left out of the first two.
+The first two are from 14 runs, without the first second of play. The frames are from 7 runs.
 
 **These numbers were taken while the screen was locked and off.** Chrome then has no real screen to keep time with. So
 the frame rate shows that the game keeps up with an empty page, but not yet how it runs on a lit screen. Run
@@ -91,4 +92,5 @@ the frame rate shows that the game keeps up with an empty page, but not yet how 
 
 - Apple computers, and any browser other than Chrome on Windows
 - A real internet connection: the slow line is imitated on one computer
+- Two different computers giving the same result: so far it was always the same computer
 - 144 Hz screens, and any other than the 60 Hz screen above

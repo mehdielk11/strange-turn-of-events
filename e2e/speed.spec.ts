@@ -1,5 +1,7 @@
 import { chromium, expect, test, type Page } from '@playwright/test';
-import { MAX_GUESSED } from '../src/net/tuning';
+import type { Grey } from '../src/app/testHook';
+import { MAX_GUESSED, MAX_TICKS_PER_FRAME } from '../src/net/tuning';
+import { DT } from '../src/sim/tuning';
 import { openGame, press, randomPlay, setLag, watchErrors } from './helpers';
 
 // Run these alone, on a computer that is doing nothing else: npm run e2e:speed
@@ -73,22 +75,39 @@ test('speed: median step < 2 ms, 99th percentile 10-step replay < 8 ms', async (
 
 const SECONDS = 20;
 
-/** Counts the page's animation frames for that long. */
-const countFrames = (page: Page): Promise<{ rate: number; longest: number }> =>
-  page.evaluate(
-    (ms) =>
-      new Promise((resolve) => {
-        const times: number[] = [];
-        const frame = (time: number): void => {
-          times.push(time);
-          if (time - times[0] < ms) return void requestAnimationFrame(frame);
-          const longest = Math.max(...times.slice(1).map((t, i) => t - times[i]));
-          resolve({ rate: ((times.length - 1) * 1000) / (time - times[0]), longest });
-        };
-        requestAnimationFrame(frame);
-      }),
-    SECONDS * 1000,
-  );
+declare global {
+  interface Window {
+    /** When the empty page had its frames. */
+    __empty: number[];
+  }
+}
+
+/** Has an empty page note the time of each of its frames, on the same clock as the game does. */
+const watchEmpty = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    window.__empty = [];
+    const frame = (time: number): void => {
+      window.__empty.push(performance.timeOrigin + time);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+
+/** Frames a second in the time that was watched, and the longest time without one, in ms. */
+function rateOf(times: number[], from: number, to: number): { rate: number; longest: number } {
+  const edges = [from, ...times, to];
+  return { rate: (times.length * 1000) / (to - from), longest: Math.max(...edges.slice(1).map((t, i) => t - edges[i])) };
+}
+
+/**
+ * Ticks that passed from the first frame to the last, as a share of those that the time between the frames should
+ * bring. That goes by time and not by number of frames, so it holds at any refresh rate. After a pause no more ticks are
+ * due than real play would run.
+ */
+function clockOf(frames: Grey['frames']): number {
+  const due = frames.slice(1).reduce((sum, { at }, i) => sum + Math.min((at - frames[i].at) / 1000 / DT, MAX_TICKS_PER_FRAME), 0);
+  return (frames.at(-1)!.tick - frames[0].tick) / due;
+}
 
 test('speed: at least 58 frames per second over 20 s, both windows open', async ({ context }) => {
   const errors = watchErrors(context);
@@ -97,16 +116,33 @@ test('speed: at least 58 frames per second over 20 s, both windows open', async 
   const other = await chromium.launch({ channel: 'chrome', headless: false });
   try {
     const empty = await other.newPage();
+    await watchEmpty(empty);
     const windows = await openGame(context);
     await setLag(windows, 100, 2);
     await press(windows, randomPlay((SECONDS + 10) * 60));
     await empty.waitForTimeout(2000);
 
-    const [screen, ...game] = await Promise.all([empty, ...windows].map(countFrames));
+    const from = Date.now();
+    const to = from + SECONDS * 1000;
+    const watched = (at: number): boolean => at >= from && at < to;
+    await empty.waitForTimeout(SECONDS * 1000 + 500);
+    const screen = rateOf((await empty.evaluate(() => window.__empty)).filter(watched), from, to);
+    // The frames that the game itself played and drew, not those that the page could have had.
+    const games = await Promise.all(
+      windows.map(async (page) => {
+        const frames = (await page.evaluate(() => window.__grey!.frames)).filter(({ at }) => watched(at));
+        return { ...rateOf(frames.map(({ at }) => at), from, to), clock: clockOf(frames) };
+      }),
+    );
+
     const inWords = ({ rate, longest }: typeof screen): string => `${rate.toFixed(1)} a second, longest ${Math.round(longest)} ms`;
-    console.log(`frames: empty page ${inWords(screen)}; player 1 ${inWords(game[0])}; player 2 ${inWords(game[1])}`);
+    const players = games.map((g, i) => `player ${i + 1} ${inWords(g)}, clock ${(100 * g.clock).toFixed(1)}%`);
+    console.log(`frames: empty page ${inWords(screen)}; ${players.join('; ')}`);
     if (screen.longest > 100) console.log('The empty page stood still too: is the screen off or locked, or the computer busy?');
-    for (const { rate } of game) expect(rate).toBeGreaterThanOrEqual((screen.rate * 58) / 60);
+    for (const [i, { rate, clock }] of games.entries()) {
+      expect(rate, `player ${i + 1}: frames a second`).toBeGreaterThanOrEqual((screen.rate * 58) / 60);
+      expect(clock, `player ${i + 1}: game time that passed, as a share of real time`).toBeGreaterThanOrEqual(0.95);
+    }
     for (const page of windows) expect(await page.evaluate(() => window.__grey!.stats.replayed)).toBeGreaterThan(0);
   } finally {
     await other.close();
