@@ -1,0 +1,119 @@
+import { expect, test } from 'vitest';
+import { isMessage, LagLink, type Link, type Message } from '../../src/net/link';
+
+/** A lagging link whose far end notes when each message (told apart by its run) comes out. */
+function lagging(seed = 1) {
+  const clock = { ms: 0 };
+  const out: { run: number; at: number }[] = [];
+  let receive: ((m: Message) => void) | undefined;
+  let closed = false;
+  const inner: Link = {
+    send: (m) => out.push({ run: m.run, at: clock.ms }),
+    onMessage: (cb) => (receive = cb),
+    close: () => (closed = true),
+  };
+  const link = new LagLink(inner, () => clock.ms, seed);
+  /** Sends one message per ms, pumping each ms, then waits for the rest. */
+  const sendMany = (count: number) => {
+    for (let run = 0; run < count + 1000; run++) {
+      clock.ms = run;
+      if (run < count) link.send({ t: 'hello', run });
+      link.pump();
+    }
+    return out;
+  };
+  return { link, clock, out, sendMany, receive: (m: Message) => receive?.(m), isClosed: () => closed };
+}
+
+test('without lag everything arrives at the next pump, in order', () => {
+  const { link, out } = lagging();
+  for (let run = 0; run < 5; run++) link.send({ t: 'hello', run });
+  expect(out).toEqual([]);
+  link.pump();
+  expect(out.map((o) => o.run)).toEqual([0, 1, 2, 3, 4]);
+});
+
+test('messages arrive after the one-way time, not before', () => {
+  const { link, clock, out } = lagging();
+  link.oneWayMs = 50;
+  link.send({ t: 'hello', run: 1 });
+  clock.ms = 49;
+  link.pump();
+  expect(out).toEqual([]);
+  clock.ms = 50;
+  link.pump();
+  link.pump();
+  expect(out).toEqual([{ run: 1, at: 50 }]);
+});
+
+test('jitter adds up to its own length and changes the order', () => {
+  const { link, sendMany } = lagging();
+  link.oneWayMs = 50;
+  link.jitterMs = 30;
+  const out = sendMany(1000);
+  expect(out).toHaveLength(1000);
+  const delays = out.map((o) => o.at - o.run);
+  expect(Math.min(...delays)).toBeGreaterThanOrEqual(50);
+  expect(Math.min(...delays)).toBeLessThan(53);
+  expect(Math.max(...delays)).toBeLessThanOrEqual(80);
+  expect(Math.max(...delays)).toBeGreaterThan(77);
+  expect(out.map((o) => o.run)).not.toEqual([...out.map((o) => o.run)].sort((a, b) => a - b));
+});
+
+test('loss drops that share of the messages, the same ones for the same seed', () => {
+  const lost = (seed: number, loss: number) => {
+    const { link, sendMany } = lagging(seed);
+    link.loss = loss;
+    return sendMany(5000).map((o) => o.run);
+  };
+  expect(lost(1, 0)).toHaveLength(5000);
+  expect(lost(1, 1)).toHaveLength(0);
+  const some = lost(1, 0.1);
+  expect(some.length).toBeGreaterThan(4400);
+  expect(some.length).toBeLessThan(4600);
+  expect(lost(1, 0.1)).toEqual(some);
+  expect(lost(2, 0.1)).not.toEqual(some);
+});
+
+test('incoming messages pass straight through; closing drops what is under way', () => {
+  const { link, receive, out, isClosed } = lagging();
+  const got: Message[] = [];
+  link.onMessage((m) => got.push(m));
+  receive({ t: 'hello', run: 3 });
+  expect(got).toEqual([{ t: 'hello', run: 3 }]);
+  link.send({ t: 'hello', run: 4 });
+  link.close();
+  link.pump();
+  expect(out).toEqual([]);
+  expect(isClosed()).toBe(true);
+});
+
+test.each<[string, unknown, boolean]>([
+  ['hello', { t: 'hello', run: 1 }, true],
+  ['inputs', { t: 'inputs', run: 1, last: 3, buttons: [0, 127], ack: 2 }, true],
+  ['inputs with a lead', { t: 'inputs', run: 1, last: 3, buttons: [0], ack: 2, lead: -1.5 }, true],
+  ['print', { t: 'print', run: 1, tick: 30, value: 0xffffffff }, true],
+  ['state', { t: 'state', run: 1, tick: 30, data: new Uint8Array(3) }, true],
+  ['nothing', undefined, false],
+  ['null', null, false],
+  ['text', 'hello', false],
+  ['an unknown kind', { t: 'bye', run: 1 }, false],
+  ['no run', { t: 'hello' }, false],
+  ['a run that is no number', { t: 'hello', run: NaN }, false],
+  ['a run with no next one', { t: 'hello', run: Number.MAX_SAFE_INTEGER }, false],
+  ['a negative run', { t: 'hello', run: -1 }, false],
+  ['no buttons', { t: 'inputs', run: 1, last: 3, buttons: [], ack: 2 }, false],
+  ['more buttons than 20', { t: 'inputs', run: 1, last: 30, buttons: Array(21).fill(0), ack: 2 }, false],
+  ['buttons before tick 0', { t: 'inputs', run: 1, last: 1, buttons: [0, 0, 0], ack: 2 }, false],
+  ['an unknown button', { t: 'inputs', run: 1, last: 3, buttons: [128], ack: 2 }, false],
+  ['half a button', { t: 'inputs', run: 1, last: 3, buttons: [0.5], ack: 2 }, false],
+  ['buttons that are no list', { t: 'inputs', run: 1, last: 3, buttons: 'ab', ack: 2 }, false],
+  ['a hole in the list', { t: 'inputs', run: 1, last: 3, buttons: Array(2), ack: 2 }, false],
+  ['no ack', { t: 'inputs', run: 1, last: 3, buttons: [0] }, false],
+  ['an endless lead', { t: 'inputs', run: 1, last: 3, buttons: [0], ack: 2, lead: Infinity }, false],
+  ['half a tick', { t: 'print', run: 1, tick: 1.5, value: 1 }, false],
+  ['too large a print', { t: 'print', run: 1, tick: 30, value: 2 ** 32 }, false],
+  ['a state that is no bytes', { t: 'state', run: 1, tick: 30, data: [1, 2] }, false],
+])('%s: a proper message or not', (_name, m, ok) => {
+  expect(isMessage(m)).toBe(ok);
+});

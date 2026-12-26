@@ -1,0 +1,108 @@
+import { Btn } from '../sim/buttons';
+import { MAX_BUTTONS } from './tuning';
+
+/** Messages may be lost, late, repeated or out of order. */
+export interface Link {
+  send(m: Message): void;
+  onMessage(cb: (m: Message) => void): void;
+  close(): void;
+}
+
+/** `run` names one shared start from tick 0; messages of other runs are left over from before a restart. */
+export type Message =
+  | { t: 'hello'; run: number }
+  /**
+   * `buttons` are the sender's for the ticks up to and including `last`; `ack` is the last tick up to which it knows
+   * all of the receiver's. `lead` is how many ticks the sender was ahead of the receiver on average, going by the
+   * receiver's messages as they arrived; it is left out until there have been any.
+   */
+  | { t: 'inputs'; run: number; last: number; buttons: number[]; ack: number; lead?: number }
+  /** Fingerprint of the world before `tick`, with all buttons up to there known. */
+  | { t: 'print'; run: number; tick: number; value: number }
+  /** The world before `tick`. Its print is always sent as well. */
+  | { t: 'state'; run: number; tick: number; data: Uint8Array };
+
+const ALL_BUTTONS = Object.values(Btn).reduce((all, bit) => all | bit, 0);
+
+/** Whether `n` is a whole number from 0 to `max`; the default leaves room to count on. */
+const isCount = (n: unknown, max = 2 ** 52): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
+
+/** Whether something that came over a link has the form of a message. */
+export function isMessage(m: unknown): m is Message {
+  if (typeof m !== 'object' || m === null) return false;
+  const { t, run, last, buttons, ack, lead, tick, value, data } = m as Record<string, unknown>;
+  if (!isCount(run)) return false;
+  switch (t) {
+    case 'hello':
+      return true;
+    case 'inputs':
+      return (
+        Array.isArray(buttons) &&
+        buttons.length > 0 &&
+        buttons.length <= MAX_BUTTONS &&
+        // Array.from, as every() would pass over holes.
+        Array.from(buttons).every((b) => isCount(b, ALL_BUTTONS)) &&
+        isCount(last) &&
+        last >= buttons.length - 1 &&
+        isCount(ack) &&
+        (lead === undefined || Number.isFinite(lead))
+      );
+    case 'print':
+      return isCount(tick) && isCount(value, 0xffff_ffff);
+    case 'state':
+      return isCount(tick) && data instanceof Uint8Array;
+    default:
+      return false;
+  }
+}
+
+/** Makes what is sent through it late and partly lost, like a bad connection. Incoming messages pass straight through. */
+export class LagLink implements Link {
+  oneWayMs = 0;
+  /** Each message takes up to this much longer than `oneWayMs`, so they can overtake each other. */
+  jitterMs = 0;
+  /** Share of the messages lost, 0 to 1. */
+  loss = 0;
+  private readonly inner: Link;
+  private readonly now: () => number;
+  private seed: number;
+  /** Ordered by when they are due. */
+  private underWay: { due: number; m: Message }[] = [];
+
+  constructor(inner: Link, now: () => number, seed: number) {
+    this.inner = inner;
+    this.now = now;
+    this.seed = seed | 0;
+  }
+
+  send(m: Message): void {
+    const lost = this.random() < this.loss;
+    const due = this.now() + this.oneWayMs + this.random() * this.jitterMs;
+    if (lost) return;
+    const after = this.underWay.findIndex((other) => other.due > due);
+    this.underWay.splice(after < 0 ? this.underWay.length : after, 0, { due, m });
+  }
+
+  /** Delivers what is due. */
+  pump(): void {
+    const now = this.now();
+    while (this.underWay.length > 0 && this.underWay[0].due <= now) this.inner.send(this.underWay.shift()!.m);
+  }
+
+  onMessage(cb: (m: Message) => void): void {
+    this.inner.onMessage(cb);
+  }
+
+  close(): void {
+    this.underWay = [];
+    this.inner.close();
+  }
+
+  /** From 0 up to but not including 1 (mulberry32). */
+  private random(): number {
+    this.seed = (this.seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(this.seed ^ (this.seed >>> 15), 1 | this.seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  }
+}

@@ -1,0 +1,389 @@
+import type { Buttons } from '../sim/buttons';
+import { fingerprint } from '../sim/math';
+import { DT } from '../sim/tuning';
+import type { SimWorld } from '../sim/world';
+import { isMessage, type Link, type Message } from './link';
+import * as T from './tuning';
+
+export type Status = 'waiting' | 'playing' | 'stalled';
+
+type InputsMessage = Extract<Message, { t: 'inputs' }>;
+type StateMessage = Extract<Message, { t: 'state' }>;
+
+const TICK_MS = DT * 1000;
+
+/** Everything that starts afresh with a new run. */
+class Run {
+  /** The next tick to run. */
+  tick = 0;
+  /** Own buttons by tick, known up to `tick` + INPUT_DELAY - 1. */
+  readonly own = new Map<number, Buttons>();
+  /** The partner's buttons by tick, as far as they were heard. */
+  readonly theirs = new Map<number, Buttons>();
+  /** All of the partner's buttons are known up to this tick. */
+  confirmed = T.INPUT_DELAY - 1;
+  /** The partner knows all of ours up to this tick. */
+  acked = T.INPUT_DELAY - 1;
+  /** The latest tick any of the partner's buttons were heard for. */
+  newestHeard = 0;
+  /** What was taken for the partner's buttons on ticks past `confirmed`. */
+  readonly guesses = new Map<number, Buttons>();
+  /** First tick that ran on a wrong guess. */
+  wrongFrom = Infinity;
+
+  /** The world before each tick. */
+  readonly saves = new Map<number, Uint8Array>();
+  nextPrint = T.PRINT_EVERY;
+  readonly prints = new Map<number, number>();
+  readonly theirPrints = new Map<number, number>();
+  /** The last tick at which the worlds were found to differ. */
+  mismatchAt = 0;
+  /** Tick whose world the partner needs. */
+  stateWanted: number | null = null;
+  repair: StateMessage | null = null;
+
+  /** When the partner was last heard in this run. */
+  heardAt: number | null = null;
+  /** Whether the partner is known to be in this run, rather than only having asked for it. */
+  joined = false;
+  /** Messages in a row that do not fit this run. */
+  strays = 0;
+
+  /** Average ticks by which we were ahead of the partner's messages when they arrived, and what the partner found. */
+  lead: number | null = null;
+  theirLead: number | null = null;
+  lastSkip = -Infinity;
+  /** When the buttons of each tick, not acknowledged yet, were first sent. */
+  readonly sentAt = new Map<number, number>();
+
+  readonly id: number;
+
+  constructor(id: number) {
+    this.id = id;
+    // Nobody can press anything that acts before the delay is over.
+    for (let t = 0; t < T.INPUT_DELAY; t++) {
+      this.own.set(t, 0);
+      this.theirs.set(t, 0);
+    }
+  }
+
+  /** Forgets what is too old to be needed. */
+  prune(): void {
+    const old = this.tick - T.HISTORY;
+    for (const map of [this.own, this.theirs, this.guesses, this.saves, this.prints, this.theirPrints]) map.delete(old);
+  }
+}
+
+/**
+ * One player's copy of the game. It runs ahead on a guess of the partner's buttons and, when the real ones turn out
+ * different, goes back and runs those ticks again.
+ */
+export class Session {
+  /** Totals since the session was made: ticks run again, times it stalled, comparisons that failed. Ping is an average. */
+  readonly stats = { replayed: 0, stalls: 0, mismatches: 0, pingMs: 0 };
+  private readonly world: SimWorld;
+  private readonly link: Link;
+  private readonly player: 0 | 1;
+  private readonly now: () => number;
+  /** The world as it was given to us: every run starts here. */
+  private readonly start: Uint8Array;
+  private run: Run;
+  private stalled = false;
+  private lastFrameAt: number | null = null;
+  /**
+   * Ticks of time not run yet. Starting half way keeps frames that come about one tick apart from running now none,
+   * now two.
+   */
+  private owed = 0.5;
+  /** Buttons seen since the last tick ran. */
+  private pressed: Buttons = 0;
+
+  constructor(opts: { world: SimWorld; link: Link; player: 0 | 1; now: () => number }) {
+    this.world = opts.world;
+    this.link = opts.link;
+    this.player = opts.player;
+    this.now = opts.now;
+    this.start = this.world.save();
+    this.run = new Run(Math.max(0, Math.floor(this.now())));
+    this.link.onMessage((m) => this.receive(m));
+  }
+
+  get status(): Status {
+    const { heardAt } = this.run;
+    if (heardAt === null || this.now() - heardAt >= T.SILENCE_MS) return 'waiting';
+    return this.stalled ? 'stalled' : 'playing';
+  }
+
+  /** Call every animation frame with the buttons held now. They act 2 ticks after the tick the world is at. */
+  frame(local: Buttons): void {
+    const due = this.takeDueTicks();
+    const waiting = this.status === 'waiting';
+    // What is pressed between two ticks, or while stalled, counts for the next tick to run. While the partner is away
+    // there is no play: only what is still held when they return counts.
+    this.pressed = waiting ? local : this.pressed | local;
+    this.correct();
+    if (due > 0) {
+      if (!waiting) this.advance(due, local);
+      this.sendInputs();
+    }
+    this.takePrints();
+    this.sendState();
+  }
+
+  /** Whole ticks of time that passed since the last frame. Those that will not be run now are never caught up. */
+  private takeDueTicks(): number {
+    const now = this.now();
+    this.owed += Math.max(0, now - (this.lastFrameAt ?? now)) / TICK_MS;
+    this.lastFrameAt = now;
+    const due = Math.floor(this.owed);
+    this.owed -= due;
+    return due;
+  }
+
+  private advance(due: number, local: Buttons): void {
+    const { run } = this;
+    const wasStalled = this.stalled;
+    const from = run.tick;
+    let ticks = Math.min(due, T.MAX_TICKS_PER_FRAME);
+    if (this.canRun() && this.shouldSkip()) ticks--;
+    for (; ticks > 0 && this.canRun(); ticks--) {
+      run.own.set(run.tick + T.INPUT_DELAY, this.pressed);
+      this.pressed = local;
+      this.runTick();
+      run.prune();
+    }
+    if (run.tick > from) this.pressed = 0;
+    this.stalled = ticks > 0;
+    if (this.stalled && !wasStalled) this.stats.stalls++;
+  }
+
+  private canRun(): boolean {
+    return this.run.tick - this.run.confirmed <= T.MAX_GUESSED;
+  }
+
+  /** Runs the next tick, on a guess if the partner's buttons for it are not known. */
+  private runTick(): void {
+    const { run, world } = this;
+    const { tick } = run;
+    let theirs: Buttons;
+    if (tick <= run.confirmed) {
+      theirs = run.theirs.get(tick)!;
+    } else {
+      theirs = run.theirs.get(run.confirmed)!;
+      run.guesses.set(tick, theirs);
+    }
+    const own = run.own.get(tick)!;
+    run.saves.set(tick, world.save());
+    world.step(this.player === 0 ? [own, theirs] : [theirs, own]);
+    run.tick++;
+  }
+
+  /** Runs again what ran on a wrong guess, or on a world that had gone wrong. */
+  private correct(): void {
+    const { run } = this;
+    const { repair } = run;
+    run.repair = null;
+    if (repair) {
+      run.prints.set(repair.tick, run.theirPrints.get(repair.tick)!);
+      // Later prints were of the wrong world: they are taken again.
+      run.nextPrint = repair.tick + T.PRINT_EVERY;
+      this.replay(repair.tick, repair.data);
+    } else if (run.wrongFrom < run.tick) {
+      this.replay(run.wrongFrom, run.saves.get(run.wrongFrom)!);
+    }
+    run.wrongFrom = Infinity;
+  }
+
+  private replay(from: number, save: Uint8Array): void {
+    const { run } = this;
+    const present = run.tick;
+    this.world.restore(save);
+    run.tick = from;
+    while (run.tick < present) this.runTick();
+    this.stats.replayed += present - from;
+  }
+
+  /**
+   * Whether to let the partner catch up. Our lead over its messages is made up of how far we are ahead and how long
+   * they took; the partner's lead over ours of the same time minus how far we are ahead.
+   */
+  private shouldSkip(): boolean {
+    const { run } = this;
+    if (run.lead === null || run.theirLead === null) return false;
+    if ((run.lead - run.theirLead) / 2 <= T.MAX_AHEAD || run.tick - run.lastSkip < T.SKIP_EVERY) return false;
+    run.lastSkip = run.tick;
+    return true;
+  }
+
+  private sendInputs(): void {
+    const { run } = this;
+    // Until the partner is known to be in this run, it may not have heard of it.
+    if (!run.joined) this.link.send({ t: 'hello', run: run.id });
+    if (run.heardAt === null) return;
+    const last = this.lastOwn();
+    if (!run.sentAt.has(last) && last > run.acked) run.sentAt.set(last, this.now());
+    this.sendButtons(last);
+    // After a bad spell the partner may lack more than one message holds, and could not go on without the oldest.
+    const newestOfRest = last - T.MAX_BUTTONS;
+    if (newestOfRest > run.acked) this.sendButtons(newestOfRest);
+  }
+
+  /** The last tick for which our buttons are settled. */
+  private lastOwn(): number {
+    return this.run.tick + T.INPUT_DELAY - 1;
+  }
+
+  private sendButtons(last: number): void {
+    const { run } = this;
+    const buttons: Buttons[] = [];
+    for (let t = Math.max(0, last - T.MAX_BUTTONS + 1); t <= last; t++) buttons.push(run.own.get(t)!);
+    const m: InputsMessage = { t: 'inputs', run: run.id, last, buttons, ack: run.confirmed };
+    if (run.lead !== null) m.lead = run.lead;
+    this.link.send(m);
+  }
+
+  /** Takes and sends the fingerprint of each due tick, once nothing before it can change any more. */
+  private takePrints(): void {
+    const { run } = this;
+    while (run.nextPrint < run.tick && run.nextPrint <= run.confirmed + 1) {
+      const tick = run.nextPrint;
+      run.nextPrint += T.PRINT_EVERY;
+      run.prints.set(tick, fingerprint(run.saves.get(tick)!));
+      this.sendPrint(tick);
+      this.compare(tick);
+    }
+  }
+
+  private sendPrint(tick: number): void {
+    this.link.send({ t: 'print', run: this.run.id, tick, value: this.run.prints.get(tick)! });
+  }
+
+  private compare(tick: number): void {
+    const { run } = this;
+    const theirs = run.theirPrints.get(tick);
+    if (theirs === undefined || !run.prints.has(tick) || theirs === run.prints.get(tick)) return;
+    // Once per tick, though the message may come twice. If the state gets lost, the next print shows it.
+    if (tick <= run.mismatchAt) return;
+    run.mismatchAt = tick;
+    this.stats.mismatches++;
+    if (this.player === 0) run.stateWanted = tick;
+  }
+
+  private sendState(): void {
+    const { run } = this;
+    const tick = run.stateWanted;
+    run.stateWanted = null;
+    const data = tick === null ? undefined : run.saves.get(tick);
+    if (tick === null || !data) return;
+    // The partner checks the state against the print, which may have got lost the first time.
+    this.sendPrint(tick);
+    this.link.send({ t: 'state', run: run.id, tick, data });
+  }
+
+  private receive(m: unknown): void {
+    if (!isMessage(m)) return;
+    const { run } = this;
+    if (m.t === 'hello' && m.run > run.id) {
+      this.restart(m.run);
+      this.run.heardAt = this.now();
+    } else if (m.run !== run.id || (m.t === 'hello' && run.joined)) {
+      this.countStray();
+    } else if (this.take(m)) {
+      run.joined = true;
+      run.strays = 0;
+      run.heardAt = this.now();
+    }
+  }
+
+  /**
+   * One message of another run, or a hello after both have started, is only late. Many in a row mean that the partner
+   * was reloaded, or is in another run. It takes part in a new one, as that has a higher number than any before.
+   */
+  private countStray(): void {
+    const { run } = this;
+    // Not joined: our hello is on its way to the partner already.
+    if (!run.joined) return;
+    run.strays++;
+    if (run.strays >= T.MAX_STRAYS) this.restart(run.id + 1);
+  }
+
+  private restart(id: number): void {
+    this.run = new Run(id);
+    this.stalled = false;
+    this.pressed = 0;
+    this.world.restore(this.start);
+  }
+
+  /** Uses a message of this run. False if it cannot be true. */
+  private take(m: Message): boolean {
+    switch (m.t) {
+      case 'hello':
+        return true;
+      case 'inputs':
+        return this.takeInputs(m);
+      case 'print':
+        return this.takePrint(m.tick, m.value);
+      case 'state':
+        return this.takeState(m);
+    }
+  }
+
+  private takeInputs({ last, buttons, ack, lead }: InputsMessage): boolean {
+    const { run } = this;
+    // The partner cannot know buttons we have not pressed, nor have run further than those allow.
+    if (ack > this.lastOwn() || last > this.lastOwn() + T.MAX_GUESSED + T.INPUT_DELAY) return false;
+
+    const first = last - buttons.length + 1;
+    buttons.forEach((b, i) => {
+      if (first + i > run.confirmed) run.theirs.set(first + i, b);
+    });
+    while (run.theirs.has(run.confirmed + 1)) {
+      const tick = ++run.confirmed;
+      if (tick < run.tick && run.guesses.get(tick) !== run.theirs.get(tick)) run.wrongFrom = Math.min(run.wrongFrom, tick);
+    }
+
+    if (ack > run.acked) this.takeAck(ack);
+    if (last >= run.newestHeard) {
+      run.newestHeard = last;
+      const theirTick = last - T.INPUT_DELAY + 1;
+      run.lead = smooth(run.lead, run.tick - theirTick);
+      run.theirLead = lead ?? null;
+    }
+    return true;
+  }
+
+  private takeAck(ack: number): void {
+    const { run } = this;
+    const sentAt = run.sentAt.get(ack);
+    const ping = sentAt === undefined ? Infinity : this.now() - sentAt;
+    // Longer means that the partner was away, not that the connection is slow.
+    // The average starts from the first one.
+    if (ping < T.SILENCE_MS) this.stats.pingMs = smooth(this.stats.pingMs || null, ping);
+    for (let t = run.acked + 1; t <= ack; t++) run.sentAt.delete(t);
+    run.acked = ack;
+  }
+
+  private takePrint(tick: number, value: number): boolean {
+    const { run } = this;
+    // A tick can only be confirmed by the partner once we have pressed our buttons for all before it.
+    if (tick === 0 || tick % T.PRINT_EVERY !== 0 || tick > this.lastOwn() + 1) return false;
+    if (tick <= run.tick - T.HISTORY) return true;
+    run.theirPrints.set(tick, value);
+    this.compare(tick);
+    return true;
+  }
+
+  /** Player 0 is taken to be right. Its state must be of a tick where we differ, and match the print it sent. */
+  private takeState(m: StateMessage): boolean {
+    const { run } = this;
+    const theirs = run.theirPrints.get(m.tick);
+    const ours = run.prints.get(m.tick);
+    if (this.player === 0 || theirs === undefined || ours === undefined) return false;
+    if (theirs !== ours && theirs === fingerprint(m.data)) run.repair = m;
+    return true;
+  }
+}
+
+function smooth(average: number | null, value: number): number {
+  return average === null ? value : average + (value - average) * T.SMOOTHING;
+}
