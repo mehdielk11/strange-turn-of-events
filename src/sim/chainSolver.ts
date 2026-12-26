@@ -63,9 +63,13 @@ export function solveChain(a: End, b: End, over: number, turn: number): { a: num
   }
 
   if (over > 0) {
-    const j = (over * CHAIN_CORRECTION) / DT / invMass;
-    outA -= j * a.invMass;
-    outB -= j * b.invMass;
+    // Only top up to the closing speed the correction asks for: adding it every step would build up.
+    const short = (over * CHAIN_CORRECTION) / DT + outA + outB;
+    if (short > 0) {
+      const j = short / invMass;
+      outA -= j * a.invMass;
+      outB -= j * b.invMass;
+    }
   }
 
   return { a: outA, b: outB };

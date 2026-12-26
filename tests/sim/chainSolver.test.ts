@@ -70,10 +70,7 @@ describe('solveChain', () => {
 
   test('the hoist limit keeps what the ends do together', () => {
     // Closing on each other while sliding fast round the bend: only the sliding is limited.
-    expect(solveChain(end(5), end(-7), 0.1, PI)).toEqual({
-      a: -1 + HOIST_MAX_SPEED - pullIn(0.1) / 2,
-      b: -1 - HOIST_MAX_SPEED - pullIn(0.1) / 2,
-    });
+    expect(solveChain(end(5), end(-7), 0.1, PI)).toEqual({ a: -1 + HOIST_MAX_SPEED, b: -1 - HOIST_MAX_SPEED });
   });
 
   test('a straight chain has no speed limit', () => {
@@ -97,7 +94,7 @@ describe('solveChain', () => {
     expect(solveChain(end(0, ANCHOR), end(30, HEAVY), 0, PI)).toEqual({ a: 0, b: 0 });
     expect(solveChain(end(30, HEAVY), end(0, ANCHOR), 0, PI)).toEqual({ a: 0, b: 0 });
     // Moving inward round the bend is free.
-    expect(solveChain(end(0, ANCHOR), end(-8), 0.2, PI)).toEqual({ a: 0, b: -8 - pullIn(0.2) });
+    expect(solveChain(end(0, ANCHOR), end(-8), 0.2, PI)).toEqual({ a: 0, b: -8 });
   });
 
   test('two ends with invMass 0 are left alone', () => {
@@ -109,10 +106,25 @@ describe('solveChain', () => {
       const still = solveChain(end(0), end(0), 0.1, turn);
       expect(still.a).toBeCloseTo(-pullIn(0.1) / 2);
       expect(still.b).toBeCloseTo(-pullIn(0.1) / 2);
-      // Already closing: the chain must not speed up the end that is moving out.
-      const closing = solveChain(end(1), end(-3), 0.1, turn);
-      expect(closing.a).toBeCloseTo(1 - pullIn(0.1) / 2);
-      expect(closing.b).toBeCloseTo(-3 - pullIn(0.1) / 2);
+      // Already closing faster than the correction asks: left alone, and the end moving out is not sped up.
+      expect(solveChain(end(1), end(-3), 0.1, turn)).toEqual({ a: 1, b: -3 });
+    }
+  });
+
+  test('pulling in an over-long chain does not build up speed', () => {
+    for (const turn of [0, PI]) {
+      let a = 0;
+      let b = 0;
+      let over = 0.1;
+      const target = pullIn(over);
+      for (let step = 0; step < 10 && over > 1e-9; step++) {
+        ({ a, b } = solveChain(end(a), end(b), over, turn));
+        expect(-(a + b)).toBeLessThanOrEqual(target + 1e-9);
+        const next = over + (a + b) * DT;
+        expect(next).toBeLessThan(over);
+        over = next;
+      }
+      expect(over).toBeCloseTo(0);
     }
   });
 
