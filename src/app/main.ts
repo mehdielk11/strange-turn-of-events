@@ -8,6 +8,7 @@ import { greyRoom } from '../sim/room';
 import { initSim, SimWorld } from '../sim/world';
 import { Delivery } from './delivery';
 import { PartnerWindow, type Lag } from './partnerWindow';
+import { warmUp } from './warmUp';
 import { Win } from './win';
 
 type Player = 0 | 1;
@@ -93,6 +94,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
 
   await initSim();
   if (signal.aborted) return;
+  warmUp();
   const scene = await Scene.create(element('stage'), greyRoom);
   if (signal.aborted) return scene.destroy();
 
