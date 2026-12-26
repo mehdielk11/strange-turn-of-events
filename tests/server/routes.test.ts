@@ -88,6 +88,77 @@ test('a wrong token cannot take a reserved seat', async () => {
   expect((await owner.next('joined')).seat).toBe(0);
 });
 
+test('a token that is only offered brings its seat back if nobody is there', async () => {
+  const { code, a, b, tokenA } = await pair();
+  a.send({ t: 'hero', hero: 1 });
+  await b.next('room', (m) => m.seats[0].hero === 1);
+  a.close();
+  await b.next('room', (m) => !m.seats[0].online);
+  const again = await server.join(code, tokenA, '1', true);
+  expect(await again.next('joined')).toEqual({ t: 'joined', seat: 0, token: tokenA });
+  expect((await again.next('room')).seats[0]).toEqual({ taken: true, online: true, hero: 1, ready: false });
+});
+
+test('a token that is only offered does not push out who is there: two tabs of one browser are two players', async () => {
+  const code = await server.createRoom();
+  const a = await server.join(code);
+  const { token } = await a.next('joined');
+  const b = await server.join(code, token, '1', true);
+  const joined = await b.next('joined');
+  expect(joined.seat).toBe(1);
+  expect(joined.token).not.toBe(token);
+  const third = await server.join(code, token, '1', true);
+  expect((await third.next('refused')).why).toBe('full');
+  await settled(a, b);
+});
+
+test('a token offered before the server has heard that its player is gone waits for that, and gets the seat', async () => {
+  const { code, a, b, tokenA } = await pair();
+  // The tab is being closed: its page does nothing any more, but the socket is still open.
+  a.isAsleep = true;
+  const again = await server.join(code, tokenA, '1', true);
+  await a.next('there');
+  await settled(b, a);
+  expect(again.heard).toEqual([]);
+  a.close();
+  expect((await again.next('joined')).seat).toBe(0);
+});
+
+test('a player who does not answer does not count as there for one who offers the token', async () => {
+  const { code, a, tokenA } = await pair();
+  a.isAsleep = true;
+  const again = await server.join(code, tokenA, '1', true);
+  expect(await a.closed).toBe(CLOSE.replaced);
+  expect((await again.next('joined')).seat).toBe(0);
+}, 10_000);
+
+test('whoever is gone before that is settled gets no seat', async () => {
+  const { code, a, b, tokenA } = await pair();
+  a.isAsleep = true;
+  const again = await server.join(code, tokenA, '1', true);
+  await a.next('there');
+  again.close();
+  await again.closed;
+  a.close();
+  await b.next('room', (m) => !m.seats[0].online);
+  b.send({ t: 'hero', hero: 1 });
+  const { seats } = await b.next('room', (m) => m.seats[1].hero === 1);
+  expect(seats[0]).toMatchObject({ online: false });
+});
+
+test('a player can give up a game that the other does not come back to', async () => {
+  const { a, b } = await pair();
+  a.send({ t: 'hero', hero: 0 });
+  b.send({ t: 'hero', hero: 1 });
+  for (const p of [a, b]) p.send({ t: 'ready', ready: true });
+  await a.next('room', (m) => m.started);
+  a.send({ t: 'stop' });
+  for (const p of [a, b]) {
+    const { seats } = await p.next('room', (m) => !m.started && m.seats[0].hero === 0 && m.seats[1].hero === 1 && !m.seats[0].ready && p.heard.some((h) => h.t === 'room' && h.started));
+    expect(seats.map((s) => s.ready)).toEqual([false, false]);
+  }
+});
+
 test('a seat is kept for 60 s, then freed', async () => {
   const { code, a, b } = await pair();
   a.send({ t: 'hero', hero: 0 });
@@ -481,30 +552,63 @@ test('page paths get the page, files their file, and /api neither', async () => 
     expect(await get(path), path).toEqual([404, undefined]);
   }
   expect((await server.fetch('/api/rooms')).status).toBe(405);
-  expect((await server.fetch('/api/relay', { method: 'POST' })).status).toBe(405);
+  expect((await server.fetch('/api/relay')).status).toBe(405);
 });
 
 test('another website cannot make rooms or ask for relay credentials', async () => {
-  const { origin } = server.url;
-  const status = async (path: string, method: string, headers: Record<string, string>) =>
-    (await server.fetch(path, { method, headers: { 'CF-Connecting-IP': '198.51.100.9', ...headers } })).status;
-  expect(await status('/api/rooms', 'POST', { Origin: 'http://evil.example' })).toBe(403);
-  expect(await status('/api/rooms', 'POST', {})).toBe(403);
-
-  // Browsers do not send an Origin when a page asks its own server; over plain http, not Sec-Fetch-Site either.
-  const none = { 'Sec-Fetch-Mode': 'cors' };
-  expect(await status('/api/relay', 'GET', { 'Sec-Fetch-Site': 'same-origin' })).toBe(200);
-  expect(await status('/api/relay', 'GET', { ...none, Referer: `${origin}/r/BCDFGH` })).toBe(200);
-  expect(await status('/api/relay', 'GET', none)).toBe(403);
-  expect(await status('/api/relay', 'GET', { ...none, Referer: 'http://evil.example/' })).toBe(403);
-  for (const site of ['cross-site', 'same-site', 'none']) {
-    expect(await status('/api/relay', 'GET', { 'Sec-Fetch-Site': site, Referer: `${origin}/` }), site).toBe(403);
-  }
-  expect(await status('/api/relay', 'GET', { Origin: 'http://evil.example', Referer: `${origin}/` })).toBe(403);
+  const headers = (origin?: string): Record<string, string> => ({ 'CF-Connecting-IP': '198.51.100.9', ...(origin && { Origin: origin }) });
+  const make = async (origin?: string) => (await server.fetch('/api/rooms', { method: 'POST', headers: headers(origin) })).status;
+  expect(await make('http://evil.example')).toBe(403);
+  expect(await make()).toBe(403);
+  const { code, tokenA: token } = await pair();
+  const body = JSON.stringify({ code, token });
+  const ask = async (origin?: string) => (await server.fetch('/api/relay', { method: 'POST', headers: headers(origin), body })).status;
+  expect(await ask('http://evil.example')).toBe(403);
+  expect(await ask('null')).toBe(403);
+  expect(await ask()).toBe(403);
+  expect(await ask(server.url.origin)).toBe(200);
 });
 
-test('without keys, the relay route names a public STUN server only', async () => {
-  const answer = await server.fetch('/api/relay', { headers: { 'Sec-Fetch-Site': 'same-origin' } });
+test('only a player who has a seat gets relay credentials', async () => {
+  const { code, a, b, tokenA: token } = await pair();
+  const answer = await server.relay({ code, token });
   expect(answer.headers.get('Cache-Control')).toBe('no-store');
+  // Without keys it names a public STUN server only.
   expect(await answer.json()).toEqual({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }] });
+  const other = await server.createRoom();
+  const bad = [{ code, token: 'f'.repeat(32) }, { code }, { token }, { code: other, token }, { code: 'BCDFGH', token }, { code: 'x', token }, { code, token: 5 }, null, 7, '', '{'];
+  for (const seat of bad) expect((await server.relay(seat)).status, JSON.stringify(seat)).toBe(403);
+  a.close();
+  await b.next('room', (m) => !m.seats[0].online);
+  expect((await server.relay({ code, token })).status).toBe(403);
+});
+
+test('one visitor may ask for relay credentials 10 times a minute, whatever else it does', async () => {
+  const from = { 'CF-Connecting-IP': '198.51.100.33' };
+  const { code, tokenA: token } = await pair();
+  // The wrong ones count too.
+  for (let i = 0; i < 5; i++) expect((await server.relay({ code, token: 'x' }, from)).status).toBe(403);
+  for (let i = 0; i < 5; i++) expect((await server.relay({ code, token }, from)).status).toBe(200);
+  for (let i = 0; i < 20; i++) expect((await server.relay({ code, token }, from)).status).toBe(429);
+  await server.createRoom('198.51.100.33');
+  expect((await server.relay({ code, token })).status).toBe(200);
+});
+
+test('files come with their headers, and one that is missing is said to be', async () => {
+  const get = (path: string) => server.fetch(path, { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+  for (const path of ['/', '/r/BCDFGH', '/grey.html', '/assets/a.js']) {
+    const { headers, status } = await get(path);
+    expect(status, path).toBe(200);
+    expect(headers.get('Content-Security-Policy'), path).toBe("frame-ancestors 'none'");
+    expect(headers.get('X-Content-Type-Options'), path).toBe('nosniff');
+    expect(headers.get('Referrer-Policy'), path).toBe('same-origin');
+    expect(headers.get('X-Robots-Tag'), path).toBe(path.startsWith('/r/') ? 'noindex' : null);
+    const forGood = headers.get('Cache-Control')?.includes('immutable') ?? false;
+    expect(forGood, path).toBe(path === '/assets/a.js');
+  }
+  for (const path of ['/assets/gone.js', '/assets/', '/assets/r/BCDFGH']) {
+    const { headers, status } = await get(path);
+    expect(status, path).toBe(404);
+    expect(headers.get('Cache-Control') ?? '', path).not.toContain('immutable');
+  }
 });

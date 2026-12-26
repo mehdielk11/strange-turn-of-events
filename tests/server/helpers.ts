@@ -1,4 +1,7 @@
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestHarness, experimental_readRawConfig } from 'wrangler';
 import { parseToClient, type ToClient, type ToServer } from '../../server/protocol';
@@ -12,15 +15,18 @@ type RoomNamespace = { getByName(name: string): { fetch(url: string): Promise<{ 
 export class RoomServer {
   url!: URL;
   private readonly harness: ReturnType<typeof createTestHarness>;
+  /** The page's files as a build has them, with the real headers. */
+  private readonly page = mkdtempSync(join(tmpdir(), 'strange-turn-page-'));
   private visitors = 0;
   private rooms?: Promise<RoomNamespace>;
 
   constructor(main = 'worker.ts') {
     const file = (path: string) => fileURLToPath(new URL(path, import.meta.url).href);
+    for (const files of ['page', '../../public']) cpSync(file(files), this.page, { recursive: true });
     const { rawConfig } = experimental_readRawConfig({ config: file('../../wrangler.jsonc') });
     const { env: _, ...config } = rawConfig;
     this.harness = createTestHarness({
-      workers: [{ config: { ...config, main: file(main), assets: { ...config.assets, directory: file('page') } } }],
+      workers: [{ config: { ...config, main: file(main), assets: { ...config.assets, directory: this.page } } }],
       // Not the project's folder, where .dev.vars may have real keys.
       root: file('.'),
     });
@@ -31,8 +37,9 @@ export class RoomServer {
   }
 
   /** To be called even if it did not start. */
-  close(): Promise<void> {
-    return this.harness.close();
+  async close(): Promise<void> {
+    await this.harness.close();
+    rmSync(this.page, { recursive: true, force: true, maxRetries: 10 });
   }
 
   logs() {
@@ -68,10 +75,19 @@ export class RoomServer {
   }
 
   /** Opens the socket and joins. */
-  async join(code: string, token?: string, version = '1'): Promise<Player> {
+  async join(code: string, token?: string, version = '1', ifUnused?: true): Promise<Player> {
     const player = await this.open(code);
-    player.send({ t: 'join', version, token });
+    player.send({ t: 'join', version, token, ifUnused });
     return player;
+  }
+
+  /** Asks for the relay as a player's page does. Each call is another visitor, unless it says which. */
+  relay(seat: unknown, headers: Record<string, string> = {}): Promise<Response> {
+    return this.fetch('/api/relay', {
+      method: 'POST',
+      headers: { Origin: this.url.origin, 'CF-Connecting-IP': `203.0.114.${++this.visitors}`, ...headers },
+      body: typeof seat === 'string' ? seat : JSON.stringify(seat),
+    });
   }
 
   /** What answers a request to open a socket, by its status. */
@@ -132,6 +148,8 @@ export class Player {
   readonly closed: Promise<number>;
   /** Everything heard so far. */
   readonly heard: ToClient[] = [];
+  /** Does not answer when asked whether it is there. */
+  isAsleep = false;
   private read = 0;
   private wake = () => {};
   private readonly socket: WebSocket;
@@ -142,6 +160,7 @@ export class Player {
       const m = parseToClient(String(e.data));
       if (!m) throw new Error(`Not a message: ${e.data}`);
       this.heard.push(m);
+      if (m.t === 'there' && !this.isAsleep) this.send({ t: 'here' });
       this.wake();
     });
     this.closed = new Promise((resolve) => socket.addEventListener('close', (e) => resolve(e.code)));

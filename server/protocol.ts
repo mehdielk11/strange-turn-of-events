@@ -4,14 +4,22 @@
  */
 
 /** Goes up when these messages change. The browser makes it part of the `version` it joins with. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export type ToServer =
-  /** Asks for a seat. `token` is the one returned earlier, to reclaim that seat. */
-  | { t: 'join'; version: string; token?: string }
+  /**
+   * Asks for a seat. `token` is the one returned earlier, to reclaim that seat. With `ifUnused` only if nobody is using
+   * it, or else for another one: the token may be that of another tab in the same browser, which still plays. The server
+   * asks that one.
+   */
+  | { t: 'join'; version: string; token?: string; ifUnused?: true }
   /** Null gives up the hero, and with it being ready: so two players can swap. */
   | { t: 'hero'; hero: 0 | 1 | null }
   | { t: 'ready'; ready: boolean }
+  /** Ends the game that the server takes for running: both are back in the lobby, with their heroes. */
+  | { t: 'stop' }
+  /** The answer to `there`. */
+  | { t: 'here' }
   /** Passed on to the partner as it is; lost if the partner is not online. */
   | { t: 'signal'; data: unknown }
   | { t: 'beat' };
@@ -28,6 +36,8 @@ export type ToClient =
    * keeps the seat and the socket, and is told at most once a minute.
    */
   | { t: 'refused'; why: 'full' | 'gone' | 'version' }
+  /** Asks a player whether they are there, as somebody has come with the same token. */
+  | { t: 'there' }
   /** The answer to a `beat`. */
   | { t: 'beat' };
 
@@ -66,8 +76,12 @@ export const MAX_MESSAGES_PER_SECOND = 100;
 export const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ23456789';
 export const CODE_LENGTH = 6;
 
-/** One entry of what `GET /api/relay` returns as `{ iceServers }`; fits the browser's RTCIceServer. */
+/** Of a player who has a seat: what `POST /api/relay` takes, as a relay may cost money. */
+export type SeatProof = { code: string; token: string };
+/** One entry of what it returns as `{ iceServers }`; fits the browser's RTCIceServer. */
 export type IceServer = { urls: string[]; username?: string; credential?: string };
+/** Tells a browser its own public address, so that the other one can reach it. Free, and all that is needed mostly. */
+export const STUN_ONLY: IceServer[] = [{ urls: ['stun:stun.cloudflare.com:3478'] }];
 
 const MAX_WORD = 100;
 
@@ -80,23 +94,32 @@ export function isRoomCode(code: string): boolean {
 
 /** The message in a text that a browser sent, or null if there is none. */
 export function parseToServer(text: string): ToServer | null {
-  const { t, version, token, hero, ready, data } = parseObject(text);
+  const { t, version, token, ifUnused, hero, ready, data } = parseObject(text);
   switch (t) {
     case 'join':
       if (!isWord(version)) return null;
-      if (token === undefined) return { t, version };
-      return isWord(token) ? { t, version, token } : null;
+      if (token === undefined) return ifUnused === undefined ? { t, version } : null;
+      if (!isWord(token) || (ifUnused !== undefined && ifUnused !== true)) return null;
+      return ifUnused ? { t, version, token, ifUnused } : { t, version, token };
     case 'hero':
       return isHero(hero) || hero === null ? { t, hero } : null;
     case 'ready':
       return typeof ready === 'boolean' ? { t, ready } : null;
     case 'signal':
       return data === undefined ? null : { t, data };
+    case 'stop':
+    case 'here':
     case 'beat':
       return { t };
     default:
       return null;
   }
+}
+
+/** The seat that a request for the relay names, or null if it names none. */
+export function parseSeatProof(text: string): SeatProof | null {
+  const { code, token } = parseObject(text);
+  return typeof code === 'string' && isRoomCode(code) && isWord(token) ? { code, token } : null;
 }
 
 /** The message in a text that the server sent, or null if there is none. */
@@ -114,6 +137,7 @@ export function parseToClient(text: string): ToClient | null {
       return data === undefined ? null : { t, data };
     case 'refused':
       return why === 'full' || why === 'gone' || why === 'version' ? { t, why } : null;
+    case 'there':
     case 'beat':
       return { t };
     default:

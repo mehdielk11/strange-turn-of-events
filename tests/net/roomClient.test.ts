@@ -918,12 +918,60 @@ test('hiding the address uses the relay only', async () => {
   for (const p of world.used) expect(p.config.iceServers).toEqual(world.iceServers);
 });
 
-test('hiding the address without a relay fails at once, before taking a seat', async () => {
+test('hiding the address without a relay fails at once, never shows the lobby, and keeps no seat', async () => {
   const p = new Page(new Tab(), { hideAddress: true });
   p.client.join();
-  await pass(10);
+  // The server gives out relays only to a player with a seat.
+  await pass(150);
+  expect(p.phases).toEqual(['joining', 'failed']);
   expect(p.state).toMatchObject({ phase: 'failed', why: 'relay' });
-  expect(world.sockets).toHaveLength(0);
+  expect(world.seats).toEqual([null, null]);
+  expect(world.sockets.map((s) => s.closedWith)).toEqual([CLOSE.left]);
+});
+
+test('a relay that is gone when a player with a hidden address comes back to a game does not end that game', async () => {
+  const withRelay = [{ urls: ['turn:relay.example'], username: 'u', credential: 'c' }];
+  world.iceServers = withRelay;
+  const pages: [Page, Page] = [new Page(new Tab(), { hideAddress: true }), new Page()];
+  for (const p of pages) p.client.join();
+  await pass(100);
+  await begin(pages);
+  await pass(1000);
+  world.relayRoute = 'refusing';
+  const { tab } = pages[0];
+  pages[0].vanish();
+  pages[0] = new Page(tab, { hideAddress: true });
+  pages[0].client.join();
+  await pass(1000);
+  expect(pages[0].state).toMatchObject({ phase: 'failed', why: 'relay' });
+  expect(world.seats[0]).not.toBeNull();
+  world.relayRoute = 'ok';
+  pages[0].client.join();
+  await pass(2000);
+  await expectTalking(pages);
+});
+
+test('the relay is asked for once a visit, with the seat', async () => {
+  await playing();
+  expect(world.relayAsked).toHaveLength(2);
+});
+
+test('a player who may not have the relay plays without one, and does not ask again and again', async () => {
+  world.relayRoute = 'refusing';
+  const pages = await playing();
+  await expectTalking(pages);
+  for (const peer of world.used) expect(peer.config.iceServers).toEqual([{ urls: ['stun:stun.cloudflare.com:3478'] }]);
+  await pass(60_000);
+  expect(world.relayAsked).toHaveLength(2);
+  // By then they may ask again, and the next way to each other can use it.
+  world.relayRoute = 'ok';
+  for (const p of pages) p.playing = false;
+  for (const peer of world.used) peer.loseWay();
+  await pass(6000);
+  for (const p of pages) p.playing = true;
+  await expectTalking(pages);
+  expect(world.relayAsked).toHaveLength(4);
+  for (const peer of world.used) expect(peer.config.iceServers).toEqual(world.iceServers);
 });
 
 test('a relay that is not there for a while later on does not end a game with a hidden address', async () => {
@@ -951,7 +999,153 @@ test('a relay list that does not come at first is asked for again', async () => 
   await pass(5000);
   expect(pages[0].state.phase).toBe('connecting');
   world.relayRoute = 'ok';
+  await pass(4000);
+  await expectTalking(pages);
+});
+
+test('while nobody answers about the relay, it is asked for less and less often', async () => {
+  world.relayRoute = 'down';
+  const p = new Page();
+  p.client.join();
+  await pass(20_000);
+  const waits = world.relayAsked.slice(1).map((at, i) => at - world.relayAsked[i]);
+  expect(waits.slice(0, 5)).toEqual([500, 1000, 2000, 4000, 4000]);
+});
+
+test('whoever closes the tab and opens the link in a new one is back in the seat, in a game and alone', async () => {
+  const browser = new Map<string, string>();
+  const first = new Page(new Tab(browser));
+  first.client.join();
+  await pass(6000);
+  first.vanish();
+  await pass(5000);
+  const a = new Page(new Tab(browser));
+  a.client.join();
+  await pass(100);
+  expect(a.state).toMatchObject({ phase: 'lobby', seat: 0 });
+  // So there is a seat for the friend.
+  const b = new Page();
+  b.client.join();
+  await pass(100);
+  await begin([a, b]);
+  await pass(1000);
+  await expectTalking([a, b]);
+  a.vanish();
+  await pass(30_000);
+  const again = new Page(new Tab(browser));
+  again.client.join();
+  await pass(2000);
+  expect(again.state).toMatchObject({ seat: 0, phase: 'open' });
+  await expectTalking([again, b]);
+});
+
+test('two tabs of one browser are two players, and either can leave', async () => {
+  const browser = new Map<string, string>();
+  const [a, b] = [new Page(new Tab(browser)), new Page(new Tab(browser))];
+  for (const p of [a, b]) {
+    p.client.join();
+    await pass(100);
+  }
+  expect([a, b].map((p) => p.state.seat)).toEqual([0, 1]);
+  await begin([a, b]);
+  await pass(1000);
+  await expectTalking([a, b]);
+  // The other tab's is still worth keeping.
+  a.client.leave();
+  expect(browser.size).toBe(1);
+  b.client.leave();
+  expect(browser.size).toBe(0);
+});
+
+test('what a browser keeps of a room goes when the room is gone, and after a day', async () => {
+  const browser = new Map([['strange-turn-seat-ZZZZZZ', 'junk'], ['strange-turn-settings', '{}']]);
+  const a = new Page(new Tab(browser));
+  a.client.join();
+  await pass(100);
+  expect([...browser.keys()]).toEqual(['strange-turn-settings', `strange-turn-seat-${CODE}`]);
+  a.vanish();
+  world.seats = [null, null];
+  world.refuseNext = 'gone';
+  const b = new Page(new Tab(browser));
+  b.client.join();
+  await pass(100);
+  expect(b.state.why).toBe('gone');
+  expect([...browser.keys()]).toEqual(['strange-turn-settings']);
+  b.client.join();
+  await pass(100);
+  const kept = [...browser];
+  vi.setSystemTime(Date.now() + 25 * 60 * 60_000);
+  b.vanish();
+  world.seats[0]!.socket = null;
+  const late = new Page(new Tab(new Map(kept)));
+  late.client.join();
+  await pass(100);
+  // It came as somebody new.
+  expect(late.state.seat).toBe(1);
+});
+
+test('that the friend’s page is there is known from what it says, not from the server', async () => {
+  const [a, b] = await pair();
+  await pass(100);
+  for (const p of [a, b]) expect(p.state.heard).toBe(true);
+  // A computer that sleeps: the server does not notice.
+  await begin([a, b]);
+  await pass(1000);
+  world.tap = (data, from) => (from === 1 ? [] : [data]);
+  world.directUp = false;
+  await pass(6000);
+  expect(a.state).toMatchObject({ phase: 'lost', online: true });
+  a.client.giveUp();
+  await pass(5000);
+  expect(a.state).toMatchObject({ phase: 'lobby', started: false, heard: false, seats: [{ hero: 0, ready: false }, { hero: 1, online: true, ready: false }] });
+  expect(a.state.link).toBeUndefined();
+  // It wakes up.
+  world.tap = (data) => [data];
+  world.directUp = true;
+  const { tab } = b;
+  b.vanish();
+  const awake = new Page(tab);
+  awake.client.join();
+  await pass(200);
+  expect(a.state.heard).toBe(true);
+  await begin([a, awake]);
+  await pass(1000);
+  await expectTalking([a, awake]);
+});
+
+test('a partner who closes the tab is lost sooner, as the server hears of that at once', async () => {
+  const [a, b] = await playing();
+  // Chrome closes a tab without a word to the other side.
+  world.directUp = false;
+  await pass(100);
+  b.vanish();
   await pass(3000);
+  expect(a.state.phase).toBe('lost');
+});
+
+test('a partner who is only cut off from the server is not taken for lost', async () => {
+  const pages = await playing();
+  world.cutOff = world.seats[1]!.token;
+  world.seats[1]!.socket!.end(1006);
+  await pass(20_000);
+  expect(pages[0].state.seats![1].online).toBe(false);
+  await expectTalking(pages);
+  for (const p of pages) expect(p.phases).toEqual(['joining', 'lobby', 'connecting', 'open']);
+});
+
+test('a page answers when the server asks whether it is there', async () => {
+  const pages = await playing();
+  const said = vi.spyOn(pages[0].client['socket'] as WebSocket, 'send');
+  world.seats[0]!.socket!.hear({ t: 'there' });
+  await pass(20);
+  expect(said.mock.calls).toContainEqual(['{"t":"here"}']);
+  await expectTalking(pages);
+});
+
+test('a game that both play on is not given up', async () => {
+  const pages = await playing();
+  pages[0].client.giveUp();
+  await pass(1000);
   await expectTalking(pages);
 });
 

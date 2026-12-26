@@ -4,8 +4,10 @@ import {
   CLOSE,
   parseToClient,
   PROTOCOL,
+  STUN_ONLY,
   type IceServer,
   type Seat,
+  type SeatProof,
   type ToClient,
   type ToServer,
 } from '../../server/protocol';
@@ -29,8 +31,9 @@ export type RoomState = {
   phase: 'joining' | 'lobby' | 'connecting' | 'open' | 'lost' | 'refused' | 'failed';
   /**
    * With 'refused': the server's reason. With 'failed': 'relay', the address is to be hidden but there is no relay;
-   * 'server', the room server does not answer, or did not while the partner was lost; 'replaced', the seat is now in another tab; none, the two browsers
-   * could not reach each other. In any other phase: 'version', a friend with another version tried to join.
+   * 'server', the room server does not answer, or did not while the partner was lost; 'replaced', the seat is now in
+   * another tab; none, the two browsers could not reach each other. In any other phase: 'version', a friend with
+   * another version tried to join.
    */
   why?: RefusedWhy | 'relay' | 'server' | 'replaced';
   /** During a game, which player this is. */
@@ -41,6 +44,11 @@ export type RoomState = {
   started: boolean;
   /** Whether the room server is within reach. While it is not, choices are not heard; a game goes on. */
   online: boolean;
+  /**
+   * Whether the partner's page has said anything since it came. The server may take a computer that sleeps for one that
+   * is there, for minutes.
+   */
+  heard: boolean;
   /** There from the first connection on. Another one means that a page was reloaded: the game needs a new session. */
   link?: RtcLink;
 };
@@ -52,10 +60,15 @@ export type RoomState = {
 type Note =
   /** `attempt` is the connection this page has, 0 if none, and `newest` the last it heard of. */
   | { page: number; attempt: number; newest: number }
-  | { page: number; attempt: number; signal: unknown };
+  | { page: number; attempt: number; signal: unknown }
+  /** Says no more than that the page is there; with `ask`, the other one is to say so too. */
+  | { ask: boolean };
 
-/** What a tab keeps of a seat for when it is loaded again. */
-type Kept = { token: string; page: number };
+/**
+ * What is kept of a seat: by the tab for when it is loaded again, and by the browser for when the tab is closed and the
+ * link opened in another. `at` is when it was written, in ms since 1970.
+ */
+type Kept = { token: string; page: number; at: number };
 
 /** One of the connections tried with the partner's page. */
 type Attempt = { number: number; partner: number; link: RtcLink };
@@ -67,7 +80,8 @@ type Attempt = { number: number; partner: number; link: RtcLink };
 export class RoomClient {
   private readonly code: string;
   private readonly hideAddress: boolean;
-  private readonly storage = tabStorage();
+  private readonly tab = storage(() => sessionStorage);
+  private readonly browser = storage(() => localStorage);
   private tell: (s: RoomState) => void = () => {};
   private told: RoomState | null = null;
 
@@ -94,6 +108,11 @@ export class RoomClient {
   /** The seats of the game being played. The server may give a player who comes back late another one. */
   private game: Required<Pick<RoomState, 'seat' | 'seats'>> | null = null;
   private otherVersion = false;
+  /** Of our seat, once we have one. */
+  private token: string | null = null;
+  /** Whether the partner's page has said anything, and whether it was asked to. Both since it came. */
+  private heard = false;
+  private asked = false;
 
   private page = 0;
   /** The partner's newest page. */
@@ -104,7 +123,9 @@ export class RoomClient {
   private current: Attempt | null = null;
   /** The last link that was open in this game. */
   private link: RtcLink | undefined;
-  private servers: { list: IceServer[]; at: number } | null = null;
+  private servers: { list: IceServer[]; until: number } | null = null;
+  /** Under way, so that it is not asked for twice. */
+  private finding: Promise<IceServer[]> | null = null;
 
   /** What is being waited for, and until when. */
   private wait: { for: Wait; timer: Timer } | null = null;
@@ -137,10 +158,10 @@ export class RoomClient {
   }
 
   get state(): RoomState {
-    if (this.ending) return { ...this.ending, started: false, online: false };
-    const { started, online, link } = this;
+    if (this.ending) return { ...this.ending, started: false, online: false, heard: false };
+    const { started, online, link, heard } = this;
     const { seat, seats } = this.game ?? { seat: this.seat, seats: this.seats };
-    const state: RoomState = { phase: this.phase, started, online };
+    const state: RoomState = { phase: this.phase, started, online, heard };
     if (this.otherVersion) state.why = 'version';
     if (seat !== undefined && seats) Object.assign(state, { seat, seats });
     if (link) state.link = link;
@@ -148,7 +169,8 @@ export class RoomClient {
   }
 
   private get phase(): RoomState['phase'] {
-    if (!this.seats) return 'joining';
+    // Without a relay a player with a hidden address does not stay, so there is no lobby before that is known.
+    if (!this.seats || (this.hideAddress && !this.servers)) return 'joining';
     if (this.isPlaying) return 'open';
     if (!this.started) return 'lobby';
     return this.link ? 'lost' : 'connecting';
@@ -169,7 +191,7 @@ export class RoomClient {
     const visit = new AbortController();
     this.visit = visit;
     this.ending = null;
-    this.page = Math.max(Date.now(), this.page + 1, (this.kept()?.page ?? 0) + 1);
+    this.page = Math.max(Date.now(), this.page + 1, ...[this.tab, this.browser].map((s) => (this.kept(s)?.page ?? 0) + 1));
     this.newest = 0;
     this.tries = 0;
     this.update();
@@ -186,26 +208,26 @@ export class RoomClient {
     this.say({ t: 'ready', ready });
   }
 
+  /** Does not wait for a lost partner any longer: back to the lobby, for both. A game that works goes on. */
+  giveUp(): void {
+    this.say({ t: 'stop' });
+  }
+
   /** Gives up the seat and ends everything, for good. */
   leave(): void {
     if (this.hasLeft) return;
     this.hasLeft = true;
     this.stop(CLOSE.left);
-    this.keep(null);
+    this.forget();
   }
 
   private async enter(visit: AbortSignal): Promise<void> {
+    this.openSocket();
     try {
-      const servers = this.findServers();
-      // If the visit ends before they are waited for, nobody else hears of it.
-      servers.catch(() => {});
-      // Without a relay there would be nothing to take a seat for.
-      if (this.hideAddress) await servers;
-      this.openSocket();
       // The page gets to show that it is joining first.
       await Promise.all([pause(0, visit), warmUpRtc()]);
+      visit.throwIfAborted();
       makeFirstConnection();
-      await servers;
     } catch {
       // The visit has ended.
     }
@@ -220,9 +242,12 @@ export class RoomClient {
     this.socket = socket;
     this.greeted = false;
     socket.addEventListener('open', () => {
-      // Without a token there must be none, so it is well that JSON leaves out what is undefined.
-      const join: ToServer = { t: 'join', version: VERSION, token: this.kept()?.token };
-      socket.send(JSON.stringify(join));
+      const join = { t: 'join', version: VERSION } as const;
+      const token = this.token ?? this.kept(this.tab)?.token;
+      // What only the browser knows may be the seat of a tab that was closed, or of one that is still there.
+      const offered = this.kept(this.browser)?.token;
+      const all: ToServer = token ? { ...join, token } : offered ? { ...join, token: offered, ifUnused: true } : join;
+      socket.send(JSON.stringify(all));
     });
     socket.addEventListener('message', (e: MessageEvent<unknown>) => {
       clearTimeout(this.answering);
@@ -238,17 +263,30 @@ export class RoomClient {
     switch (m.t) {
       case 'joined':
         this.seat = m.seat;
+        this.token = m.token;
         this.keep(m.token);
         this.online = true;
         this.tries = 0;
+        this.heard = this.asked = false;
         clearInterval(this.beating);
         this.beating = setInterval(() => this.beat(), BEAT_EVERY_MS);
         // The state is told with the room, which follows at once.
         return;
       case 'room':
+        // A game that one of them gave up. Whether the partner is there is to be heard anew.
+        if (this.started && !m.started) this.heard = this.asked = false;
         this.seats = m.seats;
         this.started = m.started;
-        if (this.partnerOnline) this.otherVersion = false;
+        // Only a player with a seat gets them. If the visit ends meanwhile, nobody needs to hear of it.
+        this.findServers().catch(() => {});
+        if (this.partnerOnline) {
+          this.otherVersion = false;
+          if (!this.asked) this.note({ ask: true });
+          this.asked = true;
+        } else {
+          this.heard = this.asked = false;
+        }
+        if (this.current) this.current.link.isDoubted = !this.partnerOnline;
         if (m.started) {
           this.game = { seat: this.seat!, seats: m.seats };
           if (!this.greeted) this.greet();
@@ -258,7 +296,7 @@ export class RoomClient {
         break;
       case 'refused':
         if (!this.online) {
-          if (m.why !== 'version') this.keep(null);
+          if (m.why !== 'version') this.forget(m.why);
           return this.end('refused', m.why);
         }
         this.otherVersion = true;
@@ -266,6 +304,8 @@ export class RoomClient {
       case 'signal':
         this.takeNote(m.data);
         break;
+      case 'there':
+        return this.say({ t: 'here' });
       case 'beat':
         return;
     }
@@ -310,23 +350,32 @@ export class RoomClient {
   }
 
   /** The servers that help to find a way to the partner. Asks until there is an answer or the visit ends. */
-  private async findServers(): Promise<IceServer[]> {
-    if (this.servers && performance.now() - this.servers.at < T.SERVERS_LAST_MS) return this.servers.list;
-    const { signal } = this.visit!;
-    for (;;) {
-      const list = await fetchServers(signal);
+  private findServers(): Promise<IceServer[]> {
+    if (this.servers && performance.now() < this.servers.until) return Promise.resolve(this.servers.list);
+    return (this.finding ??= this.askForServers(this.visit!.signal).finally(() => (this.finding = null)));
+  }
+
+  private async askForServers(signal: AbortSignal): Promise<IceServer[]> {
+    for (let tries = 0; ; tries++) {
+      const answer = await fetchServers({ code: this.code, token: this.token! }, signal);
       signal.throwIfAborted();
-      if (list) {
-        if (this.hideAddress && !list.some(isRelay)) {
-          // The relay used so far may still do.
-          if (this.servers) return this.servers.list;
+      if (answer) {
+        // Those used so far may still do. If they are refused, asking again soon would not help.
+        const { list } = this.servers ?? { list: STUN_ONLY };
+        const isWorse = answer === 'refused' || (this.hideAddress && !answer.some(isRelay));
+        this.servers = {
+          list: isWorse ? list : answer,
+          until: performance.now() + (answer === 'refused' ? T.REFUSED_MS : T.SERVERS_LAST_MS),
+        };
+        if (this.hideAddress && !this.servers.list.some(isRelay)) {
+          this.servers = null;
           this.end('failed', 'relay');
           signal.throwIfAborted();
         }
-        this.servers = { list, at: performance.now() };
-        return list;
+        this.update();
+        return this.servers!.list;
       }
-      await pause(T.RECONNECT_MS[1], signal);
+      await pause(T.RECONNECT_MS[Math.min(tries, T.RECONNECT_MS.length - 1)], signal);
     }
   }
 
@@ -351,7 +400,13 @@ export class RoomClient {
   }
 
   private takeNote(data: unknown): void {
-    if (!isNote(data) || data.page < this.partner) return;
+    if (!isNote(data)) return;
+    if (!this.heard) {
+      this.heard = true;
+      this.update();
+    }
+    if ('ask' in data) return void (data.ask && this.note({ ask: false }));
+    if (data.page < this.partner) return;
     const { current } = this;
     // Also when the server has given up the game, as long as the two play on.
     if ('signal' in data && data.attempt === current?.number && data.page === current.partner) return current.link.take(data.signal);
@@ -437,7 +492,7 @@ export class RoomClient {
   }
 
   private get whatToWaitFor(): Wait | null {
-    if (!this.seats) return 'server';
+    if (this.phase === 'joining') return 'server';
     if (this.isPlaying || !this.started) return null;
     if (this.link) return this.online ? null : 'anyone';
     // Once begun, it goes on: a partner who has gone away again may have given up.
@@ -467,7 +522,10 @@ export class RoomClient {
       this.dropSocket();
       return this.update();
     }
-    this.stop();
+    // Nobody is kept waiting for a player who never got to the lobby.
+    const isNew = why === 'relay' && !this.started;
+    this.stop(isNew ? CLOSE.left : undefined);
+    if (isNew) this.forget();
     this.ending = ending;
     this.tellState();
   }
@@ -481,28 +539,36 @@ export class RoomClient {
     this.endGame();
     this.seat = undefined;
     this.seats = undefined;
+    this.token = null;
+    this.heard = this.asked = false;
     this.started = false;
     this.otherVersion = false;
     this.laterEnding = null;
   }
 
-  // What the tab keeps
+  // What is kept
 
-  private kept(): Kept | null {
-    try {
-      return JSON.parse(this.storage?.getItem(keyOf(this.code)) ?? 'null') as Kept | null;
-    } catch {
-      return null;
-    }
+  private kept(where: Storage | null): Kept | null {
+    return read(where, keyOf(this.code));
   }
 
-  private keep(token: string | null): void {
-    try {
-      if (token === null) this.storage?.removeItem(keyOf(this.code));
-      else this.storage?.setItem(keyOf(this.code), JSON.stringify({ token, page: this.page } satisfies Kept));
-    } catch {
-      // Storage is blocked or full. Then a reload does not bring the player back to the seat.
+  private keep(token: string): void {
+    const kept = JSON.stringify({ token, page: this.page, at: Date.now() } satisfies Kept);
+    for (const where of [this.tab, this.browser]) {
+      try {
+        where?.setItem(keyOf(this.code), kept);
+      } catch {
+        // Storage is blocked or full. Then a reload does not bring the player back to the seat.
+      }
     }
+    removeOld(this.browser);
+  }
+
+  /** Whoever has left wants no seat back. Another tab's seat in the same room is not ours to forget, unless it is gone. */
+  private forget(why?: RefusedWhy): void {
+    const own = this.kept(this.tab)?.token;
+    remove(this.tab, keyOf(this.code));
+    if (why === 'gone' || this.kept(this.browser)?.token === own) remove(this.browser, keyOf(this.code));
   }
 }
 
@@ -530,22 +596,57 @@ class Limit {
 
 type Timer = ReturnType<typeof setTimeout> | undefined;
 
-/** Where the tab keeps the seat in a room. */
-const keyOf = (code: string): string => `strange-turn-seat-${code}`;
+const KEY = 'strange-turn-seat-';
+/** Under what the seat in a room is kept. */
+const keyOf = (code: string): string => KEY + code;
+/** What a browser keeps of a room is of no use long before this, however long a game lasted. */
+const OLD_MS = 24 * 60 * 60_000;
 
-/** What lasts as long as this tab. Null if the browser forbids it. */
-function tabStorage(): Storage | null {
+/** Null if the browser forbids it. */
+function storage(which: () => Storage | undefined): Storage | null {
   try {
-    return sessionStorage;
+    return which() ?? null;
   } catch {
     return null;
   }
 }
 
-/** Null if the server did not answer. */
-async function fetchServers(signal: AbortSignal): Promise<IceServer[] | null> {
+function read(where: Storage | null, key: string): Kept | null {
   try {
-    const answer = await fetch('/api/relay', { signal: AbortSignal.any([signal, AbortSignal.timeout(T.ANSWER_MS)]) });
+    const { token, page, at } = Object(JSON.parse(where?.getItem(key) ?? 'null')) as Partial<Kept>;
+    if (typeof token !== 'string' || !isCount(page) || !isCount(at)) return null;
+    return Date.now() - at < OLD_MS ? { token, page, at } : null;
+  } catch {
+    return null;
+  }
+}
+
+function remove(where: Storage | null, key: string): void {
+  try {
+    where?.removeItem(key);
+  } catch {
+    // Nothing was kept, then.
+  }
+}
+
+function removeOld(where: Storage | null): void {
+  try {
+    const keys = Array.from({ length: where?.length ?? 0 }, (_, i) => where!.key(i)!);
+    for (const key of keys) if (key.startsWith(KEY) && !read(where, key)) remove(where, key);
+  } catch {
+    // As above.
+  }
+}
+
+/** Null if the server did not answer, 'refused' if it does not want to. */
+async function fetchServers(seat: SeatProof, signal: AbortSignal): Promise<IceServer[] | 'refused' | null> {
+  try {
+    const answer = await fetch('/api/relay', {
+      method: 'POST',
+      body: JSON.stringify(seat),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(T.ANSWER_MS)]),
+    });
+    if (answer.status >= 400 && answer.status < 500) return 'refused';
     if (!answer.ok) return null;
     const { iceServers } = (await answer.json()) as { iceServers: IceServer[] };
     return Array.isArray(iceServers) ? iceServers : null;
@@ -577,7 +678,8 @@ const isCount = (n: unknown): n is number =>
 /** The partner's page wrote it, so it may be anything. */
 function isNote(data: unknown): data is Note {
   if (typeof data !== 'object' || data === null) return false;
-  const { page, attempt, newest, signal } = data as Record<string, unknown>;
+  const { ask, page, attempt, newest, signal } = data as Record<string, unknown>;
+  if (typeof ask === 'boolean') return true;
   return isCount(page) && isCount(attempt) && (signal !== undefined || isCount(newest));
 }
 

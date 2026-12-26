@@ -69,6 +69,25 @@ test('a wrong token cannot take a reserved seat', () => {
   expect(r.seat(0)).toEqual({ taken: true, online: false, hero: 0, ready: false });
 });
 
+test('giving up a game puts both back in the lobby, with their heroes', () => {
+  const r = playing();
+  expect(r.seats.stop()).toBe(true);
+  expect(r.seats.view().started).toBe(false);
+  expect([r.seat(0), r.seat(1)]).toEqual([0, 1].map((hero) => ({ taken: true, online: true, hero, ready: false })));
+  // There is no game any more, and choosing goes on as before one.
+  expect(r.seats.stop()).toBe(false);
+  expect(r.seats.setReady(0, true)).toBe(true);
+  expect(r.seats.stop()).toBe(false);
+  expect(r.seat(0).ready).toBe(true);
+});
+
+test('only somebody who has a seat and is there holds one', () => {
+  const r = pair();
+  expect(['token 1', 'token 2', 'token 3', ''].map((token) => r.seats.holds(token))).toEqual([true, true, false, false]);
+  r.seats.drop(0, 10_000);
+  expect(['token 1', 'token 2'].map((token) => r.seats.holds(token))).toEqual([false, true]);
+});
+
 test('a seat is kept for 60 s, then freed', () => {
   const r = pair();
   r.seats.drop(0, 10_000);

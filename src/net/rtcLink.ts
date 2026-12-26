@@ -60,6 +60,8 @@ const BEAT = new Uint8Array(1);
 export class RtcLink implements Link {
   /** The connection is gone and will not come back, because the partner's page is. A new link is needed. */
   dead = false;
+  /** Whether the partner is out of the server's reach as well. Then silence means sooner that nobody is there. */
+  isDoubted = false;
   private readonly offers: boolean;
   private readonly servers: () => Promise<RTCConfiguration>;
   private readonly signal: (s: Signal) => void;
@@ -269,7 +271,7 @@ export class RtcLink implements Link {
       if (pc.connectionState === 'failed') this.restart();
       return;
     }
-    if (this.silentMs >= T.LOST_AFTER_MS) this.become('lost');
+    if (this.silentMs >= (this.isDoubted ? T.GONE_AFTER_MS : T.LOST_AFTER_MS)) this.become('lost');
     if (this.silentMs >= T.RESTART_AFTER_MS) this.restart();
   }
 

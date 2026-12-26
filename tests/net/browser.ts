@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import type { RoomClient } from '../../src/net/roomClient';
-import { BEAT, CLOSE, parseToClient, parseToServer, type IceServer, type Seat, type ToClient, type ToServer } from '../../server/protocol';
+import { BEAT, CLOSE, parseSeatProof, parseToClient, parseToServer, type IceServer, type Seat, type ToClient, type ToServer } from '../../server/protocol';
 
 /**
  * As much of a browser, a room server and the internet as `RoomClient` and `RtcLink` need, on a clock that only moves
@@ -14,8 +14,10 @@ export class World {
   /** Whether what the browsers send each other directly gets through. */
   directUp = true;
   iceServers: IceServer[] = [{ urls: ['stun:stun.example'] }];
-  /** What `GET /api/relay` does, if not answer. */
-  relayRoute: 'ok' | 'down' = 'ok';
+  /** What `POST /api/relay` does. 'refusing': the visitor has asked too often. */
+  relayRoute: 'ok' | 'down' | 'refusing' = 'ok';
+  /** When it was asked, in ms since 1970. */
+  readonly relayAsked: number[] = [];
   /** What became of each socket ever opened. */
   readonly sockets: FakeSocket[] = [];
   readonly peers: FakePeer[] = [];
@@ -46,9 +48,13 @@ export class World {
         super(world, config);
       }
     });
-    vi.stubGlobal('fetch', async (path: string) => {
-      if (path !== '/api/relay') throw new Error(`Unexpected: ${path}`);
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      if (path !== '/api/relay' || init.method !== 'POST') throw new Error(`Unexpected: ${path}`);
+      this.relayAsked.push(Date.now());
       if (this.relayRoute === 'down') throw new TypeError('Failed to fetch');
+      if (this.relayRoute === 'refusing') return new Response(null, { status: 429 });
+      const seat = parseSeatProof(String(init.body));
+      if (!this.seats.some((s) => s?.socket && s.token === seat?.token)) return new Response(null, { status: 403 });
       return Response.json({ iceServers: this.iceServers });
     });
   }
@@ -72,7 +78,7 @@ export class World {
 
   /** What a page said to the server. */
   heard(socket: FakeSocket, m: ToServer): void {
-    if (m.t === 'join') return this.join(socket, m.token);
+    if (m.t === 'join') return this.join(socket, m.ifUnused && this.seats.some((s) => s?.socket && s.token === m.token) ? undefined : m.token);
     const seat = this.seats.findIndex((s) => s?.socket === socket);
     const player = this.seats[seat];
     if (!player) return;
@@ -81,6 +87,10 @@ export class World {
     } else if (m.t !== 'beat') {
       if (m.t === 'hero') player.hero = m.hero;
       if (m.t === 'ready') player.ready = m.ready;
+      if (m.t === 'stop' && this.started) {
+        this.started = false;
+        for (const s of this.seats) if (s) s.ready = false;
+      }
       this.started ||= this.seats.every((s) => s && s.ready && s.hero !== null);
       this.tellAll();
     }
@@ -309,18 +319,27 @@ export class FakePeer extends EventTarget {
   }
 }
 
-/** One tab: what it keeps outlives a reload. */
+const storageOf = (kept: Map<string, string>) => ({
+  getItem: (key: string) => kept.get(key) ?? null,
+  setItem: (key: string, value: string) => void kept.set(key, value),
+  removeItem: (key: string) => void kept.delete(key),
+  key: (i: number) => [...kept.keys()][i] ?? null,
+  get length() {
+    return kept.size;
+  },
+});
+
+/** One tab: what it keeps outlives a reload. What `browser` keeps, all its tabs have. */
 export class Tab {
   readonly kept = new Map<string, string>();
-  readonly storage = {
-    getItem: (key: string) => this.kept.get(key) ?? null,
-    setItem: (key: string, value: string) => void this.kept.set(key, value),
-    removeItem: (key: string) => void this.kept.delete(key),
-  };
+  readonly storage = storageOf(this.kept);
+
+  constructor(readonly browser = new Map<string, string>()) {}
 
   /** Runs `make` as a script of this tab. */
   open(make: () => RoomClient): RoomClient {
     vi.stubGlobal('sessionStorage', this.storage);
+    vi.stubGlobal('localStorage', storageOf(this.browser));
     return make();
   }
 }

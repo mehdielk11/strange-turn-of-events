@@ -43,6 +43,8 @@ export const RESTART_AFTER_MS = 3000;
 export const RESTART_EVERY_MS = 4000;
 /** and after this long the link counts as lost. */
 export const LOST_AFTER_MS = 5000;
+/** The same when the server says that the partner is gone too, as when a tab was closed. Longer than two beats of a hidden tab. */
+export const GONE_AFTER_MS = 2500;
 /** An introduction not answered by now got lost, and is sent again. */
 export const RESEND_AFTER_MS = 2000;
 /** Least time between two hellos of one run: on the reliable channel they would pile up behind one that got lost. */
@@ -78,3 +80,5 @@ export const MAX_NOTES_PER_SECOND = 60;
 export const FAR_AHEAD_MS = 100 * 365 * 24 * 60 * 60_000;
 /** For how long the list of helping servers is used. Its passwords last for 4 hours. */
 export const SERVERS_LAST_MS = 60 * 60_000;
+/** For how long a player who was refused the relay does without. The server counts by the minute. */
+export const REFUSED_MS = 60_000;

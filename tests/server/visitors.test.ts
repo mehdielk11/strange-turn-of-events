@@ -4,8 +4,8 @@ import { networkOf, Visitors } from '../../server/visitors';
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-const ask = async (visitors: Visitors, network: string) =>
-  (await visitors.fetch(new Request('https://visitors/', { method: 'POST', body: network }))).status;
+const ask = async (visitors: Visitors, network: string, what = 'rooms') =>
+  (await visitors.fetch(new Request(`https://visitors/${what}`, { method: 'POST', body: network }))).status;
 
 test('ten rooms a minute for each', async () => {
   const visitors = new Visitors();
@@ -18,16 +18,26 @@ test('ten rooms a minute for each', async () => {
   expect(await ask(visitors, 'a')).toBe(204);
 });
 
+test('asking for the relay is counted apart from making rooms', async () => {
+  const visitors = new Visitors();
+  for (let i = 0; i < 10; i++) expect(await ask(visitors, 'a', 'relay')).toBe(204);
+  expect(await ask(visitors, 'a', 'relay')).toBe(429);
+  for (let i = 0; i < 10; i++) expect(await ask(visitors, 'a')).toBe(204);
+  expect(await ask(visitors, 'b', 'relay')).toBe(204);
+  vi.advanceTimersByTime(60_000);
+  expect(await ask(visitors, 'a', 'relay')).toBe(204);
+});
+
 test('an address is forgotten after a minute, though nobody asks again', async () => {
   const visitors = new Visitors();
   await ask(visitors, 'a');
   vi.advanceTimersByTime(30_000);
   await ask(visitors, 'a');
   await ask(visitors, 'b');
-  const held = () => [...visitors['rooms'].keys()];
-  expect(held()).toEqual(['a', 'b']);
+  const held = () => [...visitors['asked'].keys()];
+  expect(held()).toEqual(['rooms a', 'rooms b']);
   vi.advanceTimersByTime(30_000);
-  expect(held()).toEqual(['b']);
+  expect(held()).toEqual(['rooms b']);
   vi.advanceTimersByTime(30_000);
   expect(held()).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);

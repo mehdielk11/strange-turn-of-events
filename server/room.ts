@@ -7,6 +7,7 @@ import {
   SILENCE_MS,
   type Seat,
   type ToClient,
+  type ToServer,
 } from './protocol';
 
 /** How long the seat of a player who dropped out is kept. */
@@ -18,6 +19,11 @@ const KEEP_ROOM_MS = 10 * 60_000;
  * come back as a stranger to a seat kept for nobody. There is nothing to lose yet, so that seat is not kept.
  */
 const SETTLE_MS = 5000;
+/**
+ * How long a player has to say that they are there, when somebody else offers the same token. Loading the game or making
+ * the first connection may keep a page busy for some of that; a computer that sleeps never answers.
+ */
+const ANSWER_MS = 4000;
 /** How long a socket may stay open without a seat, and how many may at once. */
 const KEEP_WAITING_MS = 2 * 60_000;
 const MAX_WAITING = 20;
@@ -63,8 +69,7 @@ export class Seats {
   ): { seat: SeatNumber; token: string } | { refused: 'full' | 'version' } {
     this.expire(now);
     const { seats } = this.state;
-    const own = token === undefined ? -1 : seats.findIndex((p) => p !== null && isSame(p.token, token));
-    const place = own >= 0 ? own : seats.indexOf(null);
+    const place = (token === undefined ? null : this.seatWith(token)) ?? seats.indexOf(null);
     if (place < 0) return { refused: 'full' };
     const seat = place as SeatNumber;
     // A seat kept for a page that is gone does not count: after an update both players refresh, one before the other.
@@ -75,6 +80,18 @@ export class Seats {
     player.offlineSince = null;
     this.startIfReady();
     return { seat, token: player.token };
+  }
+
+  /** The seat that a token belongs to, if any. */
+  seatWith(token: string): SeatNumber | null {
+    const seat = this.state.seats.findIndex((p) => p !== null && isSame(p.token, token));
+    return seat < 0 ? null : (seat as SeatNumber);
+  }
+
+  /** Whether a token is that of a player who is there. */
+  holds(token: string): boolean {
+    const seat = this.seatWith(token);
+    return seat !== null && this.state.seats[seat]!.offlineSince === null;
   }
 
   /** The player's connection is gone; the seat is kept for a while. */
@@ -110,6 +127,14 @@ export class Seats {
     if (!player || this.state.started || player.ready === ready) return false;
     player.ready = ready;
     this.startIfReady();
+    return true;
+  }
+
+  /** Ends the game, as one player does not wait for the other any longer. Returns whether there was one. */
+  stop(): boolean {
+    if (!this.state.started) return false;
+    this.state.started = false;
+    for (const player of this.state.seats) if (player) player.ready = false;
     return true;
   }
 
@@ -205,6 +230,9 @@ const carriedBy = (socket: WebSocket) => socket.deserializeAttachment() as Carri
 const carry = (socket: WebSocket, carried: Carried) => socket.serializeAttachment(carried);
 const seatOf = (socket: WebSocket) => carriedBy(socket).seat;
 
+/** A newcomer with the token of `player`, who has until `timer` to answer. */
+type Offer = { player: WebSocket; newcomer: WebSocket; token: string; version: string; timer: ReturnType<typeof setTimeout> };
+
 /**
  * One room, under its code. While nothing happens it is taken out of memory with its sockets open, and made anew at the
  * next message. So the seats are stored, and each socket carries what is to be known about it.
@@ -217,6 +245,8 @@ export class Room implements DurableObject {
   private seats: Seats | null;
   /** When each socket's latest messages came. A socket that sends many keeps the room in memory. */
   private readonly times = new WeakMap<WebSocket, number[]>();
+  /** Newcomers with the token of a player who was asked whether they are there. */
+  private offers: Offer[] = [];
 
   constructor(ctx: DurableObjectState) {
     this.ctx = ctx;
@@ -240,8 +270,15 @@ export class Room implements DurableObject {
     return this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
   }
 
-  /** POST creates the room, unless there is one; anything else opens a socket. */
+  /**
+   * POST creates the room, unless there is one; at /seat it asks whether the token in the body is that of a player who
+   * is there. Anything else opens a socket.
+   */
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === '/seat') {
+      const token = await request.text();
+      return new Response(null, { status: this.seats?.holds(token) ? 204 : 403 });
+    }
     if (request.method === 'POST') {
       if (this.seats) return new Response(null, { status: 409 });
       this.seats = Seats.empty(this.now());
@@ -269,13 +306,56 @@ export class Room implements DurableObject {
       socket.close(CLOSE.misuse);
       return;
     }
-    if (m.t === 'join') return this.join(socket, m.version, m.token);
+    if (m.t === 'join') {
+      const player = m.ifUnused ? this.playerWith(m.token!) : undefined;
+      return player ? this.ask(player, socket, m) : this.join(socket, m.version, m.token);
+    }
     const seat = seatOf(socket);
     if (seat === null || !this.seats) return;
     carry(socket, { ...carriedBy(socket), since: this.now() });
     if (m.t === 'beat') return;
+    if (m.t === 'here') return this.settle(socket, true);
     if (m.t === 'signal') this.socketOf((1 - seat) as SeatNumber)?.send(text);
-    else if (m.t === 'hero' ? this.seats.chooseHero(seat, m.hero) : this.seats.setReady(seat, m.ready)) this.changed();
+    else if (this.follow(seat, m)) this.changed();
+  }
+
+  /** Does what a player wants. Returns whether that changed anything. */
+  private follow(seat: SeatNumber, m: Extract<ToServer, { t: 'hero' | 'ready' | 'stop' }>): boolean {
+    switch (m.t) {
+      case 'hero':
+        return this.seats!.chooseHero(seat, m.hero);
+      case 'ready':
+        return this.seats!.setReady(seat, m.ready);
+      case 'stop':
+        return this.seats!.stop();
+    }
+  }
+
+  /** The socket of the player with this token. It may still be open though the tab was closed a moment ago. */
+  private playerWith(token: string): WebSocket | undefined {
+    const seat = this.seats?.seatWith(token) ?? null;
+    return seat === null ? undefined : this.socketOf(seat);
+  }
+
+  /** Lets somebody join who offers a player's token, once it is known whether that player is there. */
+  private ask(player: WebSocket, newcomer: WebSocket, m: Extract<ToServer, { t: 'join' }>): void {
+    if (this.offers.some((offer) => offer.newcomer === newcomer)) return;
+    // No timer keeps going once the room is put away, but one that is due soon keeps it here.
+    const timer = setTimeout(() => this.settle(player, false), ANSWER_MS);
+    this.offers.push({ player, newcomer, timer, version: m.version, token: m.token! });
+    send(player, { t: 'there' });
+  }
+
+  private settle(player: WebSocket, isThere: boolean): void {
+    const settled = this.offers.filter((offer) => offer.player === player);
+    this.offers = this.offers.filter((offer) => offer.player !== player);
+    let isFree = !isThere;
+    for (const { newcomer, timer, version, token } of settled) {
+      clearTimeout(timer);
+      if (newcomer.readyState !== WebSocket.OPEN) continue;
+      this.join(newcomer, version, isFree ? token : undefined);
+      isFree = false;
+    }
   }
 
   webSocketClose(socket: WebSocket, code: number): void {
@@ -329,6 +409,11 @@ export class Room implements DurableObject {
 
   /** A socket is gone, and with it the player who spoke through it, if there was one. */
   private lose(socket: WebSocket, onPurpose: boolean): void {
+    this.drop(socket, onPurpose);
+    this.settle(socket, false);
+  }
+
+  private drop(socket: WebSocket, onPurpose: boolean): void {
     const seat = seatOf(socket);
     if (seat === null || !this.seats) return;
     carry(socket, { seat: null, since: this.now() });
