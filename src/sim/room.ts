@@ -25,7 +25,7 @@ export const greyRoom: Room = {
     box(6.6, 7, 0, 1.3), // step back up to the hoist ledge
     box(7.8, 8.2, 2.2, 3.9), // beam: too deep to jump to the exit underneath it
     box(8.95, 14, -FLOOR_DEPTH, 1.8), // exit ledge
-    box(8.8, 9.2, 3.5, 9), // wall, sticking out over the exit ledge: whoever jumps over the beam falls past it
+    box(8.8, 9.2, 3.5, 9), // wall over the exit ledge: in free fall you drop past the exit, but hanging on the chain you can get in
   ],
   spawns: [
     { x: -10, y: 0.5 },

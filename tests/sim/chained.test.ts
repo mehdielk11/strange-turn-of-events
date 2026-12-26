@@ -325,6 +325,73 @@ describe('tug and climb', () => {
     expect(tug()).toBeCloseTo(4, 1);
   });
 
+  /** Both standing still on flat ground, Wren `gap` metres to the left of Bodkin. */
+  const standing = (gap: number): SimWorld => {
+    const w = make(roomWith(flatRoom.boxes, { x: -gap, y: 0.5 }, { x: 0, y: 0.5 }));
+    run(w, 30);
+    return w;
+  };
+
+  test.each([
+    ['Bodkin tugs Wren', WREN, 1],
+    ['Wren tugs Bodkin', BODKIN, -1],
+  ] as const)('tug moves an idle partner between 0.8 and 1.2 m on the flat: %s', (_, pulled, way) => {
+    for (const gap of [1.5, 3, 4.9]) {
+      const w = standing(gap);
+      const start = pos(w, pulled).x;
+      run(w, 1, pulled === WREN ? 0 : Tug, pulled === WREN ? Tug : 0);
+      run(w, 59);
+      const moved = (pos(w, pulled).x - start) * way;
+      expect(moved, `${gap} m apart`).toBeGreaterThan(0.8);
+      expect(moved, `${gap} m apart`).toBeLessThan(1.2);
+      expect(w.view().heroes[pulled].vel.x).toBeCloseTo(0, 5);
+    }
+  });
+
+  test('a tug never pulls an idle partner past the one who tugs', () => {
+    for (let gap = 0; gap <= 1.2; gap += 0.05) {
+      const w = standing(gap);
+      run(w, 1, 0, Tug);
+      for (let i = 0; i < 40; i++) {
+        run(w, 1);
+        expect(pos(w, WREN).x, `${gap.toFixed(2)} m apart`).toBeLessThan(pos(w, BODKIN).x + 0.01);
+      }
+    }
+  });
+
+  test('a tugged hero can still steer, and bracing stops the slide at once', () => {
+    const w = standing(4);
+    run(w, 1, 0, Tug);
+    run(w, 3);
+    expect(w.view().heroes[WREN].vel.x).toBeCloseTo(4, 1);
+    const slid = make(flatRoom);
+    slid.restore(w.save());
+    run(slid, 6, Left);
+    expect(slid.view().heroes[WREN].vel.x).toBeLessThan(0);
+    run(w, 1, Brace);
+    expect(w.view().heroes[WREN].vel.x).toBe(0);
+    const stopped = pos(w, WREN).x;
+    run(w, 10);
+    expect(pos(w, WREN).x).toBeCloseTo(stopped, 5);
+  });
+
+  test('restoring in the middle of the slide changes nothing', () => {
+    const steady = standing(4);
+    const jumpy = make(flatRoom);
+    run(steady, 1, 0, Tug);
+    jumpy.restore(steady.save());
+    for (let i = 0; i < 40; i++) {
+      // Five steps on, with other buttons, then back: what rollback does.
+      const saved = jumpy.save();
+      run(jumpy, 5, Left, Tug);
+      jumpy.restore(saved);
+      run(jumpy, 1);
+      run(steady, 1);
+      if (i === 5) expect(steady.view().heroes[WREN].vel.x).toBeCloseTo(4, 1);
+      expect(jumpy.fingerprint()).toBe(steady.fingerprint());
+    }
+  });
+
   test('tug does nothing to a braced partner', () => {
     const w = make(flatRoom);
     run(w, 30, Brace);

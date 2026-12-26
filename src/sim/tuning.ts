@@ -53,6 +53,8 @@ export const HEAVY_RUN_SPEED = 1.5;
 
 export const TUG_SPEED = 4;
 export const TUG_WAIT_TICKS = 60;
+/** Steps for which a tugged hero slides before their feet brake: about 1 m in all on the flat. */
+export const TUG_SLIDE_TICKS = 12;
 export const CLIMB_SPEED = 2;
 /** Most bend, in radians, with which the chain can be climbed: over a ledge's edge yes, over a beam no. */
 export const CLIMB_MAX_TURN = 1.75;

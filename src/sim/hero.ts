@@ -12,6 +12,8 @@ export type HeroState = {
   tugHeld: boolean;
   /** Steps until the next tug on the ground. */
   tugWait: number;
+  /** Steps for which this hero still slides, without braking, after a tug. */
+  slide: number;
   bracing: boolean;
   heavy: boolean;
   /** In the air since hanging on a taut chain, so nothing brakes the hero until landing. */
@@ -27,6 +29,7 @@ export const newHeroState = (): HeroState => ({
   jumpHeld: false,
   tugHeld: false,
   tugWait: 0,
+  slide: 0,
   bracing: false,
   heavy: false,
   flung: false,
@@ -53,16 +56,27 @@ export function takeStance(hero: HeroState, buttons: Buttons, isBodkin: boolean,
  */
 export type Footing = { speed: number; spare: number };
 
-/** Runs, swings and jumps: changes `v`. */
-export function move(hero: HeroState, buttons: Buttons, v: Vec, grounded: boolean, taut: boolean): Footing | null {
+/** Runs, swings and jumps: changes `v`. `reach` is how far to the right the chain leads, to the partner or a bend. */
+export function move(
+  hero: HeroState,
+  buttons: Buttons,
+  v: Vec,
+  grounded: boolean,
+  taut: boolean,
+  reach: number,
+): Footing | null {
   const direction = (buttons & Btn.Right ? 1 : 0) - (buttons & Btn.Left ? 1 : 0);
   const wanted = direction * (hero.heavy ? T.HEAVY_RUN_SPEED : T.RUN_SPEED);
   let footing: Footing | null = null;
+  const sliding = hero.slide > 0 && !hero.bracing;
+  hero.slide = sliding ? hero.slide - 1 : 0;
 
   if (grounded) {
     hero.flung = false;
     if (hero.bracing) {
       v.x = 0;
+    } else if (sliding && direction === 0) {
+      slowToStopWithin(v, reach);
     } else {
       const change = (taut ? T.TAUT_GROUND_ACCEL : T.GROUND_ACCEL) * T.DT;
       const short = wanted - v.x;
@@ -96,6 +110,14 @@ export function move(hero: HeroState, buttons: Buttons, v: Vec, grounded: boolea
     hero.airTicks = T.COYOTE_TICKS + 1;
   }
   return footing;
+}
+
+/** Slows a slide so that ordinary braking can still end it before `reach`. */
+export function slowToStopWithin(v: Vec, reach: number): void {
+  const way = v.x < 0 ? -1 : 1;
+  // Half a step's braking is lost to stepping.
+  const most = Math.max(0, Math.sqrt(2 * T.GROUND_ACCEL * Math.max(0, reach * way)) - T.GROUND_ACCEL * T.DT);
+  v.x = way * Math.min(Math.abs(v.x), most);
 }
 
 /** Whether this step is a tug on the ground: a new press, at most one per second. */

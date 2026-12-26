@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import { Btn, type Buttons } from './buttons';
 import { cornersOf, pathLength, totalTurn, updateBends, type Bend } from './chainPath';
 import { pullHeroes, stopAtContacts } from './chainSolver';
-import { invMass, liftSpeed, move, newHeroState, pullAlong, takeStance, tugs, type HeroState } from './hero';
+import { invMass, liftSpeed, move, newHeroState, pullAlong, slowToStopWithin, takeStance, tugs, type HeroState } from './hero';
 import { fingerprint, type Vec } from './math';
 import { contactsAt, isClear, settleSpeed, type Box, type Room } from './room';
 import * as T from './tuning';
@@ -226,7 +226,7 @@ export class SimWorld {
     for (const i of [0, 1] as const) takeStance(heroes[i], buttons[i], i === 1, grounded[i]);
 
     const footings = ([0, 1] as const).map((i) => {
-      const footing = move(heroes[i], buttons[i], v[i], grounded[i], taut);
+      const footing = move(heroes[i], buttons[i], v[i], grounded[i], taut, toward[i].x - at[i].x);
       v[i].y -= T.GRAVITY * T.DT;
       return footing;
     });
@@ -235,6 +235,8 @@ export class SimWorld {
       const partner = i === 0 ? 1 : 0;
       if (tugs(heroes[i], buttons[i], grounded[i]) && invMass(heroes[partner]) > 0) {
         pullAlong(v[partner], along[partner], T.TUG_SPEED);
+        heroes[partner].slide = T.TUG_SLIDE_TICKS;
+        if (grounded[partner]) slowToStopWithin(v[partner], toward[partner].x - at[partner].x);
         footings[partner] = null;
       }
       const hero = heroes[i];
