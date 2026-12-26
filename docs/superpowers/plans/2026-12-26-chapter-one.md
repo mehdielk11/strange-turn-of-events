@@ -20,6 +20,7 @@
 - A mistake costs at most 30 seconds, and a failed try can be repeated within 10.
 - Levels are data only. A damaged level fails when loaded, with the room and the reason.
 - Speech bubbles are under ten words and never block play. All words are in `src/ui/words.ts`.
+- **A room that teaches a skill can't be finished without it.** In the grey room, pairs could skip the hoist by dropping on opposite sides of the beam, because equal weights hold still. So hoist rooms gate on Heavy with a cracked floor (or a floor only Heavy can press down), never on height alone. Every such room has a seeded search with both heroes acting and that skill never pressed, and nobody reaches the exit. The search must first find the known skip in the grey room, or it proves nothing. Start from `.superpowers/sdd/2026-12-26-grey-room/skip-search.ts`, moved to `tests/sim/search.ts` in Task 2.
 - Climbing is allowed when the chain's total turn is at most `CLIMB_MAX_TURN` (ruling from the grey room: over a ledge yes, over a beam no).
 
 ## Review Focus
@@ -137,6 +138,8 @@ test('the same solution started 10 ticks later still finishes, or can be retried
 test('neither hero finishes alone');           // the other idle: 500 seeded searches of 1,800 ticks
 test('no dead ends');                          // from 200 random states, falling or resetting leads back to a safe place
 test('chain at most 5.10 m and nobody inside a box');
+// Ghost Stairs without Glow; Rotten Floors, The Bell Lift and The Last Beam without Heavy; The Last Beam also without Glow:
+test('cannot be finished without the skill it teaches');
 ```
 
 - [ ] **Step 1:** Write the tests for each room first. Run. Expected: FAIL.
