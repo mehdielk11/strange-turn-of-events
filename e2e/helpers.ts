@@ -1,7 +1,9 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import type { Script } from '../src/app/testHook';
+import { runScript, type Script } from '../src/app/testHook';
+import { PRINT_EVERY } from '../src/net/tuning';
 import { Btn, type Buttons } from '../src/sim/buttons';
 import { RESET_TICKS } from '../src/sim/tuning';
+import { initSim } from '../src/sim/world';
 import { randomButtons } from '../tests/sim/helpers';
 import { solutions } from '../tests/sim/solutions';
 
@@ -43,6 +45,16 @@ export const tickOf = (page: Page): Promise<number> => page.evaluate(() => windo
 
 /** The fingerprints of the window's game so far, as pairs of tick and fingerprint. */
 export const printsOf = (page: Page): Promise<[number, number][]> => page.evaluate(() => [...window.__grey!.prints]);
+
+/** The fingerprints a world has that never had to guess. */
+export async function printsInNode(script: Script): Promise<[number, number][]> {
+  await initSim();
+  const prints: [number, number][] = [];
+  runScript(script, (world, tick) => {
+    if (tick % PRINT_EVERY === 0) prints.push([tick, world.fingerprint()]);
+  });
+  return prints;
+}
 
 /** Notes what goes wrong in any window. The list must stay empty. */
 export function watchErrors(context: BrowserContext): string[] {

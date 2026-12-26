@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 const PORT = 47391;
+const ONLINE_PORT = 47392;
 
 /** The checks in real Chrome. They start their own server and stop it when they are done. */
 export default defineConfig({
@@ -18,12 +19,30 @@ export default defineConfig({
   },
   // The speed checks must have the computer to themselves: when all are run, they wait until the others are done.
   projects: [
-    { name: 'checks', testIgnore: '**/speed.spec.ts' },
-    { name: 'speed', testMatch: '**/speed.spec.ts', dependencies: ['checks'] },
+    { name: 'checks', testIgnore: ['**/speed.spec.ts', '**/rtc.spec.ts'] },
+    {
+      name: 'online',
+      testMatch: '**/rtc.spec.ts',
+      use: {
+        baseURL: `http://127.0.0.1:${ONLINE_PORT}`,
+        // Lets the browsers meet at 127.0.0.1, where e2e/network.ts can come between them.
+        launchOptions: { args: ['--allow-loopback-in-peer-connection'] },
+        // Only with this does Chrome say addresses as they are, instead of by a made-up name.
+        permissions: ['microphone'],
+      },
+    },
+    { name: 'speed', testMatch: '**/speed.spec.ts', dependencies: ['checks', 'online'] },
   ],
-  webServer: {
-    command: `npx vite --host 127.0.0.1 --port ${PORT} --strictPort`,
-    url: `http://127.0.0.1:${PORT}`,
-    reuseExistingServer: false,
-  },
+  webServer: [
+    {
+      command: `npx vite --host 127.0.0.1 --port ${PORT} --strictPort`,
+      url: `http://127.0.0.1:${PORT}`,
+      reuseExistingServer: false,
+    },
+    {
+      command: `npm run room-server:e2e -- --ip 127.0.0.1 --port ${ONLINE_PORT} --inspector-port ${ONLINE_PORT + 1}`,
+      url: `http://127.0.0.1:${ONLINE_PORT}`,
+      reuseExistingServer: false,
+    },
+  ],
 });

@@ -1,11 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { runScript, type Script } from '../src/app/testHook';
-import { PRINT_EVERY } from '../src/net/tuning';
+import type { Script } from '../src/app/testHook';
 import { Btn } from '../src/sim/buttons';
 import { greyRoom } from '../src/sim/room';
-import { initSim } from '../src/sim/world';
 import { solutions } from '../tests/sim/solutions';
-import { expectConnected, openGame, press, printsOf, setLag, tickOf, watchErrors, type Windows } from './helpers';
+import { expectConnected, openGame, press, printsInNode, printsOf, setLag, tickOf, watchErrors, type Windows } from './helpers';
 
 declare global {
   interface Window {
@@ -30,16 +28,6 @@ async function lostMessages(page: Page): Promise<number> {
   const sent = await page.evaluate(() => window.__sent);
   const ticks = new Set(sent);
   return Math.max(...sent) - Math.min(...sent) + 1 - ticks.size;
-}
-
-/** The fingerprints a world has that never had to guess. */
-async function printsInNode(script: Script): Promise<[number, number][]> {
-  await initSim();
-  const prints: [number, number][] = [];
-  runScript(script, (world, tick) => {
-    if (tick % PRINT_EVERY === 0) prints.push([tick, world.fingerprint()]);
-  });
-  return prints;
 }
 
 test('two windows at 100 ms ping and 2% loss finish the bell lift, 0 mismatches', async ({ context }) => {

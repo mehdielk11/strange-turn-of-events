@@ -60,7 +60,7 @@ then: **replayed/s** counts the steps the game had to work out again because you
 
 ```
 npm test             rules, connection and drawing, without a browser (under half a minute)
-npm run e2e          three checks in real Chrome (half a minute)
+npm run e2e          checks in real Chrome (about a minute and a half)
 npm run e2e:speed    speed in real Chrome (half a minute)
 ```
 
@@ -68,7 +68,9 @@ The last two open and close Chrome windows by themselves. For the speed checks, 
 close other programs and leave it alone.
 
 `npm run e2e` checks that two Chrome windows and Node work out exactly the same result from 10,000 recorded steps, that
-two windows finish the room in step at 100 ms ping and 2% loss, and that closing and reopening a window works.
+two windows finish the room in step at 100 ms ping and 2% loss, and that closing and reopening a window works. It also
+runs the room server on this computer and checks that two pages find each other through it, play in step over a direct
+connection, and get over a network that goes away. `npx playwright test rtc` runs only those.
 
 ## Measured
 
