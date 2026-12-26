@@ -9,6 +9,7 @@ import { EXIT_TICKS } from '../../src/sim/tuning';
 import { initSim, SimWorld } from '../../src/sim/world';
 import * as words from '../../src/ui/words';
 import { block, roomOf } from './helpers';
+import { practice, tryouts } from './tryouts';
 import { walkThrough } from './walk';
 
 beforeAll(initSim);
@@ -38,7 +39,7 @@ const full = (): Room => ({
 
 describe('a quarter turn', () => {
   test('four quarter turns give back exactly the same room', () => {
-    for (const room of [full(), greyRoom, ...crookedSteeple.rooms]) {
+    for (const room of [full(), ...practice, ...crookedSteeple.rooms]) {
       let r = room;
       for (let i = 1; i <= 4; i++) {
         r = quarterTurn(r);
@@ -131,7 +132,7 @@ describe('corners', () => {
 describe('checking levels', () => {
   test('there is nothing wrong with any room of the game', () => {
     expect(checkRoom(full(), said)).toEqual([]);
-    for (const room of [greyRoom, ...crookedSteeple.rooms]) expect(checkRoom(room, words.bubbles), room.name).toEqual([]);
+    for (const room of [...practice, ...crookedSteeple.rooms]) expect(checkRoom(room, words.bubbles), room.name).toEqual([]);
     const { rooms } = crookedSteeple;
     expect(checked(rooms, words.bubbles)).toBe(rooms);
     expect(new Set(rooms.map((r) => r.name)).size).toBe(rooms.length);
@@ -266,10 +267,9 @@ describe('checking levels', () => {
   });
 
   test('each try-out room can be walked through', () => {
-    const { rooms } = crookedSteeple;
-    for (let room = 0; room + 1 < rooms.length; room++) {
-      expect(rooms[room].name).toMatch(/^Try-out/);
-      const steps = walkThrough(rooms, room, room + 1).length;
+    for (let room = 0; room < tryouts.length; room++) {
+      expect(practice[room].name).toMatch(/^Try-out/);
+      const steps = walkThrough(practice, room, room + 1).length;
       expect(steps).toBeGreaterThan(EXIT_TICKS);
       expect(steps, 'more than 10 s').toBeLessThan(600);
     }

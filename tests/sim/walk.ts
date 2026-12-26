@@ -2,9 +2,9 @@ import { Btn, type Buttons } from '../../src/sim/buttons';
 import { crookedSteeple } from '../../src/sim/levels';
 import { solidBoxes, solidIn } from '../../src/sim/props';
 import type { Room } from '../../src/sim/room';
-import { EXIT_TICKS } from '../../src/sim/tuning';
 import { SimWorld, type WorldView } from '../../src/sim/world';
-import { solutions } from './solutions';
+import { solved } from './rooms/solutions';
+import { record } from './steps';
 
 /** How far ahead, in metres, a hero looks for a step or a pit. */
 const AHEAD = 0.6;
@@ -57,9 +57,11 @@ export function walkThrough(rooms: Room[], from: number, to: number): [Buttons, 
   return script;
 }
 
-/** From where both stand in the first room of the chapter to its end. */
-export function throughChapter(): [Buttons, Buttons][] {
-  const { rooms } = crookedSteeple;
-  const stay = Array.from({ length: EXIT_TICKS }, (): [Buttons, Buttons] => [0, 0]);
-  return [...walkThrough(rooms, 0, rooms.length - 1), ...solutions.crossGap, ...solutions.bellLift, ...stay];
+/** The buttons that take both from the start of this room of the chapter into the next, or to the end. */
+export function throughRoom(room: number): [Buttons, Buttons][] {
+  const solution = Object.values(solved).find((s) => s.room === crookedSteeple.rooms[room])!;
+  return record(solution.room, solution.legs()).script;
 }
+
+/** From where both stand in the first room of the chapter to its end. */
+export const throughChapter = (): [Buttons, Buttons][] => crookedSteeple.rooms.flatMap((_, room) => throughRoom(room));

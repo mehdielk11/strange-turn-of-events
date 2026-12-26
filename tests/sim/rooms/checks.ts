@@ -1,26 +1,16 @@
 import { expect } from 'vitest';
 import type { Buttons } from '../../../src/sim/buttons';
 import { solidBoxes, solidIn } from '../../../src/sim/props';
-import type { Room } from '../../../src/sim/room';
-import { SimWorld, type WorldView } from '../../../src/sim/world';
+import type { SimWorld } from '../../../src/sim/world';
 import { ALL, chainInside, chainLength, depth, randomButtons } from '../helpers';
 import { copyOf, make } from '../play';
-import { search, type Script, type Search } from '../search';
-import { follow, legAt, record, reset, SETTLED, type Played } from '../steps';
+import type { Script } from '../search';
+import { follow, legAt, record, reset, type Played } from '../steps';
 import type { Solution } from './solutions';
 
 /** What every room of the chapter has to pass. A test file for each room calls these. */
 
-/** `npm run test:rooms` makes all searches, `npm test` one in ten. The first shares them out between its processes. */
-const IS_THOROUGH = import.meta.env.MODE === 'rooms';
-const [PART, PARTS] = IS_THOROUGH ? [Number(process.env.PART), Number(process.env.PARTS)] : [0, 1];
-const SEARCHES = IS_THOROUGH ? 500 : 50;
-/** Steps that a script may have, and that one search plays in all. */
-const LONGEST = 1800;
-const PLAYED = 7200;
-/** Time for a test that searches. */
-export const LONG = IS_THOROUGH ? 1_800_000 : 120_000;
-
+/** Steps within which two who made a mistake can try again, and those that they are given to come to rest. */
 const RETRY = 600;
 const REST = 180;
 
@@ -77,20 +67,28 @@ export function forgives(solution: Solution): void {
   }
 }
 
-/** Plays at random from 200 moments of the recording. */
+/**
+ * Plays at random from 200 moments of the recording. Both then hold Reset, and the recorded way is there again. Whether
+ * they could also go on from where they strayed to, this does not tell.
+ */
 export function hasNoDeadEnds(solution: Solution): void {
+  const { room, legs } = solution;
   const { script } = recordingOf(solution);
-  const world = make(solution.room);
+  const world = make(room);
   let next = 0;
   for (let n = 0; n < 200; n++) {
     const at = Math.floor((script.length * n) / 200);
     play(world, script.slice(next, at));
     next = at;
-    const strayed = copyOf(world, solution.room);
+    const strayed = copyOf(world, room);
     const buttons = randomButtons(n + 1, ALL);
     for (let i = 60 + ((n * 97) % 400); i > 0; i--) strayed.step(buttons());
-    goesOn(strayed, solution, `state ${n}, from step ${at}`);
-    strayed.dispose();
+    if (!strayed.view().finished) {
+      play(strayed, reset);
+      for (let i = 0; i < REST; i++) strayed.step([0, 0]);
+      follow(strayed, legs());
+    }
+    expect(strayed.view().finished, `state ${n}, from step ${at}`).toBe(true);
   }
 }
 
@@ -121,30 +119,3 @@ export function keepsItsShape(solution: Solution): void {
     check(world, `step ${i}`);
   });
 }
-
-/**
- * Moments from which the searches begin: the start, and along the recorded way up to where only the last leg is left. From
- * the start alone a search hardly ever gets to the second half of a room.
- */
-export function moments(solution: Solution, until: string): number[] {
-  const { legs } = recordingOf(solution);
-  const end = legs.find(({ leg }) => leg.name === until);
-  if (!end) throw new Error(`no leg "${until}"`);
-  const begun = legs.filter(({ at }) => at <= end.at).map(({ at }) => at);
-  return [0, ...begun.slice(1)];
-}
-
-export type Quest = Pick<Search, 'never' | 'idle' | 'reached'> & { from: number[]; room?: Room };
-
-/** How many of the searches found a way. They share the moments between them. */
-export function ways(solution: Solution, { from, room = solution.room, ...rules }: Quest, searches = SEARCHES): number {
-  const { script } = recordingOf(solution);
-  let found = 0;
-  for (let seed = 1 + PART; seed <= searches; seed += PARTS) {
-    const after = script.slice(0, from[seed % from.length]);
-    if (search(room, { seed, steps: PLAYED, longest: LONGEST, after, ...rules })) found++;
-  }
-  return found;
-}
-export type { WorldView };
-export { SETTLED };

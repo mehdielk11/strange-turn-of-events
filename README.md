@@ -4,8 +4,8 @@ A game for two. Wren and Bodkin are chained together and have to cross a room ne
 while the other swings, climbs or is hoisted up.
 
 One of you makes a room and sends the other its link. You choose heroes, press Ready, and play, each on your own
-computer. Its rooms come one after another. For now they are four small rooms to try out
-one thing each, and a plain grey room. The game is
+computer. Its rooms come one after another. For now they are the first four rooms of the story,
+which are still being worked on, and a small room to try out a bell. The game is
 not on the internet yet: you start it yourself.
 
 ## Start
@@ -76,22 +76,20 @@ last room, **Play again** and the next game begin with the first.
 
 ## What to try
 
-One for each of the first four rooms:
+- **The Snap.** Walk to the cauldron. Once you are both near it you are chained together, and leave up the stairs.
+- **First Steps.** One braces near the edge. The other drops off it and swings, left and right, to the stairs. Then that one
+  braces, and the first drops off and climbs the chain: hold tug. At the second gap, brace a step back from the edge.
+- **Rotten Floors.** Bodkin stands on a cracked floor and goes heavy for half a second. Wren braces near the hole and holds
+  him, and he swings to the stairs at the side.
+- **Ghost Stairs.** Wren holds up her lantern, and both can stand on the platforms near her. They are gone as soon as she
+  lowers it or is more than 4 m away. The last door is there only in her light too, so she stays a step behind.
+- **The bell.** Up the stairs to the ledge. One jumps over the clapper, so that the chain hangs over it, and the other
+  steps off. Then both push the same way, in time with the clapper. The way out is open all the time.
+- **Fall.** Nothing is lost: you both come back where you last stood safely. When stuck, both hold `Backspace`.
 
-- **Grab.** Jump at the ledge, hold on to it, and jump again to hop up.
-- **Glow.** Wren holds up her lantern, and both can stand on the platforms near her. They are gone as soon as she lowers it
-  or is more than 4 m away; they fade before that.
-- **Break a floor.** Bodkin stands on it and goes heavy for half a second, or falls on it while he is.
-- **Ring the bell.** Up the stairs to the ledge. One jumps over the clapper, so that the chain hangs over it, and the other
-  steps off. Then both push the same way, in time with the clapper. Each stroke lights a lamp.
+In the grey room, which is only at `/grey.html` (see below):
 
-In the last room, the grey one:
-
-- **Swing.** Bodkin braces on the hanging platform. Wren drops off the edge and moves left and right to swing across.
-- **Climb.** One braces on a ledge. The other hangs below and holds tug.
 - **Hoist.** Wren jumps over the beam on the right. Bodkin goes heavy on the other side and sinks, which lifts Wren.
-- **Move on.** Bring both heroes to the green flag and stay there for a moment.
-- **Fall.** Nothing is lost: you both come back where you last stood safely.
 
 ## The grey room without a room server
 

@@ -3,7 +3,7 @@ import type {} from '../src/app/testHook';
 import { crookedSteeple } from '../src/sim/levels';
 import { greyRoom } from '../src/sim/levels/grey';
 import { initSim, type SimWorld } from '../src/sim/world';
-import { throughChapter, walkThrough } from '../tests/sim/walk';
+import { throughChapter, throughRoom } from '../tests/sim/walk';
 import { address, expectConnected, openGame, press, printsOf, tickOf, watchErrors, type Windows } from './helpers';
 import { expectReadable, look } from './looks';
 import { Network } from './network';
@@ -649,7 +649,7 @@ test('a pair begins in the lower of the two saved rooms, and after a reload in t
   for (const page of pages) expect(await roomOf(page)).toBe(1);
   expect(await savedBy(wren), 'a friend who is not so far takes nothing away').toBe('3');
 
-  await press(pages, walkThrough(crookedSteeple.rooms, 1, 2));
+  await press(pages, throughRoom(1));
   for (const page of pages) await expect.poll(() => roomOf(page), { timeout: 20_000 }).toBe(2);
   await expect.poll(() => savedBy(bodkin)).toBe('2');
   await wren.keyboard.down('d');

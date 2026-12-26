@@ -3,7 +3,8 @@ import { Game } from '../../src/app/game';
 import { LagLink, type Link, type Message } from '../../src/net/link';
 import { Scene } from '../../src/render/scene';
 import { crookedSteeple } from '../../src/sim/levels';
-import { towardsExit } from '../../tests/sim/walk';
+import { solved } from '../../tests/sim/rooms/solutions';
+import { Pair } from '../../tests/sim/steps';
 
 /**
  * For speed.spec.ts only: both players of one chapter side by side in this page, at 100 ms ping, on their way from room
@@ -60,6 +61,8 @@ window.requestAnimationFrame = (run) =>
   });
 
 const games = ([0, 1] as const).map((player): Game => {
+  let room = -1;
+  let pair: Pair;
   const link = new LagLink(wire(player), now, player + 1);
   link.oneWayMs = 50;
   const delivery = new Delivery(link, now);
@@ -68,7 +71,14 @@ const games = ([0, 1] as const).map((player): Game => {
     rooms,
     link,
     player,
-    buttons: () => towardsExit(games[player]['world'].view(), player, rooms),
+    buttons: () => {
+      const view = games[player]['world'].view();
+      if (view.room !== room) {
+        room = view.room;
+        pair = new Pair(Object.values(solved).find((s) => s.room === rooms[room])!.legs());
+      }
+      return pair.press(view)[player];
+    },
     played: () => delivery.pump(),
     drawn: () => {},
     failed: () => {},

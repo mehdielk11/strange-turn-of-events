@@ -1,4 +1,5 @@
 import { bell } from '../../src/sim/levels/bell';
+import { greyRoom } from '../../src/sim/levels/grey';
 import { box, FLOOR_DEPTH, type Room } from '../../src/sim/room';
 
 // Small rooms, one for each part. The game had them until its real rooms were built.
@@ -68,3 +69,6 @@ const cracked: Room = {
 };
 
 export const tryouts: Room[] = [grab, glow, cracked, bell];
+
+/** A chapter that anyone gets through with `towardsExit`, up to the last room. */
+export const practice: Room[] = [...tryouts, greyRoom];

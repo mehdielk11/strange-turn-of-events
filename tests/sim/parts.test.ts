@@ -1,12 +1,12 @@
 import { beforeAll, expect, test } from 'vitest';
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import { greyRoom } from '../../src/sim/levels/grey';
-import { tryouts } from '../../src/sim/levels/tryouts';
 import { solidBoxes, solidIn } from '../../src/sim/props';
 import type { Room } from '../../src/sim/room';
 import { initSim, SimWorld } from '../../src/sim/world';
 import { ALL, block, chainInside, chainLength, depth, randomButtons, roomOf } from './helpers';
 import { apart, copyOf, make, run } from './play';
+import { tryouts } from './tryouts';
 
 const { Left, Right, Jump, Tug, Skill, Reset } = Btn;
 
