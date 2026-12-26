@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "strange-turn-of-events",
+  "main": "server/index.ts",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  // The built page. /grey.html is served under that name, and /r/CODE and any other page path get index.html.
+  "assets": {
+    "directory": "dist",
+    "html_handling": "none",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*"],
+  },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "exports": { "Room": { "type": "durable-object", "storage": "sqlite" } },
+  // Cloudflare's logs of requests hold the visitors' addresses.
+  "observability": { "enabled": false },
+}

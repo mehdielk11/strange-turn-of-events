@@ -1,0 +1,7 @@
+{
+  // The tests of the server run in Node, and use its rules directly: they see both kinds of types, but no browser's.
+  "extends": "../../server/tsconfig.json",
+  "compilerOptions": { "types": ["@cloudflare/workers-types", "node"] },
+  "include": ["."],
+  "exclude": []
+}
