@@ -19,3 +19,12 @@ export const GROUND_RAY_LENGTH = 0.55;
 /** Sideways offset of the outer ground rays; just inside the hero, so a wall it touches is not ground. */
 export const GROUND_RAY_SIDE = 0.23;
 export const GROUNDED_MAX_VY = 0.1;
+
+export const CHAIN_LENGTH = 5;
+/** Friction of the chain on what it bends round: 4:1 weights must still slide over a beam, so stay well under 0.44. */
+export const CHAIN_FRICTION = 0.2;
+/** Share of the extra length removed each step. */
+export const CHAIN_CORRECTION = 0.2;
+export const HOIST_MAX_SPEED = 2.5;
+/** A total bend of this many radians or less counts as a straight chain. */
+export const CHAIN_STRAIGHT_TURN = 0.001;
