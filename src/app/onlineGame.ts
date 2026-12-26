@@ -3,19 +3,32 @@ import type { Link } from '../net/link';
 import { Btn } from '../sim/buttons';
 import { greyRoom } from '../sim/room';
 import { Overlay, PausedBy, type Notice } from '../ui/overlay';
-import { Game, now } from './game';
+import { now } from './clock';
+import { Game, loadPhysics, loadPicture } from './game';
 import { Slow } from './slow';
 
-/** How long a friend whose connection is lost is waited for. */
-export const LOST_MS = 60_000;
 /** What is over sooner than this, such as a friend's reload, is not worth a word. */
 const LATE_MS = 500;
+
+/** A connection that is lost, and until when it is waited for. The times are those of `now`. */
+export type Lost = {
+  since: number;
+  until: number;
+  /** Whether the room server is within reach. If not, it is this computer that is cut off. */
+  online: boolean;
+  /** Whether the friend came back with another version of the game. */
+  otherVersion: boolean;
+};
+
+/** Loads all that a game needs. After that it begins at once, whatever becomes of the internet. */
+export async function loadParts(): Promise<void> {
+  await Promise.all([loadPhysics(), loadPicture()]);
+}
 
 /** The game with a friend, over one direct connection: from when that is there until it ends or another takes its place. */
 export class OnlineGame {
   readonly overlay: Overlay;
-  /** Since when the connection is lost, if it is, and whether the friend came back with another version of the game. */
-  lost: { since: number; otherVersion: boolean } | null = null;
+  lost: Lost | null = null;
   private readonly link: Link;
   private readonly hero: 0 | 1;
   private readonly failed: () => void;
@@ -59,7 +72,7 @@ export class OnlineGame {
       console.error(error);
       return this.failed();
     }
-    const look = (): void => this.look();
+    const look = (): void => this.game!.attempt(() => this.look());
     document.addEventListener('visibilitychange', look, { signal });
     look();
   }
@@ -92,7 +105,9 @@ export class OnlineGame {
     const { pause } = session;
     const who = this.pausedBy.see(pause);
     this.waitingSince = session.status === 'waiting' ? (this.waitingSince ?? at) : null;
-    if (lost && at - lost.since > LATE_MS) return { kind: 'lost', left: LOST_MS - (at - lost.since), otherVersion: lost.otherVersion };
+    if (lost && at - lost.since > LATE_MS) {
+      return { kind: 'lost', left: lost.until - at, online: lost.online && navigator.onLine, otherVersion: lost.otherVersion };
+    }
     if (pause) return { kind: 'paused', who, left: pause.left };
     if (this.waitingSince !== null && at - this.waitingSince > LATE_MS) return { kind: 'waiting' };
     if (win.reached) return { kind: 'won', again: this.again };

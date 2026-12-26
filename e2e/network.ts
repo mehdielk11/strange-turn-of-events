@@ -16,7 +16,8 @@ export class Network {
   dropped = 0;
   /** How much longer each packet between the pages takes, in ms. */
   delayMs = 0;
-  private isCut = false;
+  /** Who is cut off: everybody, or one page's computer. */
+  private isCut: boolean | Page = false;
   private serverIsDown = false;
   /** Both ends of each page's socket to the room server. */
   private readonly rooms = new Map<Page, WebSocketRoute[]>();
@@ -28,25 +29,29 @@ export class Network {
   async join(page: Page): Promise<void> {
     await page.routeWebSocket(/\/socket$/, (route) => {
       // Without a network the page's socket gets no answer from anyone.
-      if (this.isCut) return;
+      if (this.isOff(page)) return;
       if (this.serverIsDown) return void route.close();
       const server = route.connectToServer();
       this.rooms.set(page, [route, server]);
       let last = Promise.resolve();
       route.onMessage((text) => {
         last = last.then(async () => {
-          if (!this.isCut) await this.passOn(String(text), server);
+          if (!this.isOff(page)) await this.passOn(String(text), server);
         });
       });
       server.onMessage((text) => {
-        if (!this.isCut) route.send(text);
+        if (!this.isOff(page)) route.send(text);
       });
     });
   }
 
-  /** From now on nothing gets through, neither between the pages nor to the server. Nobody is told. */
-  cut(): void {
-    this.isCut = true;
+  /** From now on nothing gets through, neither between the pages nor to the server. Nobody is told. The others of a page still reach the server. */
+  cut(page?: Page): void {
+    this.isCut = page ?? true;
+  }
+
+  private isOff(page: Page): boolean {
+    return this.isCut === true || this.isCut === page;
   }
 
   mend(): void {

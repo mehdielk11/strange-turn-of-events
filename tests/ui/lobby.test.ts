@@ -1,7 +1,14 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import type { Seat } from '../../server/protocol';
-import { lobbyStatus } from '../../src/ui/lobby';
+import type { RoomState } from '../../src/net/roomClient';
+import { Lobby, lobbyStatus } from '../../src/ui/lobby';
 import { PausedBy } from '../../src/ui/overlay';
+import { fake, openPage } from './fakePage';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const seat = (more: Partial<Seat> = {}): Seat => ({ taken: true, online: true, hero: null, ready: false, ...more });
 const free: Seat = { taken: false, online: false, hero: null, ready: false };
@@ -20,12 +27,16 @@ test.each<[string, Seat, Seat]>([
   ['You are ready. Waiting for your friend to be ready', ready, seat({ hero: 1 })],
 ])('the lobby says "%s"', (words, me, friend) => {
   // From either seat.
-  expect(lobbyStatus({ online: true, seat: 0, seats: [me, friend] })).toBe(words);
-  expect(lobbyStatus({ online: true, seat: 1, seats: [friend, me] })).toBe(words);
+  expect(lobbyStatus({ online: true, seat: 0, seats: [me, friend] }, null)).toBe(words);
+  expect(lobbyStatus({ online: true, seat: 1, seats: [friend, me] }, null)).toBe(words);
+  // Whatever the server believes of a friend who was lost and not heard of since.
+  expect(lobbyStatus({ online: true, seat: 0, seats: [me, friend] }, 'lost')).toBe('Your friend hasn’t come back yet');
 });
 
 test('without the server the lobby says that, whatever it knew', () => {
-  expect(lobbyStatus({ online: false, seat: 0, seats: [chosen, free] })).toBe('The game’s server can’t be reached. Trying again…');
+  for (const friend of [null, 'lost'] as const) {
+    expect(lobbyStatus({ online: false, seat: 0, seats: [chosen, free] }, friend)).toBe('The game’s server can’t be reached. Trying again…');
+  }
 });
 
 test('while it counts down, the pause is still put down to whoever was away last', () => {
@@ -39,4 +50,41 @@ test('while it counts down, the pause is still put down to whoever was away last
   by.see(null);
   // One that was so short that nothing was heard of it: our own would be known.
   expect(by.see(both)).toBe('friend');
+});
+
+function openLobby() {
+  const told = openPage();
+  const lobby = new Lobby('https://game.example/r/BCDFGH', { choose: () => {}, ready: () => {}, leave: () => {} });
+  const state: RoomState = { phase: 'lobby', started: false, online: true, heard: true, seat: 0, seats: [ready, seat({ hero: 1 })] };
+  return { told, lobby, state, seen: () => fake(lobby.root).seen };
+}
+
+test('the link stays in view until a lost friend is heard', () => {
+  const { lobby, state, seen } = openLobby();
+  lobby.update({ ...state, heard: false }, 'lost');
+  expect(seen()).toContain('Your friend hasn’t come back yet');
+  expect(seen()).toContain('Send your friend this link');
+  lobby.update(state, null);
+  expect(seen()).not.toContain('Send your friend this link');
+});
+
+test('who waits for a friend to press Ready is told what may be the reason, but not once the lobby is left', () => {
+  vi.useFakeTimers();
+  const { told, lobby, state, seen } = openLobby();
+  const hint = 'Your friend hasn’t pressed Ready yet. They may still be choosing, or in another game.';
+  lobby.update(state, null);
+  vi.advanceTimersByTime(19_000);
+  expect(seen()).not.toContain(hint);
+  vi.advanceTimersByTime(2000);
+  expect(seen()).toContain(hint);
+  expect(told.at(-1)).toBe(hint);
+
+  lobby.stop();
+  lobby.update(state, null);
+  vi.advanceTimersByTime(10_000);
+  lobby.stop();
+  told.length = 0;
+  vi.advanceTimersByTime(60_000);
+  expect(told).toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
 });

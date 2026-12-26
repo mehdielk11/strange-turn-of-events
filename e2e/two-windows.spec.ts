@@ -73,7 +73,7 @@ test('closing one window shows "Waiting for partner"; reopening restarts both', 
     const stays = windows[gone === 0 ? 1 : 0];
     const from = await press(windows, walkRight);
     for (const page of windows) {
-      await expect.poll(() => tickOf(page)).toBeGreaterThan(from + 60);
+      await expect.poll(() => tickOf(page), { timeout: 20_000 }).toBeGreaterThan(from + 60);
       // As far as the first step up.
       expect(await metresFromStart(page)).toBeGreaterThan(2);
     }

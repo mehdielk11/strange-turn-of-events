@@ -1,8 +1,9 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
 
 /** Where Chrome is installed, as Playwright does not say. */
@@ -15,6 +16,35 @@ function installedChrome(): string {
   return found;
 }
 
+const run = promisify(execFile);
+
+/** Stops a program and all that it started from running at all, or lets them go on. */
+async function setAsleep(root: number, asleep: boolean): Promise<void> {
+  if (process.platform !== 'win32') {
+    const { stdout } = await run('ps', ['-A', '-o', 'pid=,ppid=']);
+    const parents = stdout.trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number));
+    const family = [root];
+    for (const member of family) family.push(...parents.filter(([, parent]) => parent === member).map(([id]) => id));
+    for (const id of family) process.kill(id, asleep ? 'SIGSTOP' : 'SIGCONT');
+    return;
+  }
+  // Windows has no command for it, only this function, which debuggers use.
+  const script = `
+    $nt = Add-Type -PassThru -Name Nt -Namespace Sleep -MemberDefinition '
+      [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);
+      [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr process);'
+    $all = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name
+    $family = [Collections.ArrayList]@(${root})
+    for ($i = 0; $i -lt $family.Count; $i++) {
+      $all | Where-Object { $_.ParentProcessId -eq $family[$i] -and $_.Name -eq 'chrome.exe' } | ForEach-Object { [void]$family.Add([int]$_.ProcessId) }
+    }
+    foreach ($id in $family) { [void]$nt::${asleep ? 'NtSuspendProcess' : 'NtResumeProcess'}((Get-Process -Id $id).Handle) }
+    $family.Count`;
+  const { stdout } = await run('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]);
+  // The window, the graphics, the network and the page are programs of their own.
+  expect(Number(stdout)).toBeGreaterThan(3);
+}
+
 /**
  * One player's Chrome as it is without Playwright, which makes every page believe that it is in view and has the focus.
  * Here a tab is truly hidden when another one is opened in front of it: Chrome tells the page, stops its frames and
@@ -24,6 +54,7 @@ export class OwnChrome {
   private readonly answers = new Map<number, (answer: { result?: any; error?: { message: string } }) => void>();
   private sent = 0;
   private other: string | null = null;
+  private isAsleep = false;
 
   private constructor(
     private readonly chrome: ChildProcess,
@@ -126,7 +157,19 @@ export class OwnChrome {
     this.other = null;
   }
 
+  /** The whole browser stands still, as when its computer sleeps: it says nothing to anyone, and closes nothing. */
+  async sleep(): Promise<void> {
+    this.isAsleep = true;
+    await setAsleep(this.chrome.pid!, true);
+  }
+
+  async wake(): Promise<void> {
+    await setAsleep(this.chrome.pid!, false);
+    this.isAsleep = false;
+  }
+
   async close(): Promise<void> {
+    if (this.isAsleep) await this.wake();
     const ended = new Promise((resolve) => this.chrome.once('exit', resolve));
     void this.send('Browser.close');
     await ended;

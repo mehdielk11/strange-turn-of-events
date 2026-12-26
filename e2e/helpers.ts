@@ -33,9 +33,9 @@ export async function setLag([wren, bodkin]: Windows, pingMs: number, lossPercen
   }
 }
 
-/** Has each window's player press their half of the script, from about a second from now. Returns the first tick. */
+/** Has each window's player press their half of the script, from about two seconds from now. Returns the first tick. */
 export async function press(windows: Windows, script: Script): Promise<number> {
-  const from = (await tickOf(windows[0])) + 60;
+  const from = (await tickOf(windows[0])) + 120;
   for (const page of windows) await page.evaluate(([s, f]) => window.__grey!.press(s, f), [script, from] as const);
   for (const page of windows) expect(await tickOf(page), 'the presses came too late').toBeLessThan(from);
   return from;
@@ -81,3 +81,7 @@ export function randomPlay(steps: number, seed = 1): [Buttons, Buttons][] {
     return i < 1000 - RESET_TICKS ? random() : [Btn.Reset, Btn.Reset];
   });
 }
+
+let visitors = 0;
+/** The room server lets one address do some things only 10 times a minute. So every visitor comes from an address of its own. */
+export const address = (worker: number): string => `198.18.${worker}.${++visitors}`;

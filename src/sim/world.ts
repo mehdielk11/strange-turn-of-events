@@ -200,7 +200,11 @@ export class SimWorld {
   }
 
   dispose(): void {
-    this.physics.free();
+    try {
+      this.physics.free();
+    } catch {
+      // It broke in the middle of a step, and cannot be freed any more. Its memory stays taken.
+    }
   }
 
   private body(i: 0 | 1): RAPIER.RigidBody {

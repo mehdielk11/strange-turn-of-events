@@ -6,11 +6,10 @@ import { joinScreen, messageScreen, startScreen, type Screen } from '../ui/lobby
 import * as words from '../ui/words';
 import type { OnlineGame } from './onlineGame';
 import { loadSettings, saveSettings } from './settings';
-import type { Page, Visit } from './visit';
+import { Visit, type Page } from './visit';
 
-/** The game with its physics is large. The first screens do not wait for it. */
-const loading = import('./visit');
-loading.catch(() => {});
+// The game is large, and there is time to load it while the first screens are read. A visit tries again if it has to.
+import('./onlineGame').catch(() => {});
 
 const place = document.getElementById('page')!;
 let visit: Visit | null = null;
@@ -41,7 +40,7 @@ const page: Page = {
     history.pushState(null, '', '/');
     route();
   },
-  again: () => void enter(codeInAddress()),
+  again: () => enter(codeInAddress()),
 };
 
 /** Capitals, as a link may have been typed. */
@@ -54,17 +53,9 @@ function leave(): void {
 }
 
 /** Takes a seat in a room. */
-async function enter(code: string): Promise<void> {
+function enter(code: string): void {
   leave();
-  const move = moves;
-  page.show(messageScreen({ title: words.joining }));
-  try {
-    const { Visit } = await loading;
-    if (move === moves) visit = new Visit(code, page);
-  } catch (error) {
-    console.error(error);
-    if (move === moves) page.show(messageScreen(words.endings.server, { words: words.refresh, press: () => location.reload() }));
-  }
+  visit = new Visit(code, page);
 }
 
 async function makeRoom(): Promise<string | null> {
@@ -73,7 +64,7 @@ async function makeRoom(): Promise<string | null> {
     const code = await RoomClient.create();
     if (move !== moves) return null;
     history.pushState(null, '', `/r/${code}`);
-    void enter(code);
+    enter(code);
     return null;
   } catch (error) {
     return (error as Error).cause === 429 ? words.start.tooMany : words.start.noServer;
@@ -92,8 +83,8 @@ function route(): void {
   if (!isRoomCode(code)) return show(messageScreen(words.endings.badLink, { words: words.back, press: page.goToStart }));
   history.replaceState(null, '', `/r/${code}`);
   // Only who has a seat already comes in without asking: a page loaded again.
-  if (RoomClient.hadSeat(code)) void enter(code);
-  else show(joinScreen(loadSettings(), saveSettings, () => void enter(code)));
+  if (RoomClient.hadSeat(code)) enter(code);
+  else show(joinScreen(loadSettings(), saveSettings, () => enter(code)));
 }
 
 // From here on every page may lead to a game.

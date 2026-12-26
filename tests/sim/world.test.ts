@@ -259,6 +259,15 @@ describe('determinism', () => {
     expect(w.fingerprint()).toBe(steady.fingerprint());
   });
 
+  test('a world that broke in the middle of a step can still be disposed of', () => {
+    const w = make(flatRoom);
+    const bad = w.save();
+    bad[139] ^= 0xff;
+    w.restore(bad);
+    expect(() => run(w, 1)).toThrow('unreachable');
+    expect(() => w.dispose()).not.toThrow();
+  });
+
   test('a press held across a save is not a new press after restore', () => {
     const w = settled();
     run(w, 90, Btn.Jump);

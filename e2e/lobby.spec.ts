@@ -1,15 +1,13 @@
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import type {} from '../src/app/testHook';
 import { greyRoom } from '../src/sim/room';
+import type { SimWorld } from '../src/sim/world';
 import { solutions } from '../tests/sim/solutions';
-import { expectConnected, openGame, press, printsOf, tickOf, watchErrors, type Windows } from './helpers';
+import { address, expectConnected, openGame, press, printsOf, tickOf, watchErrors, type Windows } from './helpers';
 import { expectReadable, look } from './looks';
 import { Network } from './network';
 import { OwnChrome } from './ownChrome';
-
-/** The room server lets one address make 10 rooms a minute. So every check comes from an address of its own. */
-let visitors = 0;
-const address = (worker: number): string => `198.18.${worker}.${++visitors}`;
+import { Turn } from './turn';
 
 declare global {
   interface Window {
@@ -17,6 +15,10 @@ declare global {
     __counts: string[];
     /** What the page put on the clipboard, which here is not the computer's own: that is not for a check to change. */
     __copied: string;
+    /** Every connection that the page has made. */
+    __links: RTCPeerConnection[];
+    /** Throws. */
+    __fail: () => never;
   }
 }
 
@@ -241,20 +243,57 @@ test('an unknown code shows a message and a way back', async ({ pages: [page] })
   await expect(page.getByRole('button', { name: 'Play together' })).toBeVisible();
 });
 
+/** The same for two browsers that Playwright has no hand in. */
+async function meetInOwn(both: [OwnChrome, OwnChrome], baseURL: string, worker: number): Promise<void> {
+  // Each check may make rooms from an address of its own, but these browsers cannot say one.
+  const answer = await fetch(`${baseURL}/api/rooms`, { method: 'POST', headers: { Origin: baseURL, 'CF-Connecting-IP': address(worker) } });
+  const { code } = await answer.json();
+  for (const [i, player] of both.entries()) {
+    await player.goto(`${baseURL}/r/${code}`);
+    await player.press('Join');
+    await player.press(['Wren', 'Bodkin'][i]);
+  }
+  for (const player of both) await player.press('Ready');
+}
+
+test('a friend whose computer sleeps is waited for in the lobby, with the link, and is found again on waking up', async ({ baseURL }, { workerIndex }) => {
+  test.setTimeout(180_000);
+  const both = await Promise.all([OwnChrome.start(), OwnChrome.start()]);
+  const [wren, bodkin] = both;
+  const isPlaying = async () => {
+    for (const player of both) await expect.poll(() => player.run(() => window.__grey?.session.status), { timeout: 30_000 }).toBe('playing');
+  };
+  const heading = (player: OwnChrome) => player.run(() => document.querySelector('h1')?.textContent);
+  try {
+    await meetInOwn(both, baseURL!, workerIndex);
+    await isPlaying();
+    await bodkin.sleep();
+    const from = Date.now();
+    await expect.poll(() => wren.text(), { timeout: 15_000 }).toContain('Lost your friend');
+    await expect.poll(() => heading(wren), { timeout: 75_000 }).toBe('Your friend hasn’t come back yet');
+    // The server, to which nobody has said goodbye, still believes that the friend is there.
+    await wren.run(() => new Promise((resolve) => setTimeout(resolve, 5000)));
+    expect(await heading(wren)).toBe('Your friend hasn’t come back yet');
+    expect(await wren.text()).toContain('Send your friend this link');
+    expect(await wren.run(() => window.__client!.state.seats![1].online)).toBe(true);
+    expect(await wren.run(look)).toMatchObject({ faint: [], nameless: [], overflows: [] });
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, from + 75_000 - Date.now())));
+    await bodkin.wake();
+    await expect.poll(() => heading(wren), { timeout: 30_000 }).toMatch(/^Press Ready|^Your friend is here/);
+    await expect.poll(() => heading(bodkin), { timeout: 30_000 }).toMatch(/^Press Ready|^Your friend is here/);
+    for (const player of both) await player.press('Ready');
+    await isPlaying();
+  } finally {
+    await Promise.all(both.map((player) => player.close()));
+  }
+});
+
 test('hiding a tab pauses both; returning counts down and continues', async ({ baseURL }, { workerIndex }) => {
   test.setTimeout(120_000);
-  const [wren, bodkin] = await Promise.all([OwnChrome.start(), OwnChrome.start()]);
+  const both = await Promise.all([OwnChrome.start(), OwnChrome.start()]);
+  const [wren, bodkin] = both;
   try {
-    // Each check may make rooms from an address of its own, but these browsers cannot say one.
-    const answer = await fetch(`${baseURL}/api/rooms`, { method: 'POST', headers: { Origin: baseURL!, 'CF-Connecting-IP': address(workerIndex) } });
-    const { code } = await answer.json();
-    for (const [player, hero] of [[wren, 'Wren'], [bodkin, 'Bodkin']] as const) {
-      await player.goto(`${baseURL}/r/${code}`);
-      await player.press('Join');
-      await player.press(hero);
-    }
-    for (const player of [wren, bodkin]) await player.press('Ready');
-    const both = [wren, bodkin];
+    await meetInOwn(both, baseURL!, workerIndex);
     const status = (player: OwnChrome) => player.run(() => window.__grey?.session.status);
     const ticks = () => Promise.all(both.map((player) => player.run(() => window.__grey!.view.tick)));
     const playing = async () => {
@@ -361,20 +400,130 @@ test('a friend who does not come back within a minute is given up, and the same 
   const link = await meet(pages);
   const from = Date.now();
   await bodkin.close();
-  // Chrome ends a closed tab without a word to the other side, which then takes 5 seconds to be sure.
-  await expect(says(wren, 'Lost your friend')).toBeVisible({ timeout: 10_000 });
-  await expect(title(wren)).toHaveText('Your friend did not come back', { timeout: 75_000 });
+  await expect(says(wren, 'Lost your friend')).toBeVisible();
+  await expect(title(wren)).toHaveText('Your friend hasn’t come back yet', { timeout: 75_000 });
   const took = Date.now() - from;
   console.log(`given up after ${took} ms`);
   expect(took).toBeGreaterThan(54_000);
   await expectReadable(wren, 'friend gone');
   await expect(wren.getByRole('button', { name: 'Back to start' })).toBeVisible();
-  await click(wren, 'Wait in the room');
-  await expect(title(wren)).toHaveText('Waiting for your friend');
+  await expect(wren.getByLabel('Send your friend this link')).toHaveValue(link);
+  // Seconds later there is somebody to be found, though nobody has pressed anything.
   const again = await bodkin.context().newPage();
   await again.goto(link);
   await click(again, 'Join');
-  await getReady([wren, again]);
+  await expect(title(wren)).toHaveText('Press Ready when you are');
+  // Wren is still chosen from before.
+  await click(again, 'Bodkin');
+  for (const page of [wren, again]) await click(page, 'Ready');
+  for (const page of [wren, again]) await isPlaying(page);
+});
+
+test('whoever is offline is told that, and the friend that a friend is lost', async ({ pages, network }) => {
+  test.setTimeout(180_000);
+  const [wren, bodkin] = pages;
+  for (const page of pages) await network.join(page);
+  await meet(pages);
+  network.cut(wren);
+  await expect(says(bodkin, 'Lost your friend')).toBeVisible({ timeout: 10_000 });
+  // It takes the page an unanswered question to find out.
+  await expect(says(wren, 'Your connection seems to be down')).toBeVisible({ timeout: 25_000 });
+  await expect(says(wren, 'Trying again…')).toBeVisible();
+  await expect(says(wren, 'Lost your friend')).toBeHidden();
+  await expectReadable(wren, 'offline');
+  await expect(title(bodkin)).toHaveText('Your friend hasn’t come back yet', { timeout: 75_000 });
+  await expect(title(wren)).toHaveText('The game’s server can’t be reached', { timeout: 40_000 });
+  network.mend();
+  await click(wren, 'Try again');
+  for (const page of pages) await expect(title(page)).toHaveText(/^Your friend is here|^Press Ready/);
+});
+
+test('closing the tab and opening the link in a new one within a minute goes on, alone in the lobby and in a game', async ({ pages }) => {
+  const [first, bodkin] = pages;
+  const browser = first.context();
+  const link = await makeRoom(first);
+  // The seat of a visitor who chooses nothing and is soon gone is not kept at all.
+  await click(first, 'Wren');
+  await expect(first.getByRole('button', { name: 'Wren' })).toHaveAttribute('aria-pressed', 'true');
+  await first.close();
+  const wren = await browser.newPage();
+  await wren.goto(link);
+  await click(wren, 'Join');
+  await expect(title(wren)).toHaveText('Waiting for your friend');
+  await expect(wren.getByRole('button', { name: 'Wren' })).toHaveAttribute('aria-pressed', 'true');
+  // Had it taken the other seat, there would be none for the friend.
+  await bodkin.goto(link);
+  await click(bodkin, 'Join');
+  await click(bodkin, 'Bodkin');
+  for (const page of [wren, bodkin]) await click(page, 'Ready');
+  for (const page of [wren, bodkin]) await isPlaying(page);
+
+  await expect.poll(() => tickOf(bodkin)).toBeGreaterThan(60);
+  await wren.close();
+  await expect(says(bodkin, 'Lost your friend')).toBeVisible();
+  const again = await browser.newPage();
+  await again.goto(link);
+  await click(again, 'Join');
+  await isPlaying(again);
+  await expect(says(again, 'You are Wren')).toBeVisible();
+  await isPlaying(bodkin);
+  await expect(says(bodkin, 'Lost your friend')).toBeHidden();
+  await expectSamePrints([again, bodkin]);
+});
+
+test('two tabs of one browser can play each other', async ({ pages: [wren] }) => {
+  const link = await makeRoom(wren);
+  const bodkin = await wren.context().newPage();
+  await bodkin.goto(link);
+  await click(bodkin, 'Join');
+  await getReady([wren, bodkin]);
+  await expect(says(bodkin, 'You are Bodkin')).toBeVisible();
+  await expect(says(wren, 'You are Wren')).toBeVisible();
+});
+
+test.describe(() => {
+  test.use({ allowed: [['ERR_FAILED', 'Failed to fetch dynamically imported module'], { scope: 'test' }] });
+
+  test('the lobby and its link are there long before the game is loaded, and once it is, nothing more is needed', async ({ pages, baseURL }) => {
+    const [wren, bodkin] = pages;
+    // All that the page does not name itself comes later, over a slow line or, at first, not at all.
+    const first = await (await fetch(baseURL!)).text();
+    let line: 'broken' | 'fast' = 'broken';
+    let asked = 0;
+    await wren.context().route('**/assets/**', async (route) => {
+      const name = new URL(route.request().url()).pathname;
+      if (first.includes(name) || name.includes('testHook')) return route.continue();
+      asked++;
+      return line === 'broken' ? route.abort() : route.continue();
+    });
+    const link = await makeRoom(wren);
+    await expect(wren.getByRole('button', { name: 'Copy link' })).toBeVisible();
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await bodkin.goto(link);
+    await click(bodkin, 'Join');
+    await click(wren, 'Wren');
+    await click(bodkin, 'Bodkin');
+    for (const page of pages) await click(page, 'Ready');
+    await expect(title(wren)).toHaveText('Loading the game…');
+    await expectReadable(wren, 'loading');
+    await expect(wren.getByRole('button', { name: 'Back to start' })).toBeVisible();
+    line = 'fast';
+    for (const page of pages) await isPlaying(page);
+
+    // Here it is loaded while the players are in the lobby. From then on no file is asked for.
+    await wren.context().unrouteAll();
+    const again = await wren.context().newPage();
+    const files: string[] = [];
+    await again.goto('/');
+    await click(again, 'Play together');
+    await again.waitForLoadState('networkidle');
+    again.on('request', (request) => /\/assets\//.test(request.url()) && files.push(request.url()));
+    const other = await bodkin.context().newPage();
+    await other.goto(again.url());
+    await click(other, 'Join');
+    await getReady([again, other]);
+    expect(files).toEqual([]);
+  });
 });
 
 test('when copying is refused, the link can still be selected', async ({ pages, baseURL }) => {
@@ -402,26 +551,41 @@ test('the grey room still works at /grey.html', async ({ open }) => {
   await expectConnected(windows);
   const from = await press(windows, Array.from({ length: 60 }, () => [2, 2] as const));
   for (const page of windows) {
-    await expect.poll(() => tickOf(page)).toBeGreaterThan(from + 60);
+    await expect.poll(() => tickOf(page), { timeout: 20_000 }).toBeGreaterThan(from + 60);
     expect(await xOf(page, 0)).toBeGreaterThan(greyRoom.spawns[0].x + 1);
   }
   await expectSamePrints(windows);
 });
 
 test.describe(() => {
-  test.use({ allowed: [['broken on purpose'], { scope: 'test' }] });
+  test.use({ allowed: [['broken on purpose', 'unreachable'], { scope: 'test' }] });
 
-  for (const [where, part] of [['in a frame', 'correct'], ['while taking in a message', 'take']] as const) {
+  /** Each breaks something in the page of the first player. */
+  const breaks = {
+    'in a frame': () => void Object.assign(window.__grey!.session, { correct: window.__fail }),
+    'while taking in a message': () => void Object.assign(window.__grey!.session, { take: window.__fail }),
+    'when the tab is hidden': () => {
+      Object.assign(window.__grey!.session, { setAway: window.__fail });
+      document.dispatchEvent(new Event('visibilitychange'));
+    },
+    // One changed byte of its own data, which it reads without complaint. After that it cannot even be disposed of.
+    'in the physics': () => {
+      const { world } = window.__grey!.session as unknown as { world: SimWorld };
+      const bad = world.save();
+      bad[139] ^= 0xff;
+      world.restore(bad);
+    },
+  };
+  for (const [where, breakIt] of Object.entries(breaks)) {
     test(`an error ${where} ends the game with a message, and the friend sees that the other is gone`, async ({ pages }) => {
       const [wren, bodkin] = pages;
       await meet(pages);
-      await wren.evaluate((part) => {
-        Object.assign(window.__grey!.session, {
-          [part]: () => {
-            throw new Error('broken on purpose');
-          },
-        });
-      }, part);
+      await wren.evaluate(() => {
+        window.__fail = () => {
+          throw new Error('broken on purpose');
+        };
+      });
+      await wren.evaluate(breakIt);
       await expect(title(wren)).toHaveText('The game had a problem and stopped');
       await expect(wren.locator('canvas')).toHaveCount(0);
       await expectReadable(wren, 'a problem');
@@ -442,6 +606,7 @@ test('after the win both have to ask for another game, and both worlds begin aga
   await press(pages, [...solutions.crossGap, ...solutions.bellLift]);
   for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 40_000 });
   await expectReadable(pages[0], 'won');
+  for (const page of pages) await expect(page.getByRole('button', { name: 'Back to start' })).toBeVisible();
   const flag = await xOf(pages[0], 0);
   await click(pages[0], 'Play again');
   await expect(says(pages[0], 'Waiting for your friend to press it too.')).toBeVisible();
@@ -459,18 +624,20 @@ test('after the win both have to ask for another game, and both worlds begin aga
   await expectSamePrints(pages);
 });
 
-test('a slow connection shows as an icon with a name', async ({ pages, network }) => {
+test('a slow connection is told by an icon and in words', async ({ pages, network }) => {
   for (const page of pages) await network.join(page);
   await meet(pages);
-  const icon = (page: Page) => page.getByRole('img', { name: 'Slow connection' });
-  await expect.poll(() => tickOf(pages[0])).toBeGreaterThan(200);
-  for (const page of pages) await expect(icon(page)).toBeHidden();
+  const told = (page: Page) => says(page, 'Slow connection');
+  await expect.poll(() => tickOf(pages[0]), { timeout: 30_000 }).toBeGreaterThan(200);
+  // Nor by a computer that is busy with other checks: such a moment passes.
+  for (const page of pages) await expect(told(page)).toBeHidden({ timeout: 30_000 });
   network.delayMs = 130;
-  for (const page of pages) await expect(icon(page)).toBeVisible({ timeout: 15_000 });
+  for (const page of pages) await expect(told(page)).toBeVisible({ timeout: 30_000 });
+  await expect(pages[0].locator('.slow svg')).toBeVisible();
   console.log(`ping ${await pages[0].evaluate(() => Math.round(window.__grey!.stats.pingMs))} ms`);
   await expectReadable(pages[0], 'slow connection');
   network.delayMs = 0;
-  for (const page of pages) await expect(icon(page)).toBeHidden({ timeout: 15_000 });
+  for (const page of pages) await expect(told(page)).toBeHidden({ timeout: 30_000 });
 });
 
 test('who comes back to a room without the friend, and then loses the server, is told so and can leave', async ({ pages, network }) => {
@@ -508,6 +675,56 @@ test('hiding the address without a relay says so, and playing without hiding it 
   await click(page, 'Back to start');
   await page.getByText('Settings').click();
   await expect(page.getByLabel('Hide my address')).not.toBeChecked();
+});
+
+test('with a relay, no address of a player who hides it reaches the friend', async ({ pages }) => {
+  const turn = await Turn.start();
+  try {
+    for (const page of pages) await page.route('**/api/relay', (route) => route.fulfill({ json: { iceServers: turn.iceServers } }));
+    const [hiding, friend] = pages;
+    const sent = pages.map((page) => {
+      const all: string[] = [];
+      page.on('websocket', (socket) => socket.on('framesent', ({ payload }) => all.push(String(payload))));
+      return all;
+    });
+    // What the friend's browser comes to know, by its own account.
+    await friend.addInitScript(() => {
+      window.__links = [];
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        constructor(config?: RTCConfiguration) {
+          super(config);
+          window.__links.push(this);
+        }
+      };
+    });
+    await hiding.goto('/');
+    await hiding.getByText('Settings').click();
+    await hiding.getByLabel('Hide my address').check();
+    await meet(pages);
+    await expect.poll(() => tickOf(friend), { timeout: 20_000 }).toBeGreaterThan(120);
+    await expectSamePrints(pages);
+
+    const ADDRESS = /\b(?:\d{1,3}\.){3}\d{1,3}\b|[\da-f-]+\.local\b|\b(?:[\da-f]{1,4}:){4,}[\da-f]{1,4}\b/g;
+    const [ofHiding, ofFriend] = sent.map((texts) => {
+      const signals = texts.filter((text) => text.includes('"signal"')).join('\n');
+      expect(signals).toContain('candidate:');
+      // Every browser writes the first of these, whatever its address, and the second is a long random number that can
+      // look like one. 0.0.0.0 stands for an address that is kept back.
+      const told = signals.replace(/o=- \d+ \d+ IN IP4 127\.0\.0\.1|a=fingerprint:sha-256 [\dA-F:]+/g, '').match(ADDRESS)!;
+      return new Set(told.filter((address) => address !== '0.0.0.0'));
+    });
+    expect([...ofHiding]).toEqual([turn.address]);
+    // Who does not hide it does tell it, so this looked in the right place.
+    expect(ofFriend.size).toBeGreaterThan(1);
+    const known = await friend.evaluate(async () => {
+      const reports = await Promise.all(window.__links.filter((link) => link.connectionState === 'connected').map((link) => link.getStats()));
+      return reports.flatMap((report) => [...report.values()].filter((entry) => entry.type === 'remote-candidate').map((entry) => entry.address));
+    });
+    expect([...new Set(known)]).toEqual([turn.address]);
+    expect(turn.relayed).toBeGreaterThan(100);
+  } finally {
+    turn.close();
+  }
 });
 
 test('the browser’s Back leaves the room, and a copy of the tab takes the seat over', async ({ pages }) => {

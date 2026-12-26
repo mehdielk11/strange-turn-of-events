@@ -1,14 +1,16 @@
 import { RoomClient, type RoomState } from '../net/roomClient';
 import { LOST_AFTER_MS } from '../net/tuning';
-import { Lobby, messageScreen, type Screen } from '../ui/lobby';
+import { Lobby, messageScreen, type Parting, type Screen } from '../ui/lobby';
 import * as words from '../ui/words';
-import { loadPhysics, now } from './game';
-import { LOST_MS, OnlineGame } from './onlineGame';
+import { now } from './clock';
+import { loadGame } from './loadGame';
+import type { Lost, OnlineGame } from './onlineGame';
 import { loadSettings, saveSettings } from './settings';
 
-/** For the browser checks. Not in the published game. */
-const testHook = import.meta.env.MODE === 'e2e' ? await import('./testHook') : null;
-
+/** How long a friend whose connection is lost is waited for. */
+const LOST_MS = 60_000;
+/** Whoever was offline when that time ran out gets this long to find the friend again. */
+const GRACE_MS = 5000;
 /**
  * If the server gives up a lost friend this shortly before we would do so, it comes to the same. It may have noticed at
  * once, while we notice only after a time of silence.
@@ -35,10 +37,11 @@ export class Visit {
   private readonly lobby: Lobby;
   /** What is shown, so that a change of the room's state that changes nothing here does not move the focus. */
   private shown: unknown;
-  private playing: { link: RoomState['link']; game: OnlineGame } | null = null;
-  private lostSince: number | null = null;
+  /** The game on a link, once it is loaded. */
+  private playing: { link: RoomState['link']; game: OnlineGame | null } | null = null;
+  private lost: Lost | null = null;
   private patience: ReturnType<typeof setTimeout> | undefined;
-  private friendLeft = false;
+  private parting: Parting = null;
   private over = false;
 
   constructor(code: string, page: Page) {
@@ -49,9 +52,8 @@ export class Visit {
       ready: (ready) => this.client.setReady(ready),
       leave: page.goToStart,
     });
-    testHook?.showClient(this.client);
-    // Ready by the time that both players are.
-    loadPhysics().catch(() => {});
+    // For the browser checks. Not in the published game.
+    if (import.meta.env.MODE === 'e2e') void import('./testHook').then((hook) => hook.showClient(this.client));
     this.client.onChange((state) => {
       try {
         this.update(state);
@@ -67,22 +69,25 @@ export class Visit {
   leave(): void {
     this.over = true;
     this.endGame();
+    this.lobby.stop();
     this.client.leave();
   }
 
   private update(state: RoomState): void {
     if (this.over) return;
     const { phase, link, seat, seats } = state;
+    if (phase !== 'lobby') this.lobby.stop();
+    // Behind what is shown first, so that it is there by the time that both players are ready.
+    if (phase !== 'joining') loadGame().catch(() => {});
     if (phase === 'open' || phase === 'lost') {
-      this.friendLeft = false;
-      if (link !== this.playing?.link) this.play(link!, seats![seat!].hero!);
-      return this.setLost(phase === 'lost', state.why === 'version');
+      this.parting = null;
+      if (link !== this.playing?.link) void this.play(link!, seats![seat!].hero!);
+      return this.setLost(phase === 'lost', state);
     }
     if (this.playing) {
-      const isAsLong = this.lostSince !== null && now() - this.lostSince >= LOST_MS - ABOUT_MS;
+      const wasLong = this.lost !== null && now() - this.lost.since >= LOST_MS - ABOUT_MS;
       this.endGame();
-      if (isAsLong) return this.friendGone();
-      this.friendLeft = phase === 'lobby';
+      this.parting = wasLong ? 'lost' : 'left';
     }
     switch (phase) {
       case 'joining':
@@ -90,8 +95,8 @@ export class Visit {
       case 'connecting':
         return this.busy(state.online ? words.connecting : words.lobby.noServer);
       case 'lobby':
-        if (seats![1 - seat!].taken) this.friendLeft = false;
-        this.lobby.update(state, this.friendLeft);
+        if (this.parting === 'lost' ? state.heard : seats![1 - seat!].taken) this.parting = null;
+        this.lobby.update(state, this.parting);
         this.show(this.lobby, this.lobby);
         return this.page.setTitle(this.lobby.title.textContent);
       case 'refused':
@@ -101,33 +106,53 @@ export class Visit {
   }
 
   /** A connection that was never there before: a page was loaded, and the game begins at its start. */
-  private play(link: NonNullable<RoomState['link']>, hero: 0 | 1): void {
+  private async play(link: NonNullable<RoomState['link']>, hero: 0 | 1): Promise<void> {
     this.endGame();
-    const game = new OnlineGame(link, hero, { leave: this.page.goToStart, failed: () => this.problem() });
-    this.playing = { link, game };
-    this.shown = game;
-    this.page.showGame(game);
-    void game.begin();
+    const playing: NonNullable<Visit['playing']> = { link, game: null };
+    this.playing = playing;
+    const isOver = (): boolean => this.playing !== playing;
+    // On most computers it is there already, and this is not worth a word.
+    const late = setTimeout(() => !isOver() && this.busy(words.loading), 300);
+    try {
+      const Game = await loadGame();
+      if (isOver()) return;
+      const game = new Game(link, hero, { leave: this.page.goToStart, failed: () => this.problem() });
+      playing.game = game;
+      game.lost = this.lost;
+      this.shown = game;
+      this.page.showGame(game);
+      void game.begin();
+    } catch (error) {
+      if (isOver()) return;
+      console.error(error);
+      this.end(messageScreen(words.endings.server, { words: words.refresh, press: () => location.reload() }, this.toStart));
+    } finally {
+      clearTimeout(late);
+    }
   }
 
   private endGame(): void {
     clearTimeout(this.patience);
-    this.lostSince = null;
-    this.playing?.game.stop();
+    this.lost = null;
+    this.playing?.game?.stop();
     this.playing = null;
   }
 
-  /** The room server need not have noticed: if both reach it but not each other, it never gives up a seat. */
-  private setLost(lost: boolean, otherVersion: boolean): void {
-    if (lost && this.lostSince === null) this.patience = setTimeout(() => this.friendGone(), LOST_MS);
-    if (!lost) clearTimeout(this.patience);
-    this.lostSince = lost ? (this.lostSince ?? now()) : null;
-    this.playing!.game.lost = this.lostSince === null ? null : { since: this.lostSince, otherVersion };
-  }
-
-  private friendGone(): void {
-    const { title, about, wait } = words.endings.friendGone;
-    this.end(messageScreen({ title, about }, this.toStart, { words: wait, press: this.page.again }));
+  /**
+   * The room server need not have noticed that the friend is gone: if both reach it but not each other, it never gives up
+   * a seat. So it is told. If it is out of reach itself, the room's state says when that has lasted too long.
+   */
+  private setLost(isLost: boolean, { online, why }: RoomState): void {
+    const at = now();
+    const { lost } = this;
+    const since = lost?.since ?? at;
+    const until = since + LOST_MS;
+    if (!isLost || lost?.online !== online) {
+      clearTimeout(this.patience);
+      if (isLost && online) this.patience = setTimeout(() => this.client.giveUp(), Math.max(until - at, GRACE_MS));
+    }
+    this.lost = isLost ? { since, until, online, otherVersion: why === 'version' } : null;
+    if (this.playing!.game) this.playing!.game.lost = this.lost;
   }
 
   /** Something here broke. The friend sees that we have left. */

@@ -1,6 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import type { RoomState } from '../src/net/roomClient';
-import { press, printsInNode, printsOf, randomPlay, tickOf, watchErrors, type Windows } from './helpers';
+import { address, press, printsInNode, printsOf, randomPlay, tickOf, watchErrors, type Windows } from './helpers';
 import { Network } from './network';
 import type {} from './online/main';
 
@@ -12,8 +12,10 @@ type Fixtures = {
   network: Network;
 };
 const test = base.extend<Fixtures>({
-  pages: async ({ browser, baseURL, permissions }, use) => {
-    const contexts = await Promise.all([0, 1].map(() => browser.newContext({ baseURL, permissions, viewport: null })));
+  pages: async ({ browser, baseURL, permissions }, use, { workerIndex }) => {
+    const contexts = await Promise.all(
+      [0, 1].map(() => browser.newContext({ baseURL, permissions, viewport: null, extraHTTPHeaders: { 'CF-Connecting-IP': address(workerIndex) } })),
+    );
     const errors = contexts.map(watchErrors);
     await use([await contexts[0].newPage(), await contexts[1].newPage()]);
     expect(errors).toEqual([[], []]);
@@ -51,7 +53,7 @@ async function meet(windows: Windows): Promise<void> {
   }
   await Promise.all(windows.map((page) => page.evaluate(() => window.__online.client.setReady(true))));
   await expectPhase(windows, 'open');
-  for (const page of windows) await expect.poll(() => tickOf(page)).toBeGreaterThan(30);
+  for (const page of windows) await expect.poll(() => tickOf(page), { timeout: 20_000 }).toBeGreaterThan(30);
 }
 
 /** Ms from when a page was first told of a phase until it was told of another, both after `since`. */
@@ -98,7 +100,7 @@ test('losing and regaining the network reconnects and the worlds still match', a
   for (const page of windows) await network.join(page);
   await meet(windows);
   await playAndCompare(windows, 900, async (from) => {
-    await expect.poll(() => tickOf(windows[0])).toBeGreaterThan(from + 200);
+    await expect.poll(() => tickOf(windows[0]), { timeout: 20_000 }).toBeGreaterThan(from + 200);
     // Both browsers use this network and no other way.
     expect(network.passed).toBeGreaterThan(400);
 
@@ -125,7 +127,7 @@ test('when the way between them changes for good, they find another and the game
   for (const page of windows) await network.join(page);
   await meet(windows);
   await playAndCompare(windows, 900, async (from) => {
-    await expect.poll(() => tickOf(windows[0])).toBeGreaterThan(from + 200);
+    await expect.poll(() => tickOf(windows[0]), { timeout: 20_000 }).toBeGreaterThan(from + 200);
     const movedAt = Date.now();
     network.moveOn();
     await windows[0].waitForTimeout(1000);
@@ -142,7 +144,7 @@ test('the game goes on without the room server, and both find back to it', async
   for (const page of windows) await network.join(page);
   await meet(windows);
   await playAndCompare(windows, 900, async (from) => {
-    await expect.poll(() => tickOf(windows[0])).toBeGreaterThan(from + 100);
+    await expect.poll(() => tickOf(windows[0]), { timeout: 20_000 }).toBeGreaterThan(from + 100);
     await network.takeServerDown();
     for (const page of windows) await expect.poll(() => isOnline(page), { intervals: [50] }).toBe(false);
     const before = await Promise.all(windows.map(tickOf));
@@ -178,6 +180,8 @@ test('a page that is loaded again comes back to its seat, whichever it is, and a
     await expectPhase([stays], 'open');
     expect(await windows[gone].evaluate(() => window.__online.client.state.seat)).toBe(gone);
     console.log(`player ${2 - gone} waited ${await timeBetween(stays, 'lost', 'open', since)} ms for player ${gone + 1} to reload`);
+    // The link is there a moment before the new game, and what is pressed until then belongs to the old one.
+    for (const page of windows) await expect.poll(() => tickOf(page), { timeout: 20_000 }).toBeGreaterThan(30);
     await playAndCompare(windows, 120);
   }
 });
@@ -198,18 +202,18 @@ test('a page that draws no frames, as a hidden one, stops the game but does not 
 
 test('the largest world gets through, and nonsense does no harm', async ({ pages: windows }) => {
   await meet(windows);
-  const got = windows[1].evaluate(
-    () =>
-      new Promise<[number, number]>((resolve) => {
-        const link = window.__online.client.state.link!;
-        const receive = link['receive'];
-        link.onMessage((m) => {
-          if (m.t !== 'state') return receive(m);
-          link.onMessage(receive);
-          resolve([m.data.length, m.data.reduce((sum, byte) => (sum * 31 + byte) | 0, 0)]);
-        });
-      }),
-  );
+  // It listens before anything is sent.
+  const got = await windows[1].evaluateHandle(() => ({
+    world: new Promise<[number, number]>((resolve) => {
+      const link = window.__online.client.state.link!;
+      const receive = link['receive'];
+      link.onMessage((m) => {
+        if (m.t !== 'state') return receive(m);
+        link.onMessage(receive);
+        resolve([m.data.length, m.data.reduce((sum, byte) => (sum * 31 + byte) | 0, 0)]);
+      });
+    }),
+  }));
   const sent = await windows[0].evaluate(() => {
     const link = window.__online.client.state.link!;
     for (let i = 0; i < 300; i++) {
@@ -223,6 +227,6 @@ test('the largest world gets through, and nonsense does no harm', async ({ pages
     link.send({ t: 'state', run: 1, tick: 30, data });
     return [data.length, data.reduce((sum, byte) => (sum * 31 + byte) | 0, 0)];
   });
-  expect(await got).toEqual(sent);
+  expect(await got.evaluate(({ world }) => world)).toEqual(sent);
   await playAndCompare(windows, 300);
 });

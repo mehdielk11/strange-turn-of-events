@@ -22,7 +22,9 @@ export function setText(element: HTMLElement, words: string): void {
   if (element.textContent !== words) element.textContent = words;
 }
 
-/** Has screen readers say something that others see. */
+/** Has screen readers say something that others see. Also when it is what they said last. */
 export function announce(words: string): void {
-  setText(document.getElementById('news')!, words);
+  const news = document.getElementById('news')!;
+  // They say only what has changed. The space at the end is not heard.
+  news.textContent = news.textContent === words ? `${words}\u00a0` : words;
 }

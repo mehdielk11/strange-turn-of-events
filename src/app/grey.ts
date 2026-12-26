@@ -4,7 +4,8 @@ import { LagLink, type Link, type Message } from '../net/link';
 import type { Session } from '../net/session';
 import { greyRoom } from '../sim/room';
 import { Delivery } from './delivery';
-import { Game, now } from './game';
+import { now } from './clock';
+import { Game } from './game';
 import { PartnerWindow, type Lag } from './partnerWindow';
 
 type Player = 0 | 1;

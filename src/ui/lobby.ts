@@ -81,10 +81,15 @@ export function messageScreen(
   return { root, title };
 }
 
+/** How the last game ended, if it was the friend who ended it: 'lost' until the friend is heard of again. */
+export type Parting = 'left' | 'lost' | null;
+
 /** The state of the lobby in one line, from the point of view of the player who sees it. */
-export function lobbyStatus({ online, seat, seats }: Pick<RoomState, 'online' | 'seat' | 'seats'>): string {
+export function lobbyStatus({ online, seat, seats }: Pick<RoomState, 'online' | 'seat' | 'seats'>, parting: Parting): string {
   const [me, friend] = [seats![seat!], seats![1 - seat!]];
   if (!online) return words.lobby.noServer;
+  // The server may still take a computer that sleeps for a friend who is there.
+  if (parting === 'lost') return words.lobby.friendLost;
   if (!friend.taken) return words.lobby.noFriend;
   if (!friend.online) return words.lobby.friendDropped;
   if (me.hero === null) return words.lobby.chooseHero;
@@ -143,25 +148,25 @@ export class Lobby implements Screen {
     );
   }
 
-  /** `friendLeft`: there was a game, and it ended because the friend left. */
-  update(state: RoomState, friendLeft: boolean): void {
+  update(state: RoomState, parting: Parting): void {
     this.state = state;
     const { me, friend } = this;
-    const status = lobbyStatus(state);
+    const status = lobbyStatus(state, parting);
     if (this.title.textContent !== status) {
       setText(this.title, status);
       announce(status);
     }
 
-    const note = state.why === 'version' ? words.lobby.otherVersion : friendLeft && !friend.taken ? words.lobby.friendLeft : '';
+    const note = state.why === 'version' ? words.lobby.otherVersion : parting === 'left' && !friend.taken ? words.lobby.friendLeft : '';
     if (note && this.note.textContent !== note) announce(`${note} ${status}`);
     setText(this.note, note);
     this.note.hidden = !note;
     this.refresh.hidden = state.why !== 'version';
 
     // What had the focus is about to go.
-    if (friend.taken && this.invitation.contains(document.activeElement)) this.title.focus();
-    this.invitation.hidden = friend.taken;
+    const isHere = friend.taken && parting !== 'lost';
+    if (isHere && this.invitation.contains(document.activeElement)) this.title.focus();
+    this.invitation.hidden = isHere;
 
     this.heroes.forEach(({ choose, who }, hero) => {
       const owner = me.hero === hero ? 'yours' : friend.hero === hero ? 'friends' : 'free';
@@ -173,13 +178,16 @@ export class Lobby implements Screen {
     this.ready.ariaPressed = String(me.ready);
     this.ready.ariaDisabled = String(!this.canBeReady);
 
-    const waiting = me.ready && friend.online;
-    if (!waiting) {
-      clearTimeout(this.patience);
-      this.patience = undefined;
-    }
-    if (waiting && this.patience === undefined) this.patience = setTimeout(() => this.showHint(words.lobby.mayBePlaying), PATIENCE_MS);
+    const waiting = me.ready && friend.online && isHere;
+    if (!waiting) this.stop();
+    if (waiting && this.patience === undefined) this.patience = setTimeout(() => this.showHint(words.lobby.notReadyYet), PATIENCE_MS);
     if (!waiting) this.showHint(me.hero === null ? words.lobby.heroFirst : '');
+  }
+
+  /** To be called when it is not shown any more. `update` begins anew. */
+  stop(): void {
+    clearTimeout(this.patience);
+    this.patience = undefined;
   }
 
   private get me() {
@@ -200,7 +208,7 @@ export class Lobby implements Screen {
 
   private showHint(hint: string): void {
     setText(this.hint, hint);
-    if (hint === words.lobby.mayBePlaying) announce(hint);
+    if (hint === words.lobby.notReadyYet) announce(hint);
   }
 }
 

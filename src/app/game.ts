@@ -5,6 +5,7 @@ import { Scene } from '../render/scene';
 import type { Buttons } from '../sim/buttons';
 import type { Room } from '../sim/room';
 import { initSim, SimWorld } from '../sim/world';
+import { now } from './clock';
 import { warmUp } from './warmUp';
 import { Win } from './win';
 
@@ -14,14 +15,22 @@ const testHook = import.meta.env.DEV || import.meta.env.MODE === 'e2e' ? await i
 /** Longest frame, in seconds, that the drawing makes up for. */
 const MAX_FRAME = 0.1;
 
-/** Milliseconds since 1970, evenly. The same for all pages on this computer, and across reloads. */
-export const now = (): number => performance.timeOrigin + performance.now();
-
 let physics: Promise<void> | undefined;
 
 /** Loads the physics and has the browser compile it. Call it early, so that a game can begin at once. */
 export function loadPhysics(): Promise<void> {
   return (physics ??= initSim().then(warmUp));
+}
+
+let picture: Promise<void> | undefined;
+
+/** Loads all that drawing takes: its library fetches the greater part only when the first picture is made. */
+export function loadPicture(): Promise<void> {
+  // One that failed can be tried again.
+  return (picture ??= Scene.warmUp().catch((error: unknown) => {
+    picture = undefined;
+    throw error;
+  }));
 }
 
 export type GameOptions = {
@@ -110,13 +119,19 @@ export class Game {
     };
   }
 
-  private attempt(job: () => void): void {
+  /** Does something that belongs to the game. If it fails, so has the game. */
+  attempt(job: () => void): void {
     try {
       job();
     } catch (error) {
       // Going on would leave a frozen picture that looks like a game.
       console.error(error);
-      this.stop();
+      try {
+        this.stop();
+      } catch (also) {
+        // What is broken may not even come to an end. The player has to hear of it all the same.
+        console.error(also);
+      }
       this.opts.failed();
     }
   }

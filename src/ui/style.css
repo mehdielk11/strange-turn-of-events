@@ -293,12 +293,15 @@ button.main[aria-pressed='true']::before {
 }
 .slow {
   display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
   color: var(--light);
 }
-.slow > svg {
-  width: 26px;
-  height: 26px;
+.slow svg {
+  display: block;
+  width: 32px;
+  height: 24px;
 }
 .stage {
   position: relative;
@@ -358,7 +361,8 @@ kbd {
   color: var(--light);
   font: 600 30px/1.2 Georgia, 'Times New Roman', serif;
 }
-.card button {
+.card > button,
+.card > .row {
   margin-top: 8px;
 }
 .card button:not(.main):hover {

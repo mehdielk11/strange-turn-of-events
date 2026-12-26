@@ -33,8 +33,9 @@ export const lobby = {
   pressReady: 'Press Ready when you are',
   friendIsReady: 'Your friend is ready. Press Ready when you are',
   friendNotReady: 'You are ready. Waiting for your friend to be ready',
-  mayBePlaying: 'Your friend may still be in another game.',
+  notReadyYet: 'Your friend hasn’t pressed Ready yet. They may still be choosing, or in another game.',
   friendLeft: 'Your friend left the game.',
+  friendLost: 'Your friend hasn’t come back yet',
   otherVersion: 'Your friend has a different version of the game. You both need to refresh the page.',
   link: 'Send your friend this link',
   copy: 'Copy link',
@@ -54,6 +55,7 @@ export const lobby = {
 
 export const joining = 'Joining…';
 export const connecting = 'Connecting you to your friend…';
+export const loading = 'Loading the game…';
 
 export const back = 'Back to start';
 export const tryAgain = 'Try again';
@@ -79,7 +81,6 @@ export const endings = {
     title: 'Could not connect to your friend',
     about: 'Your two computers did not find a way to each other. Some networks, such as those at work or school, don’t allow it.',
   },
-  friendGone: { title: 'Your friend did not come back', about: 'The link still works for ten minutes.', wait: 'Wait in the room' },
   problem: { title: 'The game had a problem and stopped', about: 'Your friend was told that you left. You can go back to the room and start again.', again: 'Go back to the room' },
 };
 
@@ -90,6 +91,8 @@ export const game = {
   lost: 'Lost your friend',
   lostAbout: 'Waiting for them to come back',
   seconds: 'seconds left',
+  offline: 'Your connection seems to be down',
+  offlineAbout: 'Trying again…',
   waiting: 'Waiting for your friend',
   slow: 'Slow connection',
   notFocused: 'Click here to play',

@@ -8,5 +8,6 @@ export default defineConfig(({ mode }) => ({
   },
   // Tells two builds apart, even of the same files: players may only meet if their pages come from one build.
   define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },
-  test: { include: ['tests/**/*.test.ts'] },
+  // Node has a storage of its own that is off, and warns whoever looks. The tests bring theirs.
+  test: { include: ['tests/**/*.test.ts'], execArgv: ['--no-experimental-webstorage'] },
 }));

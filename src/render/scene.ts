@@ -52,6 +52,14 @@ export class Scene {
     return new Scene(app, host, room);
   }
 
+  /** Makes and drops an empty picture. */
+  static async warmUp(): Promise<void> {
+    const app = new Application();
+    await app.init({ width: 1, height: 1, antialias: true, autoStart: false });
+    app.render();
+    app.destroy({ removeView: true });
+  }
+
   private constructor(app: Application, host: HTMLElement, room: Room) {
     this.app = app;
     this.host = host;
