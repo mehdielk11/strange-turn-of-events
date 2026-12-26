@@ -1,43 +1,9 @@
-import { afterEach, beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import type { Message } from '../../src/net/link';
 import { initSim } from '../../src/sim/world';
-import { Duel, straightRun } from './helpers';
+import { expectInStep, start, watchRuns } from './helpers';
 
 beforeAll(initSim);
-
-const duels: Duel[] = [];
-afterEach(() => {
-  for (const d of duels.splice(0)) d.dispose();
-});
-
-function start(...args: ConstructorParameters<typeof Duel>): Duel {
-  const d = new Duel(...args);
-  duels.push(d);
-  return d;
-}
-
-/** Notes the runs that each player's messages other than hello belong to. */
-function watchRuns(d: Duel): [number, number] {
-  const runs: [number, number] = [-1, -1];
-  const { tap } = d;
-  d.tap = (m, from) => {
-    if (m.t !== 'hello') runs[from] = m.run;
-    return tap(m, from);
-  };
-  return runs;
-}
-
-/** Both play on to `ticks` in one run, and their worlds are the ones their buttons give from tick 0. */
-function expectInStep(d: Duel, ticks: number, mismatches = 0): void {
-  const runs = watchRuns(d);
-  d.runUntilConfirmed(ticks);
-  expect(runs[0]).toBe(runs[1]);
-  const [a, b] = d.sides.map((s) => s.world);
-  expect(a.used.slice(0, ticks)).toEqual(b.used.slice(0, ticks));
-  expect(a.prints.get(ticks)).toBe(straightRun(d.room, a.used, ticks));
-  expect(b.prints.get(ticks)).toBe(a.prints.get(ticks));
-  expect(d.sides.map((s) => s.session.stats.mismatches)).toEqual([mismatches, mismatches]);
-}
 
 test('nothing runs until the partner is heard', () => {
   const d = start();
@@ -103,6 +69,30 @@ test('a partner that proposes the very number being played still gets a new star
     expect(sent.find((m) => m.t === 'hello')).toEqual({ t: 'hello', run: before });
     expect(runs[0]).toBeGreaterThan(before);
     expectInStep(d, 300);
+  }
+});
+
+// At 150 ms one way the first hello is heard after about 160 ms and the first buttons after about 330.
+test.each([
+  ['nothing', 100, 0, 0],
+  ['a hello but no buttons', 250, 1, 12],
+  ['a few buttons', 480, 13, 30],
+])('a reload into the very run being played, when the other side has heard %s', (_heard, after, atLeast, atMost) => {
+  for (const player of [0, 1] as const) {
+    const d = start({ oneWayMs: 150 }, 19);
+    const runs = watchRuns(d);
+    d.run(after);
+    // Without any of the partner's buttons 12 ticks can run.
+    const { tick } = d.sides[1 - player].world;
+    expect(tick).toBeGreaterThanOrEqual(atLeast);
+    expect(tick).toBeLessThanOrEqual(atMost);
+    d.reload(player, -after);
+    d.run(5000);
+    expect(d.sides.map((s) => s.session.status)).toEqual(['playing', 'playing']);
+    expect(runs[0]).toBe(runs[1]);
+    // Buttons from before the reload may count for one side only; a repair then makes the worlds one again.
+    d.runUntilConfirmed(600);
+    expect(d.sides[0].world.prints.get(600)).toBe(d.sides[1].world.prints.get(600));
   }
 });
 

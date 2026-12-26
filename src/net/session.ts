@@ -286,7 +286,7 @@ export class Session {
     if (m.t === 'hello' && m.run > run.id) {
       this.restart(m.run);
       this.run.heardAt = this.now();
-    } else if (m.run !== run.id || (m.t === 'hello' && run.joined)) {
+    } else if (m.run !== run.id || (m.t === 'hello' && run.newestHeard > 0)) {
       this.countStray();
     } else if (this.take(m)) {
       run.joined = true;
@@ -296,8 +296,10 @@ export class Session {
   }
 
   /**
-   * One message of another run, or a hello after both have started, is only late. Many in a row mean that the partner
-   * was reloaded, or is in another run. It takes part in a new one, as that has a higher number than any before.
+   * One message of another run, or a hello from a partner that has already played in this one, is only late. Many in a
+   * row mean that the partner was reloaded, or is in another run. It takes part in a new one, as that has a higher
+   * number than any before. Until the partner plays, its hellos are no strays: on a slow line it sends many before our
+   * answer reaches it.
    */
   private countStray(): void {
     const { run } = this;

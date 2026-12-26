@@ -1,32 +1,12 @@
-import { afterEach, beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import { flatRoom } from '../../src/sim/room';
 import { initSim } from '../../src/sim/world';
-import { Duel, straightRun } from './helpers';
+import { expectSame, FRAME_MS, start } from './helpers';
 
 beforeAll(initSim);
 
-const duels: Duel[] = [];
-afterEach(() => {
-  for (const d of duels.splice(0)) d.dispose();
-});
-
-function start(...args: ConstructorParameters<typeof Duel>): Duel {
-  const d = new Duel(...args);
-  duels.push(d);
-  return d;
-}
-
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
-
-/** Both sides used the same buttons up to `ticks` and got the world those buttons give. */
-function expectSame(d: Duel, ticks: number): void {
-  const [a, b] = d.sides.map((s) => s.world);
-  expect(Math.min(a.tick, b.tick)).toBeGreaterThanOrEqual(ticks + 11);
-  expect(a.used.slice(0, ticks)).toEqual(b.used.slice(0, ticks));
-  expect(a.prints.get(ticks)).toBe(straightRun(d.room, a.used, ticks));
-  expect(b.prints.get(ticks)).toBe(a.prints.get(ticks));
-}
 
 test.each([
   [0, 0],
@@ -36,7 +16,6 @@ test.each([
   [150, 0.1],
 ])('one-way %ims, loss %f: final worlds match, 0 mismatches', (oneWayMs, loss) => {
   const d = start({ oneWayMs, loss, jitterMs: oneWayMs / 5 });
-  d.runUntilConfirmed(3600);
   expectSame(d, 3600);
   for (const { world, session, replays } of d.sides) {
     expect(session.stats.mismatches).toBe(0);
@@ -137,9 +116,11 @@ test('a short press while stalled acts on the next tick to run; one while the pa
   expect(a.world.used.slice(waitingAt).every((u) => u[0] === 0)).toBe(true);
 });
 
-test('at 50 ms one way, average replay is at most 3 ticks', () => {
+// How far apart the two windows' frames are decides how long a message waits for the next one.
+test.each([0, 1, 4, 8, 12, 16])('at 50 ms one way, average replay is at most 3 ticks (frames %i ms apart)', (apart) => {
   const d = start({ oneWayMs: 50 }, 3);
-  d.runUntilConfirmed(3600);
+  d.sides[1].nextFrameAt = d.sides[0].nextFrameAt + apart;
+  d.runUntilConfirmed(1800);
   for (const { replays } of d.sides) {
     expect(replays.length).toBeGreaterThan(100);
     expect(mean(replays)).toBeLessThanOrEqual(3);
@@ -155,7 +136,7 @@ test.each([
     const ahead: number[] = [];
     d.run(1000);
     // Left alone, the side that stood still would stay 8 ticks behind for good.
-    d.sides[late].nextFrameAt += 8 * (1000 / 60);
+    d.sides[late].nextFrameAt += 8 * FRAME_MS;
     d.runUntilConfirmed(3600, () => ahead.push(d.sides[0].world.tick - d.sides[1].world.tick));
     expect(Math.abs(mean(ahead))).toBeLessThanOrEqual(2);
     // It is not only the average: later on it is level for good.
@@ -200,7 +181,6 @@ test.each([0, 1] as const)('5 second pause of player %i, then return: at most 3 
   // On from where it stood, not from the start and not in a rush.
   expect(side.world.tick).toBeGreaterThan(before + 10);
   expect(side.world.tick).toBeLessThan(before + 45);
-  d.runUntilConfirmed(900);
   expectSame(d, 900);
   for (const s of d.sides) {
     expect(s.mostTicksInFrame).toBeLessThanOrEqual(3);
@@ -217,7 +197,6 @@ test.each([0, 1] as const)('partner reloads: both restart from tick 0 and match 
   d.run(1000);
   expect(stayed.world.restoredTo).toContain(0);
   expect(stayed.world.tick).toBeLessThan(60);
-  d.runUntilConfirmed(600);
   expectSame(d, 600);
   expect(d.sides.map((s) => s.session.stats.mismatches)).toEqual([0, 0]);
 });
@@ -229,8 +208,7 @@ test.each([0, 1] as const)('a corrupted world is repaired within 60 ticks (playe
   d.run(3000);
   const { world } = d.sides[p];
   const other = d.sides[1 - p].world;
-  const damaged = new Duel({}, 1);
-  duels.push(damaged);
+  const damaged = start();
   for (let i = 0; i < world.tick; i++) damaged.sides[0].world.step([Btn.Right, Btn.Right]);
   world.restore(damaged.sides[0].world.save());
   const at = world.tick;

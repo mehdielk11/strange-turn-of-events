@@ -1,29 +1,10 @@
-import { afterEach, beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import type { Message } from '../../src/net/link';
 import { Btn } from '../../src/sim/buttons';
 import { initSim } from '../../src/sim/world';
-import { Duel, straightRun, type Side } from './helpers';
+import { Duel, expectSame, start, type Side } from './helpers';
 
 beforeAll(initSim);
-
-const duels: Duel[] = [];
-afterEach(() => {
-  for (const d of duels.splice(0)) d.dispose();
-});
-
-function start(...args: ConstructorParameters<typeof Duel>): Duel {
-  const d = new Duel(...args);
-  duels.push(d);
-  return d;
-}
-
-function expectSame(d: Duel, ticks: number): void {
-  d.runUntilConfirmed(ticks);
-  const [a, b] = d.sides.map((s) => s.world);
-  expect(a.used.slice(0, ticks)).toEqual(b.used.slice(0, ticks));
-  expect(a.prints.get(ticks)).toBe(straightRun(d.room, a.used, ticks));
-  expect(b.prints.get(ticks)).toBe(a.prints.get(ticks));
-}
 
 /** Moves a side's world somewhere it should not be, behind its session's back. */
 function corrupt(side: Side): void {

@@ -1,3 +1,4 @@
+import { afterEach, expect } from 'vitest';
 import { LagLink, type Link, type Message } from '../../src/net/link';
 import { Session } from '../../src/net/session';
 import type { Buttons } from '../../src/sim/buttons';
@@ -172,4 +173,45 @@ export function straightRun(room: Room, used: [Buttons, Buttons][], ticks: numbe
   const print = world.fingerprint();
   world.dispose();
   return print;
+}
+
+const duels: Duel[] = [];
+afterEach(() => {
+  for (const d of duels.splice(0)) d.dispose();
+});
+
+/** A duel that is cleaned up after the test. */
+export function start(...args: ConstructorParameters<typeof Duel>): Duel {
+  const d = new Duel(...args);
+  duels.push(d);
+  return d;
+}
+
+/** Plays on to `ticks`: both sides used the same buttons up to there and got the world those buttons give. */
+export function expectSame(d: Duel, ticks: number): void {
+  d.runUntilConfirmed(ticks);
+  const [a, b] = d.sides.map((s) => s.world);
+  expect(Math.min(a.tick, b.tick)).toBeGreaterThanOrEqual(ticks + 11);
+  expect(a.used.slice(0, ticks)).toEqual(b.used.slice(0, ticks));
+  expect(a.prints.get(ticks)).toBe(straightRun(d.room, a.used, ticks));
+  expect(b.prints.get(ticks)).toBe(a.prints.get(ticks));
+}
+
+/** Notes the runs that each player's messages other than hello belong to. */
+export function watchRuns(d: Duel): [number, number] {
+  const runs: [number, number] = [-1, -1];
+  const { tap } = d;
+  d.tap = (m, from) => {
+    if (m.t !== 'hello') runs[from] = m.run;
+    return tap(m, from);
+  };
+  return runs;
+}
+
+/** Both play on to `ticks` in one run, without the worlds ever having differed. */
+export function expectInStep(d: Duel, ticks: number): void {
+  const runs = watchRuns(d);
+  expectSame(d, ticks);
+  expect(runs[0]).toBe(runs[1]);
+  expect(d.sides.map((s) => s.session.stats.mismatches)).toEqual([0, 0]);
 }
