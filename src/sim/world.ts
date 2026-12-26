@@ -2,9 +2,20 @@ import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import { Btn, type Buttons } from './buttons';
 import { cornersOf, pathLength, totalTurn, updateBends, type Bend, type Corner } from './chainPath';
 import { pullHeroes, stopAtContacts } from './chainSolver';
-import { invMass, liftSpeed, move, newHeroState, pullAlong, slowToStopWithin, takeStance, tugs, type HeroState } from './hero';
+import {
+  invMass,
+  liftSpeed,
+  move,
+  newHeroState,
+  pullAlong,
+  slowToStopWithin,
+  takeStance,
+  tugs,
+  type Footing,
+  type HeroState,
+} from './hero';
 import { fingerprint, type Vec } from './math';
-import { contactsAt, feetTouch, isClear, propsOf, settleSpeed, type Box, type Room } from './room';
+import { contactsAt, feetTouch, isClear, propsOf, settleSpeed, type Box, type Contact, type Room } from './room';
 import * as T from './tuning';
 
 /** Hero 0 = Wren, hero 1 = Bodkin. */
@@ -35,6 +46,24 @@ export async function initSim(): Promise<void> {
 
 /** Where both heroes are, and how the chain runs between them. */
 type Place = { at: [Vec, Vec]; bends: Bend[] };
+
+/** What a step begins with. Only `v`, the speeds, is changed in the course of it. */
+type Moment = {
+  buttons: [Buttons, Buttons];
+  at: [Vec, Vec];
+  grounded: [boolean, boolean];
+  taut: boolean;
+  /** How much too long the chain is; below 0 while it is slack. */
+  over: number;
+  /** How much it turns in all, in radians. */
+  turn: number;
+  /** Where the chain leads from each hero: to the nearest bend, or to the partner. */
+  toward: [Vec, Vec];
+  /** The unit vectors that point there. */
+  along: [Vec, Vec];
+  contacts: [Contact[], Contact[]];
+  v: [Vec, Vec];
+};
 
 /**
  * Everything about the simulation that Rapier's snapshot lacks. Plain data, saved as JSON, which keeps every finite
@@ -376,18 +405,8 @@ export class SimWorld {
   /** Turns the buttons, gravity and the chain into velocities, before the physics step. */
   private setVelocities(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): void {
     const { heroes } = this.state;
-    const { boxes } = this.room;
-    const path = this.path(at);
-    const turn = totalTurn(path);
-    const taut = this.isTaut(at);
-    const toward: [Vec, Vec] = [path[1], path[path.length - 2]];
-    const along = [direction(at[0], toward[0]), direction(at[1], toward[1])];
-    const v = ([0, 1] as const).map((i): Vec => {
-      const { x, y } = this.body(i).linvel();
-      return { x, y };
-    });
-
-    const contacts = ([0, 1] as const).map((i) => contactsAt(boxes, at[i]));
+    const now = this.look(buttons, at, grounded);
+    const { v, contacts, toward, taut } = now;
 
     // Both stances come first: a tug or a climb depends on whether the partner braces.
     for (const i of [0, 1] as const) takeStance(heroes[i], buttons[i], i === 1, grounded[i], feetTouch(contacts[i]));
@@ -399,28 +418,67 @@ export class SimWorld {
     });
 
     for (const i of [0, 1] as const) {
-      const partner = i === 0 ? 1 : 0;
-      if (tugs(heroes[i], buttons[i], grounded[i]) && invMass(heroes[partner]) > 0) {
-        pullAlong(v[partner], along[partner], T.TUG_SPEED);
-        heroes[partner].slide = T.TUG_SLIDE_TICKS;
-        if (grounded[partner]) slowToStopWithin(v[partner], toward[partner].x - at[partner].x);
-        footings[partner] = null;
-      }
-      const hero = heroes[i];
-      hero.climbing =
-        (buttons[i] & Btn.Tug) !== 0 &&
-        !grounded[i] &&
-        heroes[partner].bracing &&
-        along[i].y > 0 &&
-        turn <= T.CLIMB_MAX_TURN &&
-        (taut || hero.climbing);
-      if (hero.climbing) {
-        pullAlong(v[i], along[i], T.CLIMB_SPEED);
-        if (hero.lift.length === 0) hero.lift = this.liftOnto(i, at, toward[i]);
-      }
-      if (hero.lift.length > 0) v[i] = liftSpeed(hero, at[i]);
+      this.tug(i, now, footings);
+      this.climb(i, now);
+      if (heroes[i].lift.length > 0) v[i] = liftSpeed(heroes[i], at[i]);
     }
 
+    this.pull(now, footings);
+    for (const i of [0, 1] as const) this.body(i).setLinvel(v[i], true);
+  }
+
+  private look(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): Moment {
+    const { boxes } = this.room;
+    const path = this.path(at);
+    const toward: [Vec, Vec] = [path[1], path[path.length - 2]];
+    const speed = (i: 0 | 1): Vec => {
+      const { x, y } = this.body(i).linvel();
+      return { x, y };
+    };
+    return {
+      buttons,
+      at,
+      grounded,
+      taut: this.isTaut(at),
+      over: pathLength(path) - T.CHAIN_LENGTH,
+      turn: totalTurn(path),
+      toward,
+      along: [direction(at[0], toward[0]), direction(at[1], toward[1])],
+      contacts: [contactsAt(boxes, at[0]), contactsAt(boxes, at[1])],
+      v: [speed(0), speed(1)],
+    };
+  }
+
+  /** Hero `i` yanks the partner, if that is what the buttons say. A partner who slides has no footing. */
+  private tug(i: 0 | 1, { buttons, at, grounded, toward, along, v }: Moment, footings: (Footing | null)[]): void {
+    const { heroes } = this.state;
+    const partner = i === 0 ? 1 : 0;
+    if (!tugs(heroes[i], buttons[i], grounded[i]) || invMass(heroes[partner]) === 0) return;
+    pullAlong(v[partner], along[partner], T.TUG_SPEED);
+    heroes[partner].slide = T.TUG_SLIDE_TICKS;
+    if (grounded[partner]) slowToStopWithin(v[partner], toward[partner].x - at[partner].x);
+    footings[partner] = null;
+  }
+
+  /** Hero `i` climbs the chain, if that is what the buttons say, and is lifted onto the ledge at its end. */
+  private climb(i: 0 | 1, { buttons, at, grounded, taut, turn, toward, along, v }: Moment): void {
+    const { heroes } = this.state;
+    const hero = heroes[i];
+    hero.climbing =
+      (buttons[i] & Btn.Tug) !== 0 &&
+      !grounded[i] &&
+      heroes[i === 0 ? 1 : 0].bracing &&
+      along[i].y > 0 &&
+      turn <= T.CLIMB_MAX_TURN &&
+      (taut || hero.climbing);
+    if (!hero.climbing) return;
+    pullAlong(v[i], along[i], T.CLIMB_SPEED);
+    if (hero.lift.length === 0) hero.lift = this.liftOnto(i, at, toward[i]);
+  }
+
+  /** What the chain, the feet and the boxes make of the speeds that the heroes want. */
+  private pull({ at, toward, along, over, turn, contacts, v }: Moment, footings: (Footing | null)[]): void {
+    const { heroes } = this.state;
     const hangers = ([0, 1] as const).map((i) => {
       const mass = invMass(heroes[i]);
       // Nothing changes how this hero moves, so the chain must see the true speed.
@@ -432,13 +490,12 @@ export class SimWorld {
       if (footing) v[i].x += along[i].x > 0 ? -footing.spare : along[i].x < 0 ? footing.spare : 0;
       return { at: at[i], toward: toward[i], vel: v[i], invMass: mass, contacts: contacts[i] };
     });
-    pullHeroes(hangers[0], hangers[1], pathLength(path) - T.CHAIN_LENGTH, turn);
+    pullHeroes(hangers[0], hangers[1], over, turn);
 
     for (const i of [0, 1] as const) {
       const footing = footings[i];
       if (footing && (footing.speed - v[i].x) * along[i].x > 0) v[i].x = footing.speed;
       stopAtContacts(v[i], contacts[i]);
-      this.body(i).setLinvel(v[i], true);
     }
   }
 
