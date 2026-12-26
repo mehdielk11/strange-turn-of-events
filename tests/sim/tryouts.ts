@@ -1,6 +1,7 @@
-import { box, FLOOR_DEPTH, type Room } from '../room';
+import { bell } from '../../src/sim/levels/bell';
+import { box, FLOOR_DEPTH, type Room } from '../../src/sim/room';
 
-// TRY-OUT ROOMS, not rooms of the story: one for each part, to feel out how it plays. They go when the real ones come.
+// Small rooms, one for each part. The game had them until its real rooms were built.
 
 const WALL_TOP = 9;
 const plain = { fallY: -8, ghosts: [], cracked: [], bubbles: [] };
@@ -64,27 +65,6 @@ const cracked: Room = {
   ],
   exit: box(6, 8, -3, -1.5),
   hint: { x: 2.2, y: 0 },
-};
-
-/** Up the stairs, over the clapper with a jump, and swing. The way out is open all the time. */
-const bell: Room = {
-  ...plain,
-  name: 'Try-out 4: the bell',
-  boxes: [
-    box(-9, 7, -FLOOR_DEPTH, 0), // floor
-    box(-10, -9, -FLOOR_DEPTH, WALL_TOP), // left wall
-    box(-9, -7, 0, 2.4), // upper stair
-    box(-7, -5, 0, 1.2), // lower stair
-    box(-6, -1.2, 3.2, 3.6), // ledge beside the clapper
-    box(7, 8, -FLOOR_DEPTH, WALL_TOP), // right wall
-  ],
-  bell: { at: { x: 0, y: 7.6 }, clapper: box(-0.2, 0.2, 4, 4.6), swings: 5 },
-  spawns: [
-    { x: -2.5, y: 0.5 },
-    { x: -1.5, y: 0.5 },
-  ],
-  exit: box(4.5, 6.5, 0, 1.5),
-  hint: { x: 0, y: 4.3 },
 };
 
 export const tryouts: Room[] = [grab, glow, cracked, bell];
