@@ -28,3 +28,6 @@ export const CHAIN_CORRECTION = 0.2;
 export const HOIST_MAX_SPEED = 2.5;
 /** A total bend of this many radians or less counts as a straight chain. */
 export const CHAIN_STRAIGHT_TURN = 0.001;
+/** How far outside a box's corner the chain bends. */
+export const CHAIN_CLEARANCE = 0.02;
+export const MAX_BENDS = 16;
