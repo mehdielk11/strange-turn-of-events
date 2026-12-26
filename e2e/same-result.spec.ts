@@ -36,7 +36,7 @@ test('10,000 recorded steps give the same fingerprint in two Chrome windows and 
   const inChrome = await Promise.all(
     [1, 2].map(async (player) => {
       const page = await (await browser.newContext({ baseURL, viewport: null })).newPage();
-      await page.goto(`/?p=${player}`);
+      await page.goto(`/grey.html?p=${player}`);
       await page.waitForFunction(() => window.__grey);
       return page.evaluate(
         ([steps, every]) => {

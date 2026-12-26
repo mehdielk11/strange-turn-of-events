@@ -1,7 +1,10 @@
 import { Btn, type Buttons } from '../sim/buttons';
 
-// By place on the keyboard, so other layouts and input methods change nothing.
-const KEYS: Record<string, [wren: Buttons, bodkin: Buttons]> = {
+/** What each key presses, for Wren and for Bodkin. By place on the keyboard, so other layouts and input methods change nothing. */
+type Keys = Record<string, [wren: Buttons, bodkin: Buttons]>;
+
+/** Both players on one keyboard. */
+const SHARED: Keys = {
   KeyA: [Btn.Left, 0],
   KeyD: [Btn.Right, 0],
   KeyW: [Btn.Jump, 0],
@@ -17,15 +20,34 @@ const KEYS: Record<string, [wren: Buttons, bodkin: Buttons]> = {
   Backspace: [Btn.Reset, Btn.Reset],
 };
 
-/** One keyboard shared by both players. */
+const both = (button: Buttons): [Buttons, Buttons] => [button, button];
+
+/** The whole keyboard for one player, whichever hero that is. */
+export const OWN: Keys = {
+  KeyA: both(Btn.Left),
+  ArrowLeft: both(Btn.Left),
+  KeyD: both(Btn.Right),
+  ArrowRight: both(Btn.Right),
+  KeyW: both(Btn.Jump),
+  ArrowUp: both(Btn.Jump),
+  Space: both(Btn.Jump),
+  KeyS: both(Btn.Brace),
+  KeyE: both(Btn.Tug),
+  KeyF: both(Btn.Skill),
+  Backspace: both(Btn.Reset),
+};
+
+/** The keys that are held, as buttons. */
 export class Keyboard {
   /** Codes of the keys that are down. */
   private readonly held = new Set<string>();
   /** Buttons that went down since each player's last read, so that no tap is too short to count. */
   private readonly tapped: [Buttons, Buttons] = [0, 0];
   private readonly listening = new AbortController();
+  private readonly keys: Keys;
 
-  constructor(target: Window) {
+  constructor(target: Window, keys = SHARED) {
+    this.keys = keys;
     const { signal } = this.listening;
     target.addEventListener('keydown', (e) => this.press(e), { signal });
     target.addEventListener('keyup', (e) => this.held.delete(e.code), { signal });
@@ -37,7 +59,7 @@ export class Keyboard {
   read(player: 0 | 1): Buttons {
     let buttons = this.tapped[player];
     this.tapped[player] = 0;
-    for (const code of this.held) buttons |= KEYS[code][player];
+    for (const code of this.held) buttons |= this.keys[code][player];
     return buttons;
   }
 
@@ -48,10 +70,12 @@ export class Keyboard {
 
   private press(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const keys = KEYS[e.code];
-    // Space is not used, but would scroll the page. It must still press a button that has the focus.
-    const scrolls = e.code === 'Space' && !(e.target as Partial<Element> | null)?.closest?.('button, a');
-    if (keys || scrolls) e.preventDefault();
+    const isSpace = e.code === 'Space';
+    // Space must still press a button that has the focus.
+    if (isSpace && (e.target as Partial<Element> | null)?.closest?.('button, a')) return;
+    const keys = this.keys[e.code];
+    // Where it is not used, it would scroll the page.
+    if (keys || isSpace) e.preventDefault();
     // A repeat of a key that is not held is one that stayed down while the focus was away.
     if (!keys || e.repeat) return;
     this.held.add(e.code);
@@ -59,7 +83,8 @@ export class Keyboard {
     this.tapped[1] |= keys[1];
   }
 
-  private releaseAll(): void {
+  /** As if all keys were let go. Those that are still down count again when they are pressed anew. */
+  releaseAll(): void {
     this.held.clear();
     this.tapped.fill(0);
   }

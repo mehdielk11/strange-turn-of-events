@@ -3,8 +3,8 @@
 A game for two. Wren and Bodkin are chained together and have to cross a room neither could cross alone: one holds on
 while the other swings, climbs or is hoisted up.
 
-This is the first milestone: one plain grey room, to find out whether moving on a chain is fun. Two windows on one
-computer stand in for two computers, and sliders imitate a slow internet connection between them.
+One of you makes a room and sends the other its link. You choose heroes, press Ready, and play, each on your own
+computer. For now there is one plain grey room to play in. The game is not on the internet yet: you start it yourself.
 
 ## Start
 
@@ -12,27 +12,56 @@ You need [Node.js](https://nodejs.org) (tried with version 26) and Google Chrome
 
 ```
 npm install
-npm run dev
+npm run online
 ```
 
-The second command shows an address such as `http://localhost:5173`. Open it in Chrome and click **Start the grey room**.
-Player 2's window opens on the right half of the screen. Put player 1's window on the left half with `Windows` + `←`.
-**Keep both windows in view**: a hidden window stops, and the other one waits for it.
+The second command builds the game, starts it on this computer and shows an address, `http://127.0.0.1:8787`. It needs no
+account. To stop the game, press `Ctrl` + `C` in the terminal.
 
-To stop the game, press `Ctrl` + `C` in the terminal.
+**To try it alone,** open the address in Chrome and press **Play together**. Copy the link into a second window and press
+**Join** there. Put the windows side by side with `Windows` + `←` and `Windows` + `→`: a hidden one pauses the game for
+both.
+
+### On two computers in one home network
+
+1. On the first computer, start the game so that others in the network can reach it:
+
+   ```
+   npm run online -- --ip 0.0.0.0
+   ```
+
+   If Windows asks, allow Node.js on **private networks**.
+2. It shows several addresses. Take the one that begins with `192.168.` or `10.`, such as `http://192.168.1.3:8787`, and
+   open it **on this computer too**. The link you send begins with the address you opened, and `127.0.0.1` would lead your
+   friend to their own computer.
+3. Press **Play together** and send the link. At such an address Chrome does not let a page copy, so the link gets
+   selected and you press `Ctrl` + `C`.
+
+The first time after Chrome was started, connecting may take a few seconds.
 
 ## Keys
 
-Both players share one keyboard. It does not matter which of the two windows is in front.
+Each player has the whole keyboard:
 
-| | Wren (player 1) | Bodkin (player 2) |
-|---|---|---|
-| Move | `A` `D` | `←` `→` |
-| Jump | `W` | `↑` |
-| Brace: stand firm and hold the chain | `S` | `↓` |
-| Tug the partner; in the air, climb the chain to a braced partner | `E` | `.` |
-| Go heavy, for as long as you hold it | | `/` |
-| Back to the start, held for half a second | `Backspace` | `Backspace` |
+| | |
+|---|---|
+| Move | `A` `D` or `←` `→` |
+| Jump | `Space`, `W` or `↑` |
+| Brace: stand firm and hold the chain | `S` |
+| Tug the partner; in the air, climb the chain to a braced partner | `E` |
+| Bodkin: be heavy, for as long as you hold it | `F` |
+| Back to the start, when both hold it for half a second | `Backspace` |
+
+Wren's skill, Glow, has nothing to light up in this room yet.
+
+## When something goes wrong
+
+- **A tab gets hidden:** the game pauses for both and goes on after a 3-2-1 when both are back.
+- **A page is closed or reloaded, or the internet breaks off:** the other one waits for a minute. Whoever reloads, or
+  opens the link again in the same tab, is back in the game. After a reload the room starts from its beginning.
+- **Nobody came back in time:** the same link still works until ten minutes after both have left.
+- **Hide my address,** under Settings, needs a relay, which there is only once the game is on the internet with a key for
+  one. Until then the game says that it cannot hide the address.
 
 ## What to try
 
@@ -42,9 +71,23 @@ Both players share one keyboard. It does not matter which of the two windows is 
 - **Finish.** Bring both heroes to the green flag and stay there for a moment.
 - **Fall.** Nothing is lost: you both come back where you last stood safely.
 
-Then do it again with a slower connection.
+## The grey room without a room server
 
-## The sliders
+To feel out the movement with one keyboard and an imitated slow connection, run `npm run dev` and open
+`http://localhost:5173/grey.html`. (With `npm run dev` alone, **Play together** finds no server.) Press **Start the grey
+room**; player 2's window opens on the right half of the screen. **Keep both windows in view**: a hidden one stops, and
+the other waits for it.
+
+It does not matter which of the two windows is in front:
+
+| | Wren (player 1) | Bodkin (player 2) |
+|---|---|---|
+| Move | `A` `D` | `←` `→` |
+| Jump | `W` | `↑` |
+| Brace | `S` | `↓` |
+| Tug or climb | `E` | `.` |
+| Go heavy | | `/` |
+| Back to the start, held for half a second | `Backspace` | `Backspace` |
 
 Moving a slider in one window sets both.
 
@@ -56,11 +99,49 @@ Your own hero answers your keys equally fast at almost any setting. Only with bo
 game stop for a moment now and then, to wait for the other player. With a high ping your partner may be corrected now and
 then: **replayed/s** counts the steps the game had to work out again because your partner did something unexpected.
 
+## Putting it on the internet
+
+Nobody has done this yet, so take these steps as a plan. They publish the game from your own Cloudflare account.
+
+1. Make an account at [dash.cloudflare.com](https://dash.cloudflare.com). The free plan should do for two players; look at
+   its present limits.
+2. In this folder, connect the terminal to the account. A browser page asks you to allow it:
+
+   ```
+   npx wrangler login
+   ```
+3. Publish. The command shows the address of the game, which ends in `workers.dev`:
+
+   ```
+   npm run build
+   npx wrangler deploy
+   ```
+4. Some networks let two computers talk only through a relay, and so does **Hide my address**. In the dashboard, look for
+   **Realtime**, then **TURN**, and create a key. It has an id and a secret token. Give both to the game; each command asks
+   for one:
+
+   ```
+   npx wrangler secret put TURN_KEY_ID
+   npx wrangler secret put TURN_KEY_TOKEN
+   ```
+
+   Never write the token into a file that is committed. The relay may cost money beyond a free amount: see
+   [Cloudflare's prices](https://developers.cloudflare.com/realtime/turn/).
+5. To publish a change, repeat step 3. Players who have the old version open are asked to refresh.
+
+Then check what cannot be checked on one computer:
+
+- [ ] Two computers on two different internet connections find each other and play
+- [ ] A phone's hotspot on one side, and a network at work or school, as these often need the relay
+- [ ] **Hide my address** on: the game connects, and is still quick enough
+- [ ] A Mac with an Apple chip and a Windows computer play the whole room together without corrections that never end
+- [ ] A laptop that was closed for a minute comes back with the same link
+
 ## Checks
 
 ```
 npm test             rules, connection and drawing, without a browser (under half a minute)
-npm run e2e          checks in real Chrome (about a minute and a half)
+npm run e2e          checks in real Chrome (about three minutes)
 npm run e2e:speed    speed in real Chrome (half a minute)
 ```
 
@@ -70,7 +151,9 @@ close other programs and leave it alone.
 `npm run e2e` checks that two Chrome windows and Node work out exactly the same result from 10,000 recorded steps, that
 two windows finish the room in step at 100 ms ping and 2% loss, and that closing and reopening a window works. It also
 runs the room server on this computer and checks that two pages find each other through it, play in step over a direct
-connection, and get over a network that goes away. `npx playwright test rtc` runs only those.
+connection, and get over a network that goes away. The rest goes through the game as players do: from the first page
+over the link to playing, by keyboard alone, and through everything under "When something goes wrong".
+`npx playwright test rtc` and `npx playwright test lobby` run only those.
 
 ## Measured
 
@@ -93,6 +176,6 @@ the frame rate shows that the game keeps up with an empty page, but not yet how 
 ## Not tested
 
 - Apple computers, and any browser other than Chrome on Windows
-- A real internet connection: the slow line is imitated on one computer
+- A real internet connection, and the relay: the slow line is imitated on one computer
 - Two different computers giving the same result: so far it was always the same computer
 - 144 Hz screens, and any other than the 60 Hz screen above

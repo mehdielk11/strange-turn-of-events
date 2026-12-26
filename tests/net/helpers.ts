@@ -54,6 +54,8 @@ export class Side {
   readonly link: LagLink;
   nextFrameAt: number;
   paused = false;
+  /** In a hidden tab: no frames, but what is sent and what arrives is dealt with. */
+  hidden = false;
   /** Ticks replayed in each frame that replayed any. */
   readonly replays: number[] = [];
   /** Most ticks by which one frame moved the world on. */
@@ -76,6 +78,13 @@ export class Side {
   /** Buttons are asked for once a frame, with the tick the world is at. */
   holds(press: (tick: number) => Buttons): void {
     this.press = press;
+  }
+
+  /** The player switches to another tab, or back. */
+  hide(hidden = true): void {
+    this.hidden = hidden;
+    this.session.setAway(hidden);
+    this.link.pump();
   }
 
   frame(): void {
@@ -132,6 +141,10 @@ export class Duel {
       side.nextFrameAt += FRAME_MS;
       for (const link of this.gone) link.pump();
       if (side.paused) continue;
+      if (side.hidden) {
+        side.link.pump();
+        continue;
+      }
       side.frame();
       onFrame?.(player);
     }

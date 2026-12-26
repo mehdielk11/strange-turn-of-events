@@ -67,7 +67,7 @@ export class RtcLink implements Link {
 
   private phase: 'connecting' | 'open' | 'lost' = 'connecting';
   private pc: RTCPeerConnection | null = null;
-  /** For buttons and fingerprints: never waits for what got lost. */
+  /** For what is told again or soon out of date, such as buttons: never waits for what got lost. */
   private fast: RTCDataChannel | null = null;
   /** For what has to arrive. */
   private sure: RTCDataChannel | null = null;
@@ -119,7 +119,7 @@ export class RtcLink implements Link {
   }
 
   send(m: Message): void {
-    if (m.t === 'inputs' || m.t === 'print') {
+    if (m.t === 'inputs' || m.t === 'print' || m.t === 'pause') {
       if (this.fast?.readyState === 'open' && this.fast.bufferedAmount < T.MAX_WAITING_BYTES) this.sendBytes(this.fast, encode(m));
       return;
     }

@@ -1,3 +1,4 @@
+import type { RoomClient } from '../net/roomClient';
 import type { Session } from '../net/session';
 import { INPUT_DELAY } from '../net/tuning';
 import type { Scene } from '../render/scene';
@@ -13,6 +14,7 @@ export type Script = readonly (readonly [Buttons, Buttons])[];
 export type Grey = {
   /** Plays a script in a fresh world and returns its fingerprint. `each` sees that world after every tick. */
   run(script: Script, each?: (world: SimWorld, tick: number) => void): number;
+  readonly session: Session;
   readonly stats: Session['stats'];
   readonly view: WorldView;
   /** Fingerprints of this run by tick, each taken when nothing before that tick could change any more. */
@@ -20,7 +22,7 @@ export type Grey = {
   /** Every frame that was both played and drawn: the time it was for, in ms since 1970, and the tick it got to. */
   readonly frames: readonly { at: number; tick: number }[];
   /**
-   * This window's player presses their half of the script from tick `from` of this run on. The keys no longer count.
+   * This window's player presses their half of the script from tick `from` of this run on. Meanwhile the keys do not count.
    * From then on the game catches up after a pause, where real play drops all but a few ticks of the time.
    */
   press(script: Script, from: number): void;
@@ -29,7 +31,13 @@ export type Grey = {
 declare global {
   interface Window {
     __grey?: Grey;
+    /** The place in the room, once the page has asked for one. */
+    __client?: RoomClient;
   }
+}
+
+export function showClient(client: RoomClient): void {
+  window.__client = client;
 }
 
 /** Sets `window.__grey` and watches what `scene` draws. Returns what to call every frame in place of `session.frame`. */
@@ -51,6 +59,7 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
 
   window.__grey = {
     run: runScript,
+    session,
     stats: session.stats,
     prints,
     frames,
@@ -69,7 +78,7 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
     // also gets round the session's limit on ticks per call, so a script catches up after a pause and real play does not.
     const parts = playing ? Math.floor((at - since) / (DT * 1000)) + 1 : 1;
     for (let i = 1; i <= parts; i++) {
-      const buttons = playing ? (playing.script[session['run'].tick + INPUT_DELAY - playing.from]?.[player] ?? 0) : local;
+      const buttons = playing ? (playing.script[session['run'].tick + INPUT_DELAY - playing.from]?.[player] ?? local) : local;
       session.frame(buttons, since + ((at - since) * i) / parts);
     }
 

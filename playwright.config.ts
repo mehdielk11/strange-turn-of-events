@@ -19,14 +19,15 @@ export default defineConfig({
   },
   // The speed checks must have the computer to themselves: when all are run, they wait until the others are done.
   projects: [
-    { name: 'checks', testIgnore: ['**/speed.spec.ts', '**/rtc.spec.ts'] },
+    { name: 'checks', testIgnore: ['**/speed.spec.ts', '**/rtc.spec.ts', '**/lobby.spec.ts'] },
     {
       name: 'online',
-      testMatch: '**/rtc.spec.ts',
+      testMatch: ['**/rtc.spec.ts', '**/lobby.spec.ts'],
       use: {
         baseURL: `http://127.0.0.1:${ONLINE_PORT}`,
         // Lets the browsers meet at 127.0.0.1, where e2e/network.ts can come between them.
-        launchOptions: { args: ['--allow-loopback-in-peer-connection'] },
+        // A name that is not this computer's stands for a page that came over plain http from another one.
+        launchOptions: { args: ['--allow-loopback-in-peer-connection', '--host-resolver-rules=MAP friend.test 127.0.0.1'] },
         // Only with this does Chrome say addresses as they are, instead of by a made-up name.
         permissions: ['microphone'],
       },

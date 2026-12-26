@@ -13,7 +13,7 @@ export type Windows = [Page, Page];
 /** Opens the game as a player does. Playwright lets both windows think that they have the focus. */
 export async function openGame(context: BrowserContext): Promise<Windows> {
   const wren = await context.newPage();
-  await wren.goto('/');
+  await wren.goto('/grey.html');
   const [bodkin] = await Promise.all([context.waitForEvent('page'), wren.getByRole('button', { name: 'Start the grey room' }).click()]);
   await expectConnected([wren, bodkin]);
   return [wren, bodkin];

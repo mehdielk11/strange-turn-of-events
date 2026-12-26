@@ -120,6 +120,15 @@ export class RoomClient {
     return ((await answer.json()) as { code: string }).code;
   }
 
+  /** Whether this tab has had a seat in that room, and may still have it. */
+  static hadSeat(code: string): boolean {
+    try {
+      return sessionStorage.getItem(keyOf(code)) !== null;
+    } catch {
+      return false;
+    }
+  }
+
   constructor(code: string, opts: { hideAddress: boolean }) {
     this.code = code;
     this.hideAddress = opts.hideAddress;
@@ -188,6 +197,8 @@ export class RoomClient {
   private async enter(visit: AbortSignal): Promise<void> {
     try {
       const servers = this.findServers();
+      // If the visit ends before they are waited for, nobody else hears of it.
+      servers.catch(() => {});
       // Without a relay there would be nothing to take a seat for.
       if (this.hideAddress) await servers;
       this.openSocket();
@@ -477,13 +488,9 @@ export class RoomClient {
 
   // What the tab keeps
 
-  private get key(): string {
-    return `strange-turn-seat-${this.code}`;
-  }
-
   private kept(): Kept | null {
     try {
-      return JSON.parse(this.storage?.getItem(this.key) ?? 'null') as Kept | null;
+      return JSON.parse(this.storage?.getItem(keyOf(this.code)) ?? 'null') as Kept | null;
     } catch {
       return null;
     }
@@ -491,8 +498,8 @@ export class RoomClient {
 
   private keep(token: string | null): void {
     try {
-      if (token === null) this.storage?.removeItem(this.key);
-      else this.storage?.setItem(this.key, JSON.stringify({ token, page: this.page } satisfies Kept));
+      if (token === null) this.storage?.removeItem(keyOf(this.code));
+      else this.storage?.setItem(keyOf(this.code), JSON.stringify({ token, page: this.page } satisfies Kept));
     } catch {
       // Storage is blocked or full. Then a reload does not bring the player back to the seat.
     }
@@ -522,6 +529,9 @@ class Limit {
 }
 
 type Timer = ReturnType<typeof setTimeout> | undefined;
+
+/** Where the tab keeps the seat in a room. */
+const keyOf = (code: string): string => `strange-turn-seat-${code}`;
 
 /** What lasts as long as this tab. Null if the browser forbids it. */
 function tabStorage(): Storage | null {

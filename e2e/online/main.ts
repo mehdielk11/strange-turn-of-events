@@ -8,7 +8,7 @@ import { initSim, SimWorld } from '../../src/sim/world';
 /** What the checks use, besides `__grey` for the session that is being played. */
 export type Online = {
   create(): Promise<string>;
-  /** Only on a room's own page, /r/CODE. */
+  /** Of the room in the address, ?code=CODE. */
   readonly client: RoomClient;
   /** Every state so far, with the time in ms since 1970. */
   readonly states: readonly (Omit<RoomState, 'link'> & { at: number })[];
@@ -36,8 +36,8 @@ let session: Session | undefined;
 let request = 0;
 let hidden = false;
 
-const code = /^\/r\/(\w+)$/.exec(location.pathname)?.[1];
-const client = new RoomClient(code ?? '', { hideAddress: location.search === '?hide' });
+const code = new URLSearchParams(location.search).get('code');
+const client = new RoomClient(code ?? '', { hideAddress: false });
 let playing: RoomState['link'];
 client.onChange(({ link, ...state }) => {
   states.push({ ...state, at: now() });

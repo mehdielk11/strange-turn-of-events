@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "online": "vite build && npm run room-server",
+    "online": "vite build && npm run room-server --",
     "room-server:e2e": "vite build --mode e2e && npm run room-server -- --env-file server/local.env --assets .wrangler/e2e/page --persist-to .wrangler/e2e/state",
     "room-server": "node --env-file=server/local.env node_modules/wrangler/bin/wrangler.js dev",
     "typecheck": "tsc && tsc -p server && tsc -p tests/server",

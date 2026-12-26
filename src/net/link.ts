@@ -20,7 +20,13 @@ export type Message =
   /** Fingerprint of the world before `tick`, with all buttons up to there known. */
   | { t: 'print'; run: number; tick: number; value: number }
   /** The world before `tick`. Its print is always sent as well. */
-  | { t: 'state'; run: number; tick: number; data: Uint8Array };
+  | { t: 'state'; run: number; tick: number; data: Uint8Array }
+  /**
+   * `turn` counts how often the sender's tab was hidden or shown again in this run: while it is odd, the tab is hidden.
+   * `heard` is the latest `turn` of the receiver that the sender knows of. Until `known`, the sender does not know
+   * whether its own has arrived, and wants an answer.
+   */
+  | { t: 'pause'; run: number; turn: number; heard: number; known: boolean };
 
 const ALL_BUTTONS = Object.values(Btn).reduce((all, bit) => all | bit, 0);
 
@@ -30,7 +36,7 @@ const isCount = (n: unknown, max = 2 ** 52): n is number => Number.isInteger(n) 
 /** Whether something that came over a link has the form of a message. */
 export function isMessage(m: unknown): m is Message {
   if (typeof m !== 'object' || m === null) return false;
-  const { t, run, last, buttons, ack, lead, tick, value, data } = m as Record<string, unknown>;
+  const { t, run, last, buttons, ack, lead, tick, value, data, turn, heard, known } = m as Record<string, unknown>;
   if (!isCount(run)) return false;
   switch (t) {
     case 'hello':
@@ -51,6 +57,8 @@ export function isMessage(m: unknown): m is Message {
       return isCount(tick) && isCount(value, 0xffff_ffff);
     case 'state':
       return isCount(tick) && data instanceof Uint8Array;
+    case 'pause':
+      return isCount(turn, 0xffff_ffff) && isCount(heard, 0xffff_ffff) && typeof known === 'boolean';
     default:
       return false;
   }

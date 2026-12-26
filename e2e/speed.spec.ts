@@ -18,12 +18,12 @@ test('speed: median step < 2 ms, 99th percentile 10-step replay < 8 ms', async (
   // Takes 4 seconds, but a game that is much too slow should still get as far as the numbers.
   test.setTimeout(300_000);
   // Chrome's clock shows only tenths of a millisecond, unless the page is served as one that shares nothing.
-  await page.route('/?p=1', async (route) => {
+  await page.route('/grey.html?p=1', async (route) => {
     const response = await route.fetch();
     const headers = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' };
     await route.fulfill({ response, headers: { ...response.headers(), ...headers } });
   });
-  await page.goto('/?p=1');
+  await page.goto('/grey.html?p=1');
   await page.waitForFunction(() => window.__grey);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 

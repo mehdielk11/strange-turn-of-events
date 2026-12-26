@@ -5,10 +5,14 @@ import type { SimWorld, WorldView } from '../sim/world';
 import { isMessage, type Link, type Message } from './link';
 import * as T from './tuning';
 
-export type Status = 'waiting' | 'playing' | 'stalled';
+export type Status = 'waiting' | 'playing' | 'stalled' | 'paused';
 
 type InputsMessage = Extract<Message, { t: 'inputs' }>;
 type StateMessage = Extract<Message, { t: 'state' }>;
+type PauseMessage = Extract<Message, { t: 'pause' }>;
+
+/** Whose tab is hidden, and the ms until the game goes on; null while that is not known. */
+export type Pause = { mine: boolean; theirs: boolean; left: number | null };
 
 const TICK_MS = DT * 1000;
 
@@ -49,6 +53,11 @@ class Run {
   /** Messages in a row that do not fit this run. */
   strays = 0;
 
+  /** How often our tab was hidden or shown again, the partner's likewise, and the latest of ours it is known to know. */
+  turn = 0;
+  theirTurn = 0;
+  turnHeard = 0;
+
   /** Average ticks by which we were ahead of the partner's messages when they arrived, and what the partner found. */
   lead: number | null = null;
   theirLead: number | null = null;
@@ -65,6 +74,11 @@ class Run {
       this.own.set(t, 0);
       this.theirs.set(t, 0);
     }
+  }
+
+  /** Whether the partner knows whether our tab is hidden. */
+  get toldTurn(): boolean {
+    return this.turnHeard === this.turn;
   }
 
   /** Forgets what is too old to be needed. */
@@ -90,6 +104,12 @@ export class Session {
   private readonly start: Uint8Array;
   private run: Run;
   private stalled = false;
+  /** Whether our tab is hidden. */
+  private away = false;
+  /** When the pause is over: Infinity while anybody is away. It has not begun if this is in the past. */
+  private resumeAt = -Infinity;
+  /** What `ahead` was when the pause began. */
+  private aheadInPause: number | null = null;
   private lastFrameAt: number | null = null;
   /**
    * Ticks of time not run yet. Starting half way keeps frames that come about one tick apart from running now none,
@@ -118,14 +138,57 @@ export class Session {
   }
 
   get status(): Status {
+    if (this.isPaused) return 'paused';
     const { heardAt } = this.run;
     if (heardAt === null || this.now() - heardAt >= T.SILENCE_MS) return 'waiting';
     return this.stalled ? 'stalled' : 'playing';
   }
 
+  /** Null if the game is not paused. */
+  get pause(): Pause | null {
+    if (!this.isPaused) return null;
+    const left = this.resumeAt === Infinity ? null : this.resumeAt - this.now();
+    return { mine: this.away, theirs: this.run.theirTurn % 2 === 1, left };
+  }
+
+  private get isPaused(): boolean {
+    return this.now() < this.resumeAt;
+  }
+
+  /**
+   * Call when our tab is hidden and when it is shown again. The game stands still on both sides from when they hear of
+   * it until COUNTDOWN_MS after both are back. The two worlds may stop some ticks apart, as with any news that is under
+   * way; what one of them guessed is put right as usual. A hidden tab need not call `frame`.
+   */
+  setAway(away: boolean): void {
+    if (away === this.away) return;
+    this.away = away;
+    this.run.turn++;
+    this.holdUp();
+    this.tellTurn();
+  }
+
+  /** Somebody has gone or come back. */
+  private holdUp(): void {
+    this.resumeAt = Infinity;
+    this.countDown();
+  }
+
+  /** Sets when to go on, once both are there and the partner knows that we are. */
+  private countDown(): void {
+    const { away, run, resumeAt } = this;
+    if (resumeAt === Infinity && !away && run.theirTurn % 2 === 0 && run.toldTurn) this.resumeAt = this.now() + T.COUNTDOWN_MS;
+  }
+
+  private tellTurn(): void {
+    const { run } = this;
+    if (!run.joined) this.link.send({ t: 'hello', run: run.id });
+    this.link.send({ t: 'pause', run: run.id, turn: run.turn, heard: run.theirTurn, known: run.toldTurn });
+  }
+
   /** Ticks from the one the world is at to the moment of the last frame, 0 to 1: for drawing between two ticks. */
   get ahead(): number {
-    return this.stalled ? 1 : this.owed;
+    return this.stalled ? 1 : (this.aheadInPause ?? this.owed);
   }
 
   /**
@@ -133,15 +196,18 @@ export class Session {
    * time the frame is for, on the same clock: frames run a little after it, not always by as much.
    */
   frame(local: Buttons, at = this.now()): void {
+    const { isPaused } = this;
+    this.aheadInPause = isPaused ? (this.aheadInPause ?? this.owed) : null;
     const due = this.takeDueTicks(at);
-    const waiting = this.status === 'waiting';
+    const standing = isPaused || this.status === 'waiting';
     // What is pressed between two ticks, or while stalled, counts for the next tick to run. While the partner is away
     // there is no play: only what is still held when they return counts.
-    this.pressed = waiting ? local : this.pressed | local;
+    this.pressed = standing ? local : this.pressed | local;
     this.correct();
     if (due > 0) {
-      if (!waiting) this.advance(due, local);
+      if (!standing) this.advance(due, local);
       this.sendInputs();
+      if (!this.run.toldTurn) this.tellTurn();
     }
     this.takePrints();
     this.sendState();
@@ -333,6 +399,8 @@ export class Session {
       run.strays = 0;
       run.heardAt = this.now();
     }
+    // A hidden tab has no frames in which to tell the partner again what it does not know yet.
+    if (this.away && !this.run.toldTurn) this.tellTurn();
   }
 
   /**
@@ -351,6 +419,8 @@ export class Session {
 
   private restart(id: number): void {
     this.run = new Run(id);
+    if (this.away) this.run.turn = 1;
+    if (this.isPaused) this.holdUp();
     this.stalled = false;
     this.pressed = 0;
     this.world.restore(this.start);
@@ -367,6 +437,8 @@ export class Session {
         return this.takePrint(m.tick, m.value);
       case 'state':
         return this.takeState(m);
+      case 'pause':
+        return this.takePause(m);
     }
   }
 
@@ -403,6 +475,23 @@ export class Session {
     if (ping < T.SILENCE_MS) this.stats.pingMs = smooth(this.stats.pingMs || null, ping);
     for (let t = run.acked + 1; t <= ack; t++) run.sentAt.delete(t);
     run.acked = ack;
+  }
+
+  private takePause({ turn, heard, known }: PauseMessage): boolean {
+    const { run } = this;
+    // The partner cannot know what has not happened.
+    if (heard > run.turn) return false;
+    run.turnHeard = Math.max(run.turnHeard, heard);
+    // Also if it was away for so short a time that nothing was heard of it. What is not new is late, or told again.
+    if (turn > run.theirTurn) {
+      run.theirTurn = turn;
+      this.holdUp();
+    } else {
+      this.countDown();
+    }
+    // Known on both sides, it is not answered, or the two would go on for ever.
+    if (!known) this.tellTurn();
+    return true;
   }
 
   private takePrint(tick: number, value: number): boolean {

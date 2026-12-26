@@ -52,9 +52,13 @@ function direction(a: Vec, b: Vec): Vec {
   return length === 0 ? { x: 0, y: 0 } : { x: d.x / length, y: d.y / length };
 }
 
+/** No place in any room is this many metres away, and no speed is this many metres a second. */
+const FAR = 1e6;
+
 const isVec = (v: unknown): boolean => {
   const { x, y } = Object(v) as Partial<Vec>;
-  return Number.isFinite(x) && Number.isFinite(y);
+  // Also false for NaN and for what is missing.
+  return Math.abs(x!) <= FAR && Math.abs(y!) <= FAR;
 };
 
 const areBends = (v: unknown, corners: number): boolean =>

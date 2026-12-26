@@ -1,0 +1,113 @@
+/** All words that players see, except those drawn into the picture and those of the grey room. */
+
+type Hero = 0 | 1;
+
+export const TITLE = 'Strange Turn Of Events';
+export const HEROES = ['Wren', 'Bodkin'] as const;
+
+export const start = {
+  about: 'Two heroes, one chain. Play with a friend, each on your own computer.',
+  play: 'Play together',
+  making: 'Making a room…',
+  tooMany: 'Too many rooms were made from here just now. Wait a minute, then try again.',
+  noServer: 'The game’s server can’t be reached. Check your internet connection, then try again.',
+};
+
+export const settings = {
+  title: 'Settings',
+  hideAddress: 'Hide my address',
+  hideAddressAbout:
+    'Your computer talks to your friend’s directly, so it could find out your internet address. With this on it can’t, but the game may be a little slower.',
+};
+
+export const join = {
+  title: 'A friend wants to play with you',
+  join: 'Join',
+};
+
+export const lobby = {
+  noFriend: 'Waiting for your friend',
+  friendDropped: 'Your friend’s connection broke. Waiting for them to come back',
+  noServer: 'The game’s server can’t be reached. Trying again…',
+  chooseHero: 'Your friend is here. Choose your hero',
+  pressReady: 'Press Ready when you are',
+  friendIsReady: 'Your friend is ready. Press Ready when you are',
+  friendNotReady: 'You are ready. Waiting for your friend to be ready',
+  mayBePlaying: 'Your friend may still be in another game.',
+  friendLeft: 'Your friend left the game.',
+  otherVersion: 'Your friend has a different version of the game. You both need to refresh the page.',
+  link: 'Send your friend this link',
+  copy: 'Copy link',
+  copied: 'Copied',
+  notCopied: (key: string) => `Your browser did not allow copying. The link is selected: press ${key} + C.`,
+  heroes: 'Heroes',
+  skills: [
+    'Glow: her lantern makes ghost platforms solid.',
+    'Heavy: he weighs four times as much, for as long as he likes.',
+  ],
+  free: 'Free',
+  yours: 'You',
+  friends: 'Your friend',
+  ready: 'Ready',
+  heroFirst: 'Choose a hero first',
+};
+
+export const joining = 'Joining…';
+export const connecting = 'Connecting you to your friend…';
+
+export const back = 'Back to start';
+export const tryAgain = 'Try again';
+export const refresh = 'Refresh the page';
+
+/** What ends a visit to a room, by the reason that `RoomClient` gives. */
+export const endings = {
+  badLink: { title: 'This link isn’t right', about: 'Part of it may be missing. Copy the whole link again, or ask your friend for a new one.' },
+  full: {
+    title: 'This room is full',
+    about: 'Two people are playing here already. If one of them was you, in another tab, try again in a minute.',
+  },
+  gone: { title: 'This link no longer works', about: 'A room closes ten minutes after everyone has left. Start a new one and send your friend its link.' },
+  version: { title: 'Please refresh the page', about: 'You and your friend have different versions of the game. You both need to refresh.' },
+  relay: {
+    title: 'Your address can’t be hidden right now',
+    about: 'So you were not connected. You can try again, or play without hiding it.',
+    without: 'Play without hiding it',
+  },
+  server: { title: 'The game’s server can’t be reached', about: 'Check your internet connection, then try again.' },
+  replaced: { title: 'You are playing in another tab', about: 'You can close this one.', here: 'Play here instead' },
+  noWay: {
+    title: 'Could not connect to your friend',
+    about: 'Your two computers did not find a way to each other. Some networks, such as those at work or school, don’t allow it.',
+  },
+  friendGone: { title: 'Your friend did not come back', about: 'The link still works for ten minutes.', wait: 'Wait in the room' },
+  problem: { title: 'The game had a problem and stopped', about: 'Your friend was told that you left. You can go back to the room and start again.', again: 'Go back to the room' },
+};
+
+export const game = {
+  you: (hero: Hero) => `You are ${HEROES[hero]}`,
+  paused: { me: 'Paused: you switched tab', friend: 'Paused: your friend switched tab' },
+  goingOn: 'Going on in 3, 2, 1',
+  lost: 'Lost your friend',
+  lostAbout: 'Waiting for them to come back',
+  seconds: 'seconds left',
+  waiting: 'Waiting for your friend',
+  slow: 'Slow connection',
+  notFocused: 'Click here to play',
+  won: 'You made it!',
+  again: 'Play again',
+  againAbout: 'To play again, you both press the button.',
+  againWaiting: 'Waiting for your friend to press it too.',
+};
+
+/** What each key does. `game` has them all; a player is shown the own ones only. */
+export function keysOf(hero: Hero): { keys: string[]; does: string }[] {
+  return [
+    { keys: ['A', 'D', '←', '→'], does: 'move' },
+    { keys: ['Space', 'W', '↑'], does: 'jump' },
+    { keys: ['S'], does: 'hold to brace' },
+    { keys: ['E'], does: 'tug, or hold to climb' },
+    // Wren's is F too, but there are no ghost platforms yet on which it would do anything.
+    ...(hero === 1 ? [{ keys: ['F'], does: 'hold to be heavy' }] : []),
+    { keys: ['Backspace'], does: 'both hold to start again' },
+  ];
+}

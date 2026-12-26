@@ -15,10 +15,12 @@ test('the published game has no test hook, and nothing of the page for the onlin
   // Part of the game's own code is there, so this looked in the right place.
   expect(code.includes('strange-turn-windows')).toBe(true);
   expect(code.includes('__grey')).toBe(false);
+  expect(code.includes('strange-turn-seat')).toBe(true);
   expect(code.includes('__online')).toBe(false);
-  expect(files.filter((name) => name.endsWith('.html'))).toEqual(['index.html']);
+  expect(code.includes('__client')).toBe(false);
+  expect(files.filter((name) => name.endsWith('.html')).sort()).toEqual(['grey.html', 'index.html']);
 
   // These are the names to look for.
   const checks = await buildPage('e2e');
-  for (const hook of ['__grey', '__online']) expect(checks.code.includes(hook), hook).toBe(true);
+  for (const hook of ['__grey', '__online', '__client']) expect(checks.code.includes(hook), hook).toBe(true);
 }, 60_000);

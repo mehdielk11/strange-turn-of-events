@@ -1,0 +1,101 @@
+import { Keyboard, OWN } from '../input/keyboard';
+import type { Link } from '../net/link';
+import { Btn } from '../sim/buttons';
+import { greyRoom } from '../sim/room';
+import { Overlay, PausedBy, type Notice } from '../ui/overlay';
+import { Game, now } from './game';
+import { Slow } from './slow';
+
+/** How long a friend whose connection is lost is waited for. */
+export const LOST_MS = 60_000;
+/** What is over sooner than this, such as a friend's reload, is not worth a word. */
+const LATE_MS = 500;
+
+/** The game with a friend, over one direct connection: from when that is there until it ends or another takes its place. */
+export class OnlineGame {
+  readonly overlay: Overlay;
+  /** Since when the connection is lost, if it is, and whether the friend came back with another version of the game. */
+  lost: { since: number; otherVersion: boolean } | null = null;
+  private readonly link: Link;
+  private readonly hero: 0 | 1;
+  private readonly failed: () => void;
+  private readonly playing = new AbortController();
+  private readonly pausedBy = new PausedBy();
+  private readonly slow = new Slow();
+  private readonly keyboard = new Keyboard(window, OWN);
+  private game: Game | undefined;
+  private waitingSince: number | null = null;
+  /**
+   * Whether the player wants to start again. It holds down the key for that, as both have to. So the worlds begin again
+   * in the same tick, like with anything else that is pressed.
+   */
+  private again = false;
+
+  constructor(link: Link, hero: 0 | 1, act: { leave: () => void; failed: () => void }) {
+    this.link = link;
+    this.hero = hero;
+    this.failed = act.failed;
+    this.overlay = new Overlay(hero, { again: () => (this.again = !this.again), leave: act.leave });
+  }
+
+  /** To be called once the overlay is in the page. */
+  async begin(): Promise<void> {
+    const { signal } = this.playing;
+    try {
+      const scene = await Game.prepare(this.overlay.stage, greyRoom, signal);
+      if (!scene) return;
+      this.game = new Game({
+        scene,
+        room: greyRoom,
+        link: this.link,
+        player: this.hero,
+        buttons: () => this.keyboard.read(this.hero) | (this.again ? Btn.Reset : 0),
+        drawn: (time) => this.drawn(time),
+        failed: this.failed,
+      });
+    } catch (error) {
+      // Another game may have taken its place.
+      if (signal.aborted) return;
+      console.error(error);
+      return this.failed();
+    }
+    const look = (): void => this.look();
+    document.addEventListener('visibilitychange', look, { signal });
+    look();
+  }
+
+  stop(): void {
+    this.playing.abort();
+    this.keyboard.dispose();
+    this.game?.stop();
+  }
+
+  /** The player's tab is in view, or is not. Chrome stops the frames of a hidden tab, so both players have to wait. */
+  private look(): void {
+    // Chrome does not always say that the focus is gone as well.
+    this.keyboard.releaseAll();
+    this.game!.session.setAway(document.hidden);
+    this.overlay.show(this.notice());
+  }
+
+  private drawn(time: number): void {
+    const { session, win } = this.game!;
+    if (!win.reached) this.again = false;
+    this.overlay.show(this.notice());
+    this.overlay.showSlow(this.lost === null && this.slow.see(session.status, session.stats.pingMs, time));
+  }
+
+  private notice(): Notice {
+    const at = now();
+    const { lost } = this;
+    const { session, win } = this.game!;
+    const { pause } = session;
+    const who = this.pausedBy.see(pause);
+    this.waitingSince = session.status === 'waiting' ? (this.waitingSince ?? at) : null;
+    if (lost && at - lost.since > LATE_MS) return { kind: 'lost', left: LOST_MS - (at - lost.since), otherVersion: lost.otherVersion };
+    if (pause) return { kind: 'paused', who, left: pause.left };
+    if (this.waitingSince !== null && at - this.waitingSince > LATE_MS) return { kind: 'waiting' };
+    if (win.reached) return { kind: 'won', again: this.again };
+    return document.hasFocus() ? null : { kind: 'notFocused' };
+  }
+}

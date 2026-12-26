@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
-import { Keyboard } from '../../src/input/keyboard';
+import { Keyboard, OWN } from '../../src/input/keyboard';
 import { Btn } from '../../src/sim/buttons';
 
-function setUp() {
+function setUp(keys?: typeof OWN) {
   const target = new EventTarget() as Window;
-  const keyboard = new Keyboard(target);
+  const keyboard = new Keyboard(target, keys);
   const send = (type: 'keydown' | 'keyup', code: string, more: Partial<KeyboardEvent> = {}): Event => {
     const e = new Event(type, { cancelable: true });
     // Defined, not assigned: an event's target can only be read.
@@ -109,4 +109,56 @@ test('after dispose no key is heard or held', () => {
   expect(read()).toEqual([0, 0]);
   expect(send('keydown', 'ArrowUp').defaultPrevented).toBe(false);
   expect(read()).toEqual([0, 0]);
+});
+
+test('a player alone at the keyboard has all of it, whichever the hero', () => {
+  const { send, read } = setUp(OWN);
+  const keys: [string, number][] = [
+    ['KeyA', Btn.Left],
+    ['ArrowLeft', Btn.Left],
+    ['KeyD', Btn.Right],
+    ['ArrowRight', Btn.Right],
+    ['KeyW', Btn.Jump],
+    ['ArrowUp', Btn.Jump],
+    ['Space', Btn.Jump],
+    ['KeyS', Btn.Brace],
+    ['KeyE', Btn.Tug],
+    ['KeyF', Btn.Skill],
+    ['Backspace', Btn.Reset],
+    // Bodkin's in the grey room.
+    ['Period', 0],
+    ['Slash', 0],
+  ];
+  for (const [code, button] of keys) {
+    send('keydown', code);
+    expect(read(), code).toEqual([button, button]);
+    send('keyup', code);
+    expect(read(), code).toEqual([0, 0]);
+  }
+  // Two keys for one button: it is held until both are let go.
+  send('keydown', 'KeyA');
+  send('keydown', 'ArrowLeft');
+  send('keyup', 'KeyA');
+  read();
+  expect(read()).toEqual([Btn.Left, Btn.Left]);
+});
+
+test('Space on a button presses that, and does not jump', () => {
+  const { send, read } = setUp(OWN);
+  const target = { closest: (what: string) => (what.includes('button') ? {} : null) } as unknown as EventTarget;
+  expect(send('keydown', 'Space', { target }).defaultPrevented).toBe(false);
+  expect(read()).toEqual([0, 0]);
+  expect(send('keydown', 'Space').defaultPrevented).toBe(true);
+  expect(read()).toEqual([Btn.Jump, Btn.Jump]);
+});
+
+test('releaseAll lets go of keys that are still down, until they are pressed anew', () => {
+  const { keyboard, send, read } = setUp(OWN);
+  send('keydown', 'KeyD');
+  keyboard.releaseAll();
+  send('keydown', 'KeyD', { repeat: true });
+  expect(read()).toEqual([0, 0]);
+  send('keyup', 'KeyD');
+  send('keydown', 'KeyD');
+  expect(read()).toEqual([Btn.Right, Btn.Right]);
 });

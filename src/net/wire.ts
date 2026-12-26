@@ -2,11 +2,12 @@ import { isMessage, type Message } from './link';
 import { MAX_BUTTONS, MAX_STATE_BYTES, PART_BYTES } from './tuning';
 
 /** The first byte of everything that is sent. */
-const TYPE = { inputs: 1, print: 2, hello: 3, state: 4, part: 5 } as const;
+const TYPE = { inputs: 1, print: 2, hello: 3, state: 4, part: 5, pause: 6 } as const;
 
 /** Type and run, which every message begins with. */
 const HEAD_BYTES = 7;
 const PRINT_BYTES = HEAD_BYTES + 8;
+const PAUSE_BYTES = HEAD_BYTES + 9;
 /** Without its buttons, of one byte each. */
 const INPUTS_BYTES = HEAD_BYTES + 11;
 /** Without the world. */
@@ -45,6 +46,13 @@ export function encode(m: Message): Uint8Array<ArrayBuffer> {
       view.setUint32(7, m.tick);
       view.setUint32(11, m.data.length);
       bytes.set(m.data, STATE_BYTES);
+      return bytes;
+    }
+    case 'pause': {
+      const { bytes, view } = start(m, PAUSE_BYTES);
+      view.setUint32(7, m.turn);
+      view.setUint32(11, m.heard);
+      view.setUint8(15, Number(m.known));
       return bytes;
     }
   }
@@ -86,6 +94,9 @@ function read(view: DataView<ArrayBuffer>, run: number): Message | null {
     case TYPE.state:
       if (length < STATE_BYTES || length > STATE_BYTES + MAX_STATE_BYTES || view.getUint32(11) !== length - STATE_BYTES) return null;
       return { t: 'state', run, tick: view.getUint32(7), data: new Uint8Array(view.buffer, STATE_BYTES) };
+    case TYPE.pause:
+      if (length !== PAUSE_BYTES || view.getUint8(15) > 1) return null;
+      return { t: 'pause', run, turn: view.getUint32(7), heard: view.getUint32(11), known: view.getUint8(15) === 1 };
     default:
       return null;
   }

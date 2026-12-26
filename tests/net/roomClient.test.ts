@@ -977,3 +977,40 @@ test('a room is made by asking the server', async () => {
   vi.stubGlobal('fetch', async () => new Response(null, { status: 429 }));
   await expect(RoomClient.create()).rejects.toMatchObject({ cause: 429 });
 });
+
+test('a tab knows whether it had a seat in a room, until it leaves or the room is gone', async () => {
+  const tab = new Tab();
+  const page = new Page(tab);
+  const hadSeat = (code = CODE) => {
+    vi.stubGlobal('sessionStorage', tab.storage);
+    return RoomClient.hadSeat(code);
+  };
+  expect(hadSeat()).toBe(false);
+  page.client.join();
+  await pass(100);
+  expect(hadSeat()).toBe(true);
+  expect(hadSeat('ZZZZZZ')).toBe(false);
+  const again = page.reload();
+  await pass(100);
+  expect(hadSeat()).toBe(true);
+  again.client.leave();
+  expect(hadSeat()).toBe(false);
+
+  vi.stubGlobal('sessionStorage', undefined);
+  expect(RoomClient.hadSeat(CODE)).toBe(false);
+});
+
+test('leaving while the list of servers is still being asked for leaves no error behind', async () => {
+  const errors: unknown[] = [];
+  const note = (error: unknown) => void errors.push(error);
+  process.on('unhandledRejection', note);
+  const page = new Page();
+  page.client.join();
+  await Promise.resolve();
+  page.client.leave();
+  await pass(1000);
+  vi.useRealTimers();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  process.off('unhandledRejection', note);
+  expect(errors).toEqual([]);
+});

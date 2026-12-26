@@ -4,6 +4,8 @@ import { press, printsInNode, printsOf, randomPlay, tickOf, watchErrors, type Wi
 import { Network } from './network';
 import type {} from './online/main';
 
+const PAGE = '/e2e/online/index.html';
+
 type Fixtures = {
   /** Two pages, not loaded yet. Each has a window of its own: of two tabs in one, only one would play. */
   pages: Windows;
@@ -38,11 +40,11 @@ const isReady = (page: Page) => page.waitForFunction(() => window.__online);
 
 /** The two are in a new room, have chosen their heroes and are connected. */
 async function meet(windows: Windows): Promise<void> {
-  await windows[0].goto('/');
+  await windows[0].goto(PAGE);
   await isReady(windows[0]);
   const code = await windows[0].evaluate(() => window.__online.create());
   for (const [hero, page] of windows.entries()) {
-    await page.goto(`/r/${code}`);
+    await page.goto(`${PAGE}?code=${code}`);
     await isReady(page);
     await expectPhase([page], 'lobby');
     await page.evaluate((hero) => window.__online.client.chooseHero(hero), hero as 0 | 1);

@@ -48,6 +48,8 @@ const messages: Message[] = [
   { t: 'print', run: now, tick: 30, value: 0 },
   { t: 'print', run: now, tick: 2 ** 32 - 1, value: 0xffff_ffff },
   { t: 'state', run: now, tick: 90, data: new Uint8Array(0) },
+  { t: 'pause', run: now, turn: 1, heard: 0, known: false },
+  { t: 'pause', run: now, turn: 2 ** 32 - 1, heard: 2 ** 32 - 1, known: true },
 ];
 
 test('every message survives encode and decode', () => {

@@ -129,6 +129,11 @@ test.each<[string, unknown, boolean]>([
   ['an endless lead', { t: 'inputs', run: 1, last: 3, buttons: [0], ack: 2, lead: Infinity }, false],
   ['half a tick', { t: 'print', run: 1, tick: 1.5, value: 1 }, false],
   ['too large a print', { t: 'print', run: 1, tick: 30, value: 2 ** 32 }, false],
+  ['pause', { t: 'pause', run: 1, turn: 1, heard: 0, known: false }, true],
+  ['half a turn', { t: 'pause', run: 1, turn: 0.5, heard: 0, known: false }, false],
+  ['too large a turn', { t: 'pause', run: 1, turn: 2 ** 32, heard: 0, known: false }, false],
+  ['less than nothing heard', { t: 'pause', run: 1, turn: 1, heard: -1, known: false }, false],
+  ['known in words', { t: 'pause', run: 1, turn: 1, heard: 0, known: 'no' }, false],
   ['a state that is no bytes', { t: 'state', run: 1, tick: 30, data: [1, 2] }, false],
 ])('%s: a proper message or not', (_name, m, ok) => {
   expect(isMessage(m)).toBe(ok);

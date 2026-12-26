@@ -14,6 +14,8 @@ export class Network {
   /** Packets that were passed on, and those that came and were thrown away. */
   passed = 0;
   dropped = 0;
+  /** How much longer each packet between the pages takes, in ms. */
+  delayMs = 0;
   private isCut = false;
   private serverIsDown = false;
   /** Both ends of each page's socket to the room server. */
@@ -105,7 +107,9 @@ export class Network {
         if (this.isCut || this.blocked.has(port) || this.blocked.has(from.port)) return void this.dropped++;
         this.passed++;
         // From the one that stands for the sender, as that is whom the other browser knows.
-        void this.standIn(from.port).then((sender) => sender.send(packet, port, HERE));
+        const send = () => void this.standIn(from.port).then((sender) => sender.send(packet, port, HERE)).catch(() => {});
+        if (this.delayMs > 0) setTimeout(send, this.delayMs);
+        else send();
       });
       socket = new Promise((resolve) => s.bind(0, HERE, () => resolve(s)));
       this.standIns.set(port, socket);

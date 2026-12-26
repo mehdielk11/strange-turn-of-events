@@ -7,6 +7,8 @@ export const MAX_GUESSED = 10;
 export const MAX_TICKS_PER_FRAME = 3;
 /** Nothing heard for this long means the partner is away. */
 export const SILENCE_MS = 1000;
+/** From both tabs being in view again to the game going on. */
+export const COUNTDOWN_MS = 3000;
 /** Most buttons in one message. */
 export const MAX_BUTTONS = 20;
 

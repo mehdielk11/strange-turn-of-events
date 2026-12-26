@@ -1,0 +1,232 @@
+import type { Settings } from '../app/settings';
+import type { RoomState } from '../net/roomClient';
+import { announce, button, el, heading, setText } from './dom';
+import { heroPicture, pairPicture } from './heroPicture';
+import * as words from './words';
+
+/** What fills the page in place of the game. The focus goes to its heading. */
+export type Screen = { root: HTMLElement; title: HTMLElement };
+
+/** For how long a player waits for a friend who is there but not ready before being told what may be the reason. */
+const PATIENCE_MS = 20_000;
+
+function settingsPanel(settings: Settings, save: (s: Settings) => void): HTMLElement {
+  const about = el('p', { id: 'hide-about' }, words.settings.hideAddressAbout);
+  const hide = el('input', { type: 'checkbox', checked: settings.hideAddress });
+  hide.setAttribute('aria-describedby', about.id);
+  hide.addEventListener('change', () => save({ ...settings, hideAddress: hide.checked }));
+  return el(
+    'details',
+    { className: 'settings' },
+    el('summary', {}, words.settings.title),
+    el('label', {}, hide, words.settings.hideAddress),
+    about,
+  );
+}
+
+/** The first page. `play` gives the words for what went wrong, if it did. */
+export function startScreen(settings: Settings, save: (s: Settings) => void, play: () => Promise<string | null>): Screen {
+  const title = heading(words.TITLE);
+  const problem = el('p', { className: 'problem' });
+  const go = button(
+    words.start.play,
+    async () => {
+      if (go.ariaDisabled === 'true') return;
+      go.ariaDisabled = 'true';
+      setText(go, words.start.making);
+      setText(problem, '');
+      const wrong = await play();
+      if (wrong === null) return;
+      go.ariaDisabled = 'false';
+      setText(go, words.start.play);
+      setText(problem, wrong);
+      announce(wrong);
+    },
+    'main',
+  );
+  const root = el('div', { className: 'start' }, pairPicture(), title, el('p', {}, words.start.about), go, problem, settingsPanel(settings, save));
+  return { root, title };
+}
+
+/** What a link leads to. Only pressing Join takes a seat, as chat programs open links by themselves. */
+export function joinScreen(settings: Settings, save: (s: Settings) => void, join: () => void): Screen {
+  const title = heading(words.join.title);
+  const root = el(
+    'div',
+    { className: 'start' },
+    pairPicture(),
+    el('p', { className: 'game-name' }, words.TITLE),
+    title,
+    el('p', {}, words.start.about),
+    button(words.join.join, join, 'main'),
+    settingsPanel(settings, save),
+  );
+  return { root, title };
+}
+
+/** A few words, and what can be done next: the first is the most likely, unless it is `quiet`. */
+export function messageScreen(
+  message: { title: string; about?: string },
+  ...choices: { words: string; press: () => void; quiet?: boolean }[]
+): Screen {
+  const title = heading(message.title);
+  const root = el('div', { className: 'message' }, title);
+  if (message.about) {
+    const about = el('p', { id: 'message-about' }, message.about);
+    title.setAttribute('aria-describedby', about.id);
+    root.append(about);
+  }
+  const buttons = choices.map((choice, i) => button(choice.words, choice.press, i === 0 && !choice.quiet ? 'main' : ''));
+  if (buttons.length > 0) root.append(el('div', { className: 'row' }, ...buttons));
+  return { root, title };
+}
+
+/** The state of the lobby in one line, from the point of view of the player who sees it. */
+export function lobbyStatus({ online, seat, seats }: Pick<RoomState, 'online' | 'seat' | 'seats'>): string {
+  const [me, friend] = [seats![seat!], seats![1 - seat!]];
+  if (!online) return words.lobby.noServer;
+  if (!friend.taken) return words.lobby.noFriend;
+  if (!friend.online) return words.lobby.friendDropped;
+  if (me.hero === null) return words.lobby.chooseHero;
+  if (!me.ready) return friend.ready ? words.lobby.friendIsReady : words.lobby.pressReady;
+  return words.lobby.friendNotReady;
+}
+
+export type LobbyActions = {
+  /** Null lets go of the hero. */
+  choose(hero: 0 | 1 | null): void;
+  ready(ready: boolean): void;
+  leave(): void;
+};
+
+/** Where two players find each other, choose heroes and get ready. It is changed in place, so that nobody loses the focus. */
+export class Lobby implements Screen {
+  readonly root: HTMLElement;
+  readonly title = heading('');
+  private readonly note = el('p', { className: 'note', hidden: true });
+  private readonly refresh = button(words.refresh, () => location.reload());
+  private readonly invitation: HTMLElement;
+  private readonly heroes: { choose: HTMLButtonElement; who: HTMLElement }[];
+  private readonly ready: HTMLButtonElement;
+  private readonly hint = el('p', { className: 'hint', id: 'ready-hint' });
+  private state!: RoomState;
+  private patience: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(link: string, act: LobbyActions) {
+    this.invitation = invitation(link);
+    this.heroes = ([0, 1] as const).map((hero) => {
+      const who = el('span', { className: 'who' });
+      const choose = button('', () => {
+        const mine = this.me.hero === hero;
+        if (this.can(hero)) act.choose(mine ? null : hero);
+      });
+      choose.className = `hero ${words.HEROES[hero].toLowerCase()}`;
+      choose.append(
+        heroPicture(hero),
+        el('span', { className: 'about' }, el('b', {}, words.HEROES[hero]), ' ', el('span', {}, words.lobby.skills[hero]), ' ', who),
+      );
+      return { choose, who };
+    });
+    this.ready = button(words.lobby.ready, () => this.canBeReady && act.ready(!this.me.ready), 'main');
+    this.ready.setAttribute('aria-describedby', this.hint.id);
+    const heroes = el('div', { className: 'heroes', role: 'group', ariaLabel: words.lobby.heroes }, ...this.heroes.map((h) => h.choose));
+    this.root = el(
+      'div',
+      { className: 'lobby' },
+      this.note,
+      this.refresh,
+      this.title,
+      this.invitation,
+      heroes,
+      el('div', { className: 'row' }, this.ready, button(words.back, act.leave)),
+      this.hint,
+    );
+  }
+
+  /** `friendLeft`: there was a game, and it ended because the friend left. */
+  update(state: RoomState, friendLeft: boolean): void {
+    this.state = state;
+    const { me, friend } = this;
+    const status = lobbyStatus(state);
+    if (this.title.textContent !== status) {
+      setText(this.title, status);
+      announce(status);
+    }
+
+    const note = state.why === 'version' ? words.lobby.otherVersion : friendLeft && !friend.taken ? words.lobby.friendLeft : '';
+    if (note && this.note.textContent !== note) announce(`${note} ${status}`);
+    setText(this.note, note);
+    this.note.hidden = !note;
+    this.refresh.hidden = state.why !== 'version';
+
+    // What had the focus is about to go.
+    if (friend.taken && this.invitation.contains(document.activeElement)) this.title.focus();
+    this.invitation.hidden = friend.taken;
+
+    this.heroes.forEach(({ choose, who }, hero) => {
+      const owner = me.hero === hero ? 'yours' : friend.hero === hero ? 'friends' : 'free';
+      setText(who, words.lobby[owner]);
+      choose.dataset.owner = owner;
+      choose.ariaPressed = String(owner === 'yours');
+      choose.ariaDisabled = String(!this.can(hero as 0 | 1));
+    });
+    this.ready.ariaPressed = String(me.ready);
+    this.ready.ariaDisabled = String(!this.canBeReady);
+
+    const waiting = me.ready && friend.online;
+    if (!waiting) {
+      clearTimeout(this.patience);
+      this.patience = undefined;
+    }
+    if (waiting && this.patience === undefined) this.patience = setTimeout(() => this.showHint(words.lobby.mayBePlaying), PATIENCE_MS);
+    if (!waiting) this.showHint(me.hero === null ? words.lobby.heroFirst : '');
+  }
+
+  private get me() {
+    return this.state.seats![this.state.seat!];
+  }
+
+  private get friend() {
+    return this.state.seats![1 - this.state.seat!];
+  }
+
+  private get canBeReady(): boolean {
+    return this.state.online && this.me.hero !== null;
+  }
+
+  private can(hero: 0 | 1): boolean {
+    return this.state.online && this.friend.hero !== hero;
+  }
+
+  private showHint(hint: string): void {
+    setText(this.hint, hint);
+    if (hint === words.lobby.mayBePlaying) announce(hint);
+  }
+}
+
+/** The link, to be copied or, where the browser does not allow that, selected. */
+function invitation(link: string): HTMLElement {
+  const field = el('input', { readOnly: true, value: link, id: 'link', spellcheck: false });
+  field.addEventListener('focus', () => field.select());
+  const result = el('p', { className: 'hint' });
+  const copy = button(words.lobby.copy, async () => {
+    let said = words.lobby.copied;
+    try {
+      // Not there at all on a page that came over plain http from another computer.
+      await navigator.clipboard.writeText(link);
+    } catch {
+      field.focus();
+      field.select();
+      said = words.lobby.notCopied(/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl');
+    }
+    setText(result, said);
+    announce(said);
+  }, 'main');
+  return el(
+    'div',
+    { className: 'invitation' },
+    el('label', { htmlFor: field.id }, words.lobby.link),
+    el('div', { className: 'row' }, field, copy),
+    result,
+  );
+}
