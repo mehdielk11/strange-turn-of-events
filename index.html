@@ -201,7 +201,7 @@
         transform: none;
         text-align: left;
       }
-      #tip button {
+      .card button {
         margin-top: 6px;
         padding: 4px 12px;
         border: 1px solid var(--line);
@@ -260,7 +260,10 @@
       </footer>
     </div>
 
-    <main id="ended" class="card" style="top: 40%" hidden></main>
+    <main id="ended" class="card" style="top: 40%" hidden>
+      <p id="end-message" role="alert"></p>
+      <button id="reload" type="button">Reload</button>
+    </main>
     <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>

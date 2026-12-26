@@ -119,9 +119,12 @@ export class Session {
     return this.stalled ? 1 : this.owed;
   }
 
-  /** Call every animation frame with the buttons held now. They act 2 ticks after the tick the world is at. */
-  frame(local: Buttons): void {
-    const due = this.takeDueTicks();
+  /**
+   * Call every animation frame with the buttons held now. They act 2 ticks after the tick the world is at. `at` is the
+   * time the frame is for, on the same clock: frames run a little after it, not always by as much.
+   */
+  frame(local: Buttons, at = this.now()): void {
+    const due = this.takeDueTicks(at);
     const waiting = this.status === 'waiting';
     // What is pressed between two ticks, or while stalled, counts for the next tick to run. While the partner is away
     // there is no play: only what is still held when they return counts.
@@ -136,10 +139,9 @@ export class Session {
   }
 
   /** Whole ticks of time that passed since the last frame. Those that will not be run now are never caught up. */
-  private takeDueTicks(): number {
-    const now = this.now();
-    this.owed += Math.max(0, now - (this.lastFrameAt ?? now)) / TICK_MS;
-    this.lastFrameAt = now;
+  private takeDueTicks(at: number): number {
+    this.owed += Math.max(0, at - (this.lastFrameAt ?? at)) / TICK_MS;
+    this.lastFrameAt = at;
     const due = Math.floor(this.owed);
     this.owed -= due;
     return due;

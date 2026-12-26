@@ -249,3 +249,38 @@ test('ahead tells how far between two ticks a frame falls, and stays at a full t
   expect(a.session.status).toBe('stalled');
   expect(a.session.ahead).toBe(1);
 });
+
+test('ticks go by the time a frame is for, however late it comes', () => {
+  const d = start({ oneWayMs: 50 }, 4, flatRoom);
+  const [a] = d.sides;
+  // This side's frames come up to 12 ms late, by a different time each. It is told when they were due.
+  let late = 0;
+  a.frame = () => {
+    const due = d.ms;
+    late = (late + 5) % 13;
+    d.ms = due + late;
+    a.link.pump();
+    a.session.frame(0, due);
+    d.ms = due;
+  };
+  const shown: number[] = [];
+  d.run(3000, (p) => {
+    if (p === 0) shown.push(a.world.tick + a.session.ahead);
+  });
+  const steps = shown.slice(60).map((s, i) => s - shown[i + 59]);
+  for (const step of steps) expect(step).toBeCloseTo(1, 6);
+});
+
+test('ping counts from when a message is sent, not from the time its frame is for', () => {
+  const pings = [0, 12].map((late) => {
+    const d = start({ oneWayMs: 50 }, 4, flatRoom);
+    const [a] = d.sides;
+    a.frame = () => {
+      a.link.pump();
+      a.session.frame(0, d.ms - late);
+    };
+    d.run(3000);
+    return a.session.stats.pingMs;
+  });
+  expect(pings[1]).toBe(pings[0]);
+});

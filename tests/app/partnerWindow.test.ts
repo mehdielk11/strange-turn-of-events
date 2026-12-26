@@ -20,6 +20,7 @@ function setUp() {
     const window = new PartnerWindow(channel, player, () => clock.ms, {
       lag: (lag) => heard.push(`lag ${lag.pingMs} ${lag.lossPercent}`),
       won: () => heard.push('won'),
+      failed: () => heard.push('failed'),
       replaced: () => heard.push('replaced'),
     });
     return { window, heard };
@@ -44,6 +45,18 @@ test('a tap that came and went between two frames is read once', () => {
   a.tell(true, Btn.Jump);
   a.tell(true, 0);
   expect([b.read(), b.read()]).toEqual([Btn.Jump, 0]);
+});
+
+test('a tap from while this window ran no frames is not played back when it returns', () => {
+  const { clock, open } = setUp();
+  const [a, b] = [open(0).window, open(1).window];
+  a.tell(true, Btn.Jump);
+  // Hidden for 5 s, while the other window goes on.
+  for (let i = 0; i < 300; i++) {
+    clock.ms += 16;
+    a.tell(true, i === 295 ? Btn.Tug : 0);
+  }
+  expect([b.read(), b.read()]).toEqual([Btn.Tug, 0]);
 });
 
 test('keys do not stay held when the focused window is closed, or dies without a word', () => {
@@ -78,6 +91,15 @@ test('reaching the flag is told to the other window', () => {
   a.window.tellWon();
   expect(a.heard).not.toContain('won');
   expect(b.heard).toContain('won');
+});
+
+test('an error in one window is told to the other', () => {
+  const { open } = setUp();
+  const [a, b] = [open(0), open(1)];
+  a.window.tellFailed();
+  a.window.close();
+  expect(a.heard).not.toContain('failed');
+  expect(b.heard).toContain('failed');
 });
 
 test('a second window of the same player takes over from the first', () => {

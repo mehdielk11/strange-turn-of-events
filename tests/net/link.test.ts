@@ -33,6 +33,22 @@ test('without lag everything arrives at the next pump, in order', () => {
   expect(out.map((o) => o.run)).toEqual([0, 1, 2, 3, 4]);
 });
 
+test('nextDue is the time of the message that comes out first', () => {
+  const { link, clock } = lagging();
+  expect(link.nextDue).toBeNull();
+  link.oneWayMs = 50;
+  link.send({ t: 'hello', run: 1 });
+  link.oneWayMs = 20;
+  link.send({ t: 'hello', run: 2 });
+  expect(link.nextDue).toBe(20);
+  clock.ms = 20;
+  link.pump();
+  expect(link.nextDue).toBe(50);
+  clock.ms = 50;
+  link.pump();
+  expect(link.nextDue).toBeNull();
+});
+
 test('messages arrive after the one-way time, not before', () => {
   const { link, clock, out } = lagging();
   link.oneWayMs = 50;

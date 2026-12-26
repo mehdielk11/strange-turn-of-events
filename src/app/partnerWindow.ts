@@ -10,7 +10,8 @@ type Note =
   /** Sent every frame. `buttons` are those that the sender's window reads for the other player. */
   | { t: 'keys'; focused: boolean; buttons: Buttons }
   | { t: 'lag'; lag: Lag }
-  | { t: 'won' };
+  | { t: 'won' }
+  | { t: 'failed' };
 
 /** A window that has said nothing for this long has died or is hidden: its keys no longer count. */
 const KEYS_EXPIRE_MS = 300;
@@ -25,13 +26,13 @@ export class PartnerWindow {
   private lag: Lag = { pingMs: 0, lossPercent: 0 };
   private keys = { focused: false, buttons: 0, at: -Infinity };
   /** Buttons handed over since the last read, so that a short tap is not missed. */
-  private tapped: Buttons = 0;
+  private tapped: { buttons: Buttons; at: number }[] = [];
 
   constructor(
     channel: Channel,
     player: 0 | 1,
     now: () => number,
-    hear: { lag(lag: Lag): void; won(): void; replaced(): void },
+    hear: { lag(lag: Lag): void; won(): void; failed(): void; replaced(): void },
   ) {
     this.channel = channel;
     this.now = now;
@@ -44,7 +45,8 @@ export class PartnerWindow {
           break;
         case 'keys':
           this.keys = { focused: note.focused, buttons: note.buttons, at: this.now() };
-          this.tapped |= note.buttons;
+          // This window may be hidden and not reading: what was pressed long ago must not act on return.
+          this.tapped = [...this.recentTaps(), { buttons: note.buttons, at: this.now() }];
           break;
         case 'lag':
           this.lag = note.lag;
@@ -52,6 +54,9 @@ export class PartnerWindow {
           break;
         case 'won':
           hear.won();
+          break;
+        case 'failed':
+          hear.failed();
       }
     };
     this.post({ t: 'opened', player });
@@ -64,9 +69,9 @@ export class PartnerWindow {
 
   /** The buttons that the other window reads for this one's player. */
   read(): Buttons {
-    const buttons = this.focused ? this.keys.buttons | this.tapped : 0;
-    this.tapped = 0;
-    return buttons;
+    const taps = this.recentTaps().reduce((all, tap) => all | tap.buttons, 0);
+    this.tapped = [];
+    return this.focused ? this.keys.buttons | taps : 0;
   }
 
   /** Call every frame, and at once when a key or the focus changes. */
@@ -83,10 +88,19 @@ export class PartnerWindow {
     this.post({ t: 'won' });
   }
 
+  /** Says that this window's game has stopped because of an error. */
+  tellFailed(): void {
+    this.post({ t: 'failed' });
+  }
+
   close(): void {
     this.tell(false, 0);
     this.channel.onmessage = null;
     this.channel.close();
+  }
+
+  private recentTaps(): { buttons: Buttons; at: number }[] {
+    return this.tapped.filter((tap) => this.now() - tap.at < KEYS_EXPIRE_MS);
   }
 
   private post(note: Note): void {

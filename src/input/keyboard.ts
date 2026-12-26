@@ -49,8 +49,9 @@ export class Keyboard {
   private press(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const keys = KEYS[e.code];
-    // Space is not used, but would scroll the page.
-    if (keys || e.code === 'Space') e.preventDefault();
+    // Space is not used, but would scroll the page. It must still press a button that has the focus.
+    const scrolls = e.code === 'Space' && !(e.target as Partial<Element> | null)?.closest?.('button, a');
+    if (keys || scrolls) e.preventDefault();
     // A repeat of a key that is not held is one that stayed down while the focus was away.
     if (!keys || e.repeat) return;
     this.held.add(e.code);

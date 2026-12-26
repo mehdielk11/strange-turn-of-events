@@ -5,8 +5,10 @@ import { Session } from '../net/session';
 import { Motion } from '../render/motion';
 import { Scene } from '../render/scene';
 import { greyRoom } from '../sim/room';
-import { initSim, SimWorld, type WorldView } from '../sim/world';
+import { initSim, SimWorld } from '../sim/world';
+import { Delivery } from './delivery';
 import { PartnerWindow, type Lag } from './partnerWindow';
+import { Win } from './win';
 
 type Player = 0 | 1;
 
@@ -62,12 +64,14 @@ function showTip(): void {
   update();
 }
 
-/** Ends the game with a message. */
-function showEnd(message: string): void {
+/** Shows a message in place of the game, with a button to load the page again if that may help. */
+function showEnd(message: string, canReload: boolean): void {
   element('game').hidden = true;
-  const ended = element('ended');
-  ended.textContent = message;
-  ended.hidden = false;
+  element('end-message').textContent = message;
+  const reload = element('reload');
+  reload.hidden = !canReload;
+  reload.addEventListener('click', () => location.reload(), { signal });
+  element('ended').hidden = false;
 }
 
 async function play(player: Player, whyWaiting?: string): Promise<void> {
@@ -75,7 +79,7 @@ async function play(player: Player, whyWaiting?: string): Promise<void> {
     await startGame(player, whyWaiting);
   } catch (error) {
     console.error(error);
-    showEnd('The game could not start. Try again in an up-to-date browser.');
+    showEnd('The game could not start. If reloading does not help, try an up-to-date browser.', true);
   }
 }
 
@@ -92,23 +96,26 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
   const scene = await Scene.create(element('stage'), greyRoom);
   if (signal.aborted) return scene.destroy();
 
-  // One clock for both windows and across reloads. During a frame it stands still at the time that frame is for.
-  let frameTime: number | null = null;
-  const now = (): number => performance.timeOrigin + (frameTime ?? performance.now());
+  // One clock for both windows and across reloads.
+  const now = (): number => performance.timeOrigin + performance.now();
 
   const world = new SimWorld(greyRoom);
   const link = new LagLink(connect(), now, Math.floor(now()));
   const session = new Session({ world, link, player, now });
   const motion = new Motion(greyRoom.boxes, partner);
   const keyboard = new Keyboard(window);
+  const delivery = new Delivery(link, now);
+  const win = new Win(greyRoom.spawns);
 
-  let won = false;
   const other = new PartnerWindow(new BroadcastChannel('strange-turn-windows'), player, now, {
     lag: (lag) => useLag(lag),
-    won: () => (won = true),
+    won: () => (win.reached = true),
+    failed: () => {
+      element('why').textContent = `Player ${partner + 1}’s window had a problem and stopped. Reload it, or open it again.`;
+    },
     replaced: () => {
+      showEnd(`Player ${player + 1} is now in another window. You can close this one.`, false);
       stop();
-      showEnd(`Player ${player + 1} is now in another window. You can close this one.`);
     },
   });
 
@@ -123,30 +130,34 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
   let last = performance.now();
   const frame = (time: number): void => {
     request = requestAnimationFrame(frame);
-    frameTime = time;
+    try {
+      playFrame(time);
+    } catch (error) {
+      // Going on would leave a frozen picture that looks like a game.
+      console.error(error);
+      other.tellFailed();
+      showEnd(`Player ${player + 1}’s game had a problem and stopped. Reload to play on with player ${partner + 1}.`, true);
+      stop();
+    }
+  };
+  const playFrame = (time: number): void => {
     const dt = Math.min(Math.max(0, time - last) / 1000, MAX_FRAME);
     last = time;
 
     tell();
     const { replayed } = session.stats;
-    link.pump();
-    session.frame(keyboard.read(player) | other.read());
+    session.frame(keyboard.read(player) | other.read(), performance.timeOrigin + time);
+    delivery.pump();
     const view = world.view();
     scene.draw(motion.draw(view, session.ahead, session.stats.replayed > replayed, dt), dt);
 
-    if (isAtStart(view)) {
-      won = false;
-    } else if (view.won && !won) {
-      won = true;
-      other.tellWon();
-    }
+    if (win.see(view, session.status !== 'playing')) other.tellWon();
     const waiting = session.status === 'waiting';
     if (!waiting && !element('waiting').hidden) element('why').textContent = away;
     element('waiting').hidden = !waiting;
-    element('won').hidden = waiting || !won;
+    element('won').hidden = waiting || !win.reached;
     element('unfocused').hidden = document.hasFocus() || other.focused;
     showNumbers(time);
-    frameTime = null;
   };
   let request = requestAnimationFrame(frame);
 
@@ -154,6 +165,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
     if (playing.signal.aborted) return;
     playing.abort();
     cancelAnimationFrame(request);
+    delivery.stop();
     other.close();
     keyboard.dispose();
     link.close();
@@ -217,6 +229,12 @@ function numbersFor(session: Session): (time: number) => void {
   let frames = 0;
   let { replayed, stalls } = session.stats;
   let shown = '';
+  const show = (words: string): void => {
+    if (words === shown) return;
+    shown = words;
+    status.textContent = words;
+    status.dataset.good = String(words === 'Connected');
+  };
   return (time) => {
     frames++;
     const waiting = session.status === 'waiting';
@@ -224,9 +242,7 @@ function numbersFor(session: Session): (time: number) => void {
     // Whether the partner is there is news at once; the rest would flicker.
     if (due || waiting !== (shown === 'Waiting for partner')) {
       const slow = session.status === 'stalled' || session.stats.stalls > stalls;
-      shown = waiting ? 'Waiting for partner' : slow ? 'Slow connection' : 'Connected';
-      status.textContent = shown;
-      status.dataset.good = String(shown === 'Connected');
+      show(waiting ? 'Waiting for partner' : slow ? 'Slow connection' : 'Connected');
     }
     if (!due) return;
     const seconds = (time - since) / 1000;
@@ -238,14 +254,6 @@ function numbersFor(session: Session): (time: number) => void {
     frames = 0;
     ({ replayed, stalls } = session.stats);
   };
-}
-
-/** Whether both heroes are where a new game starts. */
-function isAtStart(view: WorldView): boolean {
-  return view.heroes.every(({ pos }, i) => {
-    const spawn = greyRoom.spawns[i];
-    return Math.hypot(pos.x - spawn.x, pos.y - spawn.y) < 0.1;
-  });
 }
 
 window.addEventListener('pagehide', () => leaving.abort(), { signal });

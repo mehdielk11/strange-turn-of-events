@@ -6,7 +6,9 @@ function setUp() {
   const target = new EventTarget() as Window;
   const keyboard = new Keyboard(target);
   const send = (type: 'keydown' | 'keyup', code: string, more: Partial<KeyboardEvent> = {}): Event => {
-    const e = Object.assign(new Event(type, { cancelable: true }), { code, ...more });
+    const e = new Event(type, { cancelable: true });
+    // Defined, not assigned: an event's target can only be read.
+    for (const [name, value] of Object.entries({ code, ...more })) Object.defineProperty(e, name, { value });
     target.dispatchEvent(e);
     return e;
   };
@@ -66,6 +68,17 @@ test('arrow keys, space, slash and Backspace do not scroll or trigger the browse
     expect(send('keydown', code, { repeat: true }).defaultPrevented, code).toBe(true);
   }
   for (const code of ['Tab', 'F5', 'Escape']) expect(send('keydown', code).defaultPrevented, code).toBe(false);
+});
+
+test('Space still presses a button or link that has the focus, but the keys of the game go on playing', () => {
+  const { send, read } = setUp();
+  const on = (name: string) => ({ target: { closest: (names: string) => (names.split(', ').includes(name) ? {} : null) } as never });
+  for (const name of ['button', 'a']) {
+    expect(send('keydown', 'Space', on(name)).defaultPrevented, name).toBe(false);
+    expect(send('keydown', 'ArrowRight', on(name)).defaultPrevented, name).toBe(true);
+    expect(read()).toEqual([0, Btn.Right]);
+  }
+  expect(send('keydown', 'Space', on('input')).defaultPrevented).toBe(true);
 });
 
 test('browser shortcuts are left alone and press nothing', () => {

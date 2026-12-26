@@ -83,6 +83,11 @@ export class LagLink implements Link {
     this.underWay.splice(after < 0 ? this.underWay.length : after, 0, { due, m });
   }
 
+  /** When the next message is due, by the clock given to us; null if none is under way. */
+  get nextDue(): number | null {
+    return this.underWay[0]?.due ?? null;
+  }
+
   /** Delivers what is due. */
   pump(): void {
     const now = this.now();
