@@ -207,6 +207,14 @@ test('ten minutes of random buttons from both players: no crash, nobody outside 
 - **Gamepad:** as in the design's table. Works alongside the keyboard; unplugging releases its buttons.
 - **Controls card:** the keys are shown in the lobby and by holding Tab.
 
+**First, in a commit of its own, five leftovers from the online milestone, each with a test seen failing:**
+
+1. When the card over the game changes, the focus must not move from **Play again** to **Back to start**: the next Space would leave the room (`src/ui/overlay.ts`). Focus the picture unless the same button is still there.
+2. "Hasn't come back yet" is lost when the waiting player reloads the lobby, and a sleeping friend is shown as present for up to 150 s (`src/app/visit.ts`, `src/ui/lobby.ts`). Use `state.heard` also outside `parting === 'lost'`. Reloading during the minute of waiting must not end in "Could not connect" again and again either.
+3. An open "are you there" question must follow the seat to its new socket (`server/room.ts`, `settle`).
+4. The 2.5 s rule for a silent friend applies only while `started` is true (`src/net/roomClient.ts`, `isDoubted`).
+5. A picture that can't start (graphics turned off) must not be reported as "server can't be reached" (`src/app/loadGame.ts`, `src/app/visit.ts`), but say what is wrong in plain words.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
