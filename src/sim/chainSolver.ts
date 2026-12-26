@@ -199,4 +199,7 @@ export function pullHeroes(a: Hanger, b: Hanger, over: number, turn: number): vo
     }
     if (moved < 1e-9) return;
   }
+  // Accepted: about one step in 300 of random play stops here before it has settled, nearly always within 0.01 m/s.
+  // The walls have the last word all the same (`stopAtContacts` comes after this), and the next step starts again from
+  // where the heroes really are and pulls in what is too long. More passes would cost time in every step of a replay.
 }

@@ -4,7 +4,7 @@ import { cornersOf, pathLength, totalTurn, updateBends, type Bend } from './chai
 import { pullHeroes, stopAtContacts } from './chainSolver';
 import { invMass, liftSpeed, move, newHeroState, pullAlong, slowToStopWithin, takeStance, tugs, type HeroState } from './hero';
 import { fingerprint, type Vec } from './math';
-import { contactsAt, isClear, settleSpeed, type Box, type Room } from './room';
+import { contactsAt, feetTouch, isClear, settleSpeed, type Box, type Room } from './room';
 import * as T from './tuning';
 
 /** Hero 0 = Wren, hero 1 = Bodkin. */
@@ -222,8 +222,10 @@ export class SimWorld {
       return { x, y };
     });
 
+    const contacts = ([0, 1] as const).map((i) => contactsAt(boxes, at[i]));
+
     // Both stances come first: a tug or a climb depends on whether the partner braces.
-    for (const i of [0, 1] as const) takeStance(heroes[i], buttons[i], i === 1, grounded[i]);
+    for (const i of [0, 1] as const) takeStance(heroes[i], buttons[i], i === 1, grounded[i], feetTouch(contacts[i]));
 
     const footings = ([0, 1] as const).map((i) => {
       const footing = move(heroes[i], buttons[i], v[i], grounded[i], taut, toward[i].x - at[i].x);
@@ -254,11 +256,11 @@ export class SimWorld {
       if (hero.lift.length > 0) v[i] = liftSpeed(hero, at[i]);
     }
 
-    const contacts = ([0, 1] as const).map((i) => contactsAt(boxes, at[i]));
     const hangers = ([0, 1] as const).map((i) => {
       const mass = invMass(heroes[i]);
       // Nothing changes how this hero moves, so the chain must see the true speed.
-      if (heroes[i].bracing) v[i] = { x: 0, y: settleSpeed(v[i].y, contacts[i]) };
+      if (heroes[i].bracing) v[i] = { x: 0, y: 0 };
+      else if (heroes[i].settling) v[i] = { x: 0, y: settleSpeed(v[i].y, contacts[i]) };
       else if (mass === 0) stopAtContacts(v[i], contacts[i]);
       // While the feet are not fully used they hold against the chain as if pulling away from it.
       const footing = footings[i];
@@ -305,7 +307,7 @@ export class SimWorld {
       return Math.abs(toward.x - x) < 1e-6 && Math.abs(Math.abs(toward.y - b.y) - y) < 1e-6;
     }
     const height = toward.y - T.HERO_HALF_HEIGHT - T.HERO_RADIUS - (b.y + b.hh);
-    return Math.abs(height) < 0.1 && Math.abs(toward.x - b.x) <= b.hw + T.HERO_RADIUS;
+    return Math.abs(height) < T.LEDGE_STAND && Math.abs(toward.x - b.x) <= b.hw + T.HERO_RADIUS;
   }
 
   /** Whether hero `i` can follow `lift` without meeting a box, on the chain there is. */

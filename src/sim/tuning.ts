@@ -19,7 +19,7 @@ export const GROUND_RAY_LENGTH = 0.55;
 /** Sideways offset of the outer ground rays; just inside the hero, so a wall it touches is not ground. */
 export const GROUND_RAY_SIDE = 0.23;
 export const GROUNDED_MAX_VY = 0.1;
-/** On a corner the physics engine rests a hero up to 4 mm higher than the shapes say; a hero this close is down. */
+/** On a corner the physics engine rests a hero up to 4 mm higher than the shapes say; a hero this close touches it. */
 export const RESTING_GAP = 0.01;
 /** Overlap ignored when looking for a clear way: a hero resting against a box may sink into it a little. */
 export const TOUCH = 0.01;
@@ -60,6 +60,8 @@ export const CLIMB_SPEED = 2;
 export const CLIMB_MAX_TURN = 1.75;
 /** A climber this close to a ledge's edge is lifted onto the ledge. */
 export const LEDGE_REACH = 0.6;
+/** A partner whose feet are this close to the height of a ledge's top stands on that ledge. */
+export const LEDGE_STAND = 0.1;
 export const LEDGE_LIFT_SPEED = 4;
 /** How far in from the edge a lifted hero is put down. */
 export const LEDGE_INSET = 0.25;

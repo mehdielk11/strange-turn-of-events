@@ -106,8 +106,8 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
 
   const world = new SimWorld(greyRoom);
   const link = new LagLink(connect(), now, Math.floor(now()));
-  const session = new Session({ world, link, player, now });
-  const motion = new Motion(greyRoom.boxes, partner);
+  const motion = new Motion(greyRoom.boxes);
+  const session = new Session({ world, link, player, now, corrected: (was, is) => motion.correct(was, is) });
   const keyboard = new Keyboard(window);
   const delivery = new Delivery(link, now);
   const win = new Win(greyRoom.spawns);
@@ -151,11 +151,10 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
     last = time;
 
     tell();
-    const { replayed } = session.stats;
     runFrame(keyboard.read(player) | other.read(), performance.timeOrigin + time);
     delivery.pump();
     const view = world.view();
-    scene.draw(motion.draw(view, session.ahead, session.stats.replayed > replayed, dt), dt);
+    scene.draw(motion.draw(view, session.ahead, dt), dt);
 
     if (win.see(view, session.status !== 'playing')) other.tellWon();
     const waiting = session.status === 'waiting';

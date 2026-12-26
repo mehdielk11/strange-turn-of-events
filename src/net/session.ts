@@ -1,7 +1,7 @@
 import type { Buttons } from '../sim/buttons';
 import { fingerprint } from '../sim/math';
 import { DT } from '../sim/tuning';
-import type { SimWorld } from '../sim/world';
+import type { SimWorld, WorldView } from '../sim/world';
 import { isMessage, type Link, type Message } from './link';
 import * as T from './tuning';
 
@@ -85,6 +85,7 @@ export class Session {
   private readonly link: Link;
   private readonly player: 0 | 1;
   private readonly now: () => number;
+  private readonly corrected: ((was: WorldView, is: WorldView) => void) | undefined;
   /** The world as it was given to us: every run starts here. */
   private readonly start: Uint8Array;
   private run: Run;
@@ -98,11 +99,19 @@ export class Session {
   /** Buttons seen since the last tick ran. */
   private pressed: Buttons = 0;
 
-  constructor(opts: { world: SimWorld; link: Link; player: 0 | 1; now: () => number }) {
+  /** `corrected` is told what the world was taken to be, and what it is, each time that ticks were run again. */
+  constructor(opts: {
+    world: SimWorld;
+    link: Link;
+    player: 0 | 1;
+    now: () => number;
+    corrected?: (was: WorldView, is: WorldView) => void;
+  }) {
     this.world = opts.world;
     this.link = opts.link;
     this.player = opts.player;
     this.now = opts.now;
+    this.corrected = opts.corrected;
     this.start = this.world.save();
     this.run = new Run(Math.max(0, Math.floor(this.now())));
     this.link.onMessage((m) => this.receive(m));
@@ -204,10 +213,12 @@ export class Session {
   private replay(from: number, save: Uint8Array): void {
     const { run } = this;
     const present = run.tick;
+    const was = this.world.view();
     this.world.restore(save);
     run.tick = from;
     while (run.tick < present) this.runTick();
     this.stats.replayed += present - from;
+    this.corrected?.(was, this.world.view());
   }
 
   /**

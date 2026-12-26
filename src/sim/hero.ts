@@ -15,6 +15,8 @@ export type HeroState = {
   /** Steps for which this hero still slides, without braking, after a tug. */
   slide: number;
   bracing: boolean;
+  /** Brace is held, but the feet are still just above the ground: coming straight down to brace. */
+  settling: boolean;
   heavy: boolean;
   /** In the air since hanging on a taut chain, so nothing brakes the hero until landing. */
   flung: boolean;
@@ -31,6 +33,7 @@ export const newHeroState = (): HeroState => ({
   tugWait: 0,
   slide: 0,
   bracing: false,
+  settling: false,
   heavy: false,
   flung: false,
   climbing: false,
@@ -43,10 +46,16 @@ export function invMass(hero: HeroState): number {
   return hero.heavy ? T.HEAVY_INV_MASS : 1;
 }
 
-/** Brace and Heavy last only while their button is held. Bracing ends a lift: the hero already stands on the ledge. */
-export function takeStance(hero: HeroState, buttons: Buttons, isBodkin: boolean, grounded: boolean): void {
-  hero.bracing = grounded && (buttons & Btn.Brace) !== 0;
-  if (hero.bracing) hero.lift = [];
+/**
+ * Brace and Heavy last only while their button is held. `grounded` also holds just above the ground. The chain cannot
+ * move a braced hero, so one who still had to come down would stretch it: until the feet touch, it can.
+ * Brace ends a lift: the hero is already over the ledge.
+ */
+export function takeStance(hero: HeroState, buttons: Buttons, isBodkin: boolean, grounded: boolean, touching: boolean): void {
+  const brace = grounded && (buttons & Btn.Brace) !== 0;
+  hero.bracing = brace && touching;
+  hero.settling = brace && !touching;
+  if (brace) hero.lift = [];
   hero.heavy = isBodkin && (buttons & Btn.Skill) !== 0;
 }
 
@@ -68,12 +77,13 @@ export function move(
   const direction = (buttons & Btn.Right ? 1 : 0) - (buttons & Btn.Left ? 1 : 0);
   const wanted = direction * (hero.heavy ? T.HEAVY_RUN_SPEED : T.RUN_SPEED);
   let footing: Footing | null = null;
-  const sliding = hero.slide > 0 && !hero.bracing;
+  const still = hero.bracing || hero.settling;
+  const sliding = hero.slide > 0 && !still;
   hero.slide = sliding ? hero.slide - 1 : 0;
 
   if (grounded) {
     hero.flung = false;
-    if (hero.bracing) {
+    if (still) {
       v.x = 0;
     } else if (sliding && direction === 0) {
       slowToStopWithin(v, reach);
@@ -104,7 +114,7 @@ export function move(
   else if (hero.jumpBuffer > 0) hero.jumpBuffer--;
   hero.jumpHeld = jump;
 
-  if (hero.jumpBuffer > 0 && hero.airTicks <= T.COYOTE_TICKS && !hero.bracing && !hero.heavy) {
+  if (hero.jumpBuffer > 0 && hero.airTicks <= T.COYOTE_TICKS && !still && !hero.heavy) {
     v.y = T.JUMP_SPEED;
     hero.jumpBuffer = 0;
     hero.airTicks = T.COYOTE_TICKS + 1;

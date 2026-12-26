@@ -12,7 +12,7 @@ export function turnAngle(a: Vec, b: Vec, c: Vec): number {
   const across = Math.abs(ux * vy - uy * vx);
   const longer = Math.max(Math.abs(along), across);
   if (longer === 0) return 0;
-  // Arctangent by polynomial (Abramowitz & Stegun 4.4.49, within 0.00001), so every machine gets the same bits.
+  // Arctangent by polynomial (Abramowitz & Stegun, within 0.00001), so every machine gets the same bits.
   const r = Math.min(Math.abs(along), across) / longer;
   const s = r * r;
   const small = r * (0.999866 + s * (-0.3302995 + s * (0.180141 + s * (-0.085133 + s * 0.0208351))));

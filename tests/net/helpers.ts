@@ -3,7 +3,7 @@ import { LagLink, type Link, type Message } from '../../src/net/link';
 import { Session } from '../../src/net/session';
 import type { Buttons } from '../../src/sim/buttons';
 import { greyRoom, type Room } from '../../src/sim/room';
-import { SimWorld } from '../../src/sim/world';
+import { SimWorld, type WorldView } from '../../src/sim/world';
 import { randomButtons } from '../sim/helpers';
 
 export const FRAME_MS = 1000 / 60;
@@ -58,13 +58,15 @@ export class Side {
   readonly replays: number[] = [];
   /** Most ticks by which one frame moved the world on. */
   mostTicksInFrame = 0;
+  /** Told of each correction, as `Session` does. */
+  onCorrected: (was: WorldView, is: WorldView) => void = () => {};
   private press: (tick: number) => Buttons;
 
   constructor(duel: Duel, player: 0 | 1, wire: Link, now: () => number, seed: number) {
     this.world = new WatchedWorld(duel.room);
     this.link = new LagLink(wire, now, seed);
     Object.assign(this.link, duel.lag);
-    this.session = new Session({ world: this.world, link: this.link, player, now });
+    this.session = new Session({ world: this.world, link: this.link, player, now, corrected: (was, is) => this.onCorrected(was, is) });
     // Each side starts its frames at its own moment, as two windows do.
     this.nextFrameAt = duel.ms + (player + 1) * 5;
     const random = randomButtons(seed * 2 + 1);
@@ -210,8 +212,11 @@ export function watchRuns(d: Duel): [number, number] {
 
 /** Both play on to `ticks` in one run, without the worlds ever having differed. */
 export function expectInStep(d: Duel, ticks: number): void {
-  const runs = watchRuns(d);
   expectSame(d, ticks);
-  expect(runs[0]).toBe(runs[1]);
+  // From here on, so that both have to send something in the run they are in now.
+  const runs = watchRuns(d);
+  d.run(1000);
+  expect(runs[0]).not.toBe(-1);
+  expect(runs[1]).toBe(runs[0]);
   expect(d.sides.map((s) => s.session.stats.mismatches)).toEqual([0, 0]);
 }

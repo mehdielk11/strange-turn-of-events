@@ -1,5 +1,5 @@
 import type { Vec } from './math';
-import { DT, HERO_HALF_HEIGHT, HERO_RADIUS, RESTING_GAP, TOUCH } from './tuning';
+import { DT, GROUND_RAY_SIDE, HERO_HALF_HEIGHT, HERO_RADIUS, RESTING_GAP, TOUCH } from './tuning';
 
 /** Centre and half sizes. */
 export type Box = { x: number; y: number; hw: number; hh: number };
@@ -65,11 +65,18 @@ export function contactsAt(boxes: Box[], at: Vec): Contact[] {
   return contacts;
 }
 
+/** Whether a hero's feet are on something. Like the ground rays, not on what is only beside them. */
+export const feetTouch = (contacts: Contact[]): boolean =>
+  contacts.some(
+    ({ normal, limit }) =>
+      normal.y > 0 && Math.abs(normal.x) * HERO_RADIUS <= GROUND_RAY_SIDE && -limit * DT < RESTING_GAP,
+  );
+
 /** `vy`, slowed to come down no further than the first thing below: straight down, so not sliding off a ledge's edge. */
 export function settleSpeed(vy: number, contacts: Contact[]): number {
   let speed = vy;
   for (const { normal, limit } of contacts) {
-    if (normal.y > 0) speed = Math.max(speed, -limit * DT < RESTING_GAP ? 0 : limit / normal.y);
+    if (normal.y > 0) speed = Math.max(speed, limit / normal.y);
   }
   return speed;
 }

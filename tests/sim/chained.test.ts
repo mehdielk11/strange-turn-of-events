@@ -198,6 +198,75 @@ describe('holding and hanging', () => {
     expect(apart(pos(w, WREN), start)).toBeLessThan(0.01);
   });
 
+  test('a hero braces once the feet touch, not in the air just above the corner of a ledge', () => {
+    for (let beside = 0.1; beside < 0.24; beside += 0.01) {
+      for (const gap of [0.02, 0.05]) {
+        const name = `${beside.toFixed(2)} m beside the edge, ${gap} m up`;
+        // Wren comes down over the edge, Bodkin stands on a shelf above her.
+        const w = make(roomWith([block(-5, 0, -10, 0), block(0.6, 2, 3.5, 4)], { x: beside, y: 0.5 + gap }, { x: 0.75, y: 4.5 }));
+        runUntil(w, () => w.view().heroes[WREN].bracing, () => [Brace, Brace]);
+        expect(w.view().tick, name).toBeLessThan(20);
+        const start = { wren: pos(w, WREN), length: chainLength(w) };
+        run(w, 60, Brace, Brace);
+        expect(w.view().heroes.every((h) => h.bracing), name).toBe(true);
+        expect(apart(pos(w, WREN), start.wren), name).toBeLessThan(0.01);
+        expect(chainLength(w), name).toBeLessThan(start.length + 0.01);
+      }
+    }
+  });
+
+  test('bracing on the ground stops a hero in the same step, wherever and whenever', () => {
+    for (const start of startingPoints) {
+      for (const way of [0, Left, Right]) {
+        const w = make(startingAt(start));
+        const braced = make(startingAt(start));
+        for (let tick = 0; tick < 90; tick++) {
+          run(w, 1, way, way);
+          const { grounded, pos: at } = w.view().heroes[WREN];
+          if (tick < 20 || !grounded) continue;
+          const name = `from ${start.x}, buttons ${way}, tick ${tick}`;
+          braced.restore(w.save());
+          run(braced, 1, way | Brace, way | Brace);
+          expect(pos(braced, WREN).x, name).toBeCloseTo(at.x, 5);
+          run(braced, 6, way | Brace, way | Brace);
+          expect(braced.view().heroes[WREN].bracing, name).toBe(true);
+          expect(pos(braced, WREN).x, name).toBeCloseTo(at.x, 5);
+        }
+      }
+    }
+  });
+
+  test('random play with both bracing most of the time never stretches the chain', () => {
+    let longest = 0;
+    let mostStretch = 0;
+    let braced = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const w = new SimWorld(startingAt(startingPoints[seed % startingPoints.length]));
+      const buttons = randomButtons(seed);
+      const braces = randomButtons(5000 + seed);
+      /** How long the chain was when the later of the two braced. */
+      let whenBraced: number | null = null;
+      for (let i = 0; i < 600; i++) {
+        const [b, extra] = [buttons(), braces()];
+        // Three quarters of the time.
+        w.step([b[0] | (extra[0] & 3 ? Brace : 0), b[1] | (extra[1] & 3 ? Brace : 0)]);
+        const length = chainLength(w);
+        longest = Math.max(longest, length);
+        if (w.view().heroes.every((h) => h.bracing)) {
+          braced++;
+          whenBraced ??= length;
+          mostStretch = Math.max(mostStretch, length - whenBraced);
+        } else {
+          whenBraced = null;
+        }
+      }
+      w.dispose();
+    }
+    expect(braced).toBeGreaterThan(5000);
+    expect(mostStretch).toBeLessThan(0.01);
+    expect(longest).toBeLessThanOrEqual(5.1);
+  }, 60_000);
+
   test('equal weights over the beam hold for 5 s', () => {
     const w = overBeam();
     const start = [pos(w, WREN).y, pos(w, BODKIN).y];
