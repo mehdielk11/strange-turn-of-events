@@ -162,6 +162,7 @@ test('losing and regaining the network reconnects and the worlds still match');
 - Partner lost: "Lost your friend. Waiting for them to come back" with a 60 second countdown, then **Back to start**.
 - Slow connection icon when ping is over 200 ms or the session stalls for more than a second.
 - Messages: room full, link expired, please refresh (version), could not connect with **Try again**.
+- An error while handling a message from the other computer stops the game with the same plain message as an error in a frame. It never freezes the picture or shows only in the console.
 - Every control works by keyboard, has a visible focus ring and an accessible name. Text contrast is at least 4.5 to 1.
 - A rejoin restarts at the last saved point the game offers; until chapters exist, that is the start.
 

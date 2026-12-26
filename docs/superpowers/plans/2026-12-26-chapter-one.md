@@ -21,6 +21,7 @@
 - Levels are data only. A damaged level fails when loaded, with the room and the reason.
 - Speech bubbles are under ten words and never block play. All words are in `src/ui/words.ts`.
 - **A room that teaches a skill can't be finished without it.** In the grey room, pairs could skip the hoist by dropping on opposite sides of the beam, because equal weights hold still. So hoist rooms gate on Heavy with a cracked floor (or a floor only Heavy can press down), never on height alone. Every such room has a seeded search with both heroes acting and that skill never pressed, and nobody reaches the exit. The search must first find the known skip in the grey room, or it proves nothing. Start from `.superpowers/sdd/2026-12-26-grey-room/skip-search.ts`, moved to `tests/sim/search.ts` in Task 2.
+- **Corners the chain bends round keep one fixed list per room.** `updateBends` assumes corners never appear, vanish or move, and a bend stores its corner's number. So ghost platforms, cracked floors and the clapper are in the list from the start, each corner with an `active` flag that is part of the saved state. When a floor breaks, bends on its corners are released in the same step. A ghost turns solid only when neither a hero nor the chain is inside it. The chain slides over the clapper as if it stood still, using its rest position. `quarterTurn` keeps the corner order, so bends stay valid.
 - Climbing is allowed when the chain's total turn is at most `CLIMB_MAX_TURN` (ruling from the grey room: over a ledge yes, over a beam no).
 
 ## Review Focus
@@ -40,6 +41,7 @@
 | `src/sim/levels/*.ts` | One data file per room; `index.ts` lists them in order |
 | `src/sim/props.ts` | Ghost platforms, cracked floors, bell |
 | `src/sim/hero.ts`, `src/sim/world.ts` | Grab, Glow, room changes, saving points |
+| `src/render/{scene,camera,chainView,motion}.ts`, `src/app/{win,warmUp}.ts` | Each takes one room for life today; Task 1 gives them a change of room |
 | `src/app/signals.ts`, `src/ui/bubbles.ts` | Point, count, emotes, speech |
 | `src/input/gamepad.ts` | Gamepad to buttons |
 | `tests/sim/rooms/*.test.ts` | One file per room, so they run at the same time |
@@ -48,7 +50,7 @@
 
 ### Task 1: Rooms one after another
 
-**Files:** Create `src/sim/levels/{check,index}.ts`; Modify `src/sim/{room,world,tuning}.ts`, `src/net/session.ts`, `src/app/game.ts`; Test `tests/sim/chapter.test.ts`, `tests/sim/levels.test.ts`
+**Files:** Create `src/sim/levels/{check,index}.ts`; Modify `src/sim/{room,world,tuning}.ts`, `src/net/session.ts`, `src/app/game.ts`, `src/render/{scene,camera,chainView,motion}.ts`; Test `tests/sim/chapter.test.ts`, `tests/sim/levels.test.ts`
 
 **Interfaces, produces:**
 
@@ -112,12 +114,16 @@ test('a ghost never turns solid around a hero');
 test('glowing stops grab and tug');
 test('Heavy breaks a cracked floor; an ordinary jump does not');
 test('a broken floor is back after returning to safety');
+test('a chain bent round a floor that breaks falls free, and never passes through a solid box');
+test('a ghost stays soft while the chain hangs through it');
 test('two heroes pushing in rhythm ring the bell; one alone never does in 60 s');
 test('save and restore in the middle of each of these matches an unrestored world');
 ```
 
 - [ ] **Step 2:** Run them. Expected: FAIL. **Step 3:** Implement. **Step 4:** Run `npm test` and `npm run typecheck`. Expected: PASS.
 - [ ] **Step 5:** Commit `feat: grab, glow, cracked floors and the bell`.
+
+First split `setVelocities` in `world.ts` (tug, climb, lift) in a commit of its own, before anything is added to it.
 
 ### Task 3: The Snap, First Steps, Rotten Floors, Ghost Stairs
 
