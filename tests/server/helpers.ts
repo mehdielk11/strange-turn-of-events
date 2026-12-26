@@ -98,6 +98,11 @@ export class RoomServer {
     await this.test(code, `later?ms=${ms}`);
   }
 
+  /** Stops one room's clock: all that follows happens in the same millisecond. */
+  async stopClock(code: string): Promise<void> {
+    await this.test(code, 'still');
+  }
+
   async stored(code: string) {
     return (await (await this.test(code, 'stored')).json()) as {
       entries: [string, unknown][];

@@ -302,6 +302,16 @@ test('at most 20 sockets wait for a seat: a new one closes the oldest, and no pl
   await settled(last, player);
 });
 
+test('a new socket is not the one closed when 20 others were opened in the same millisecond', async () => {
+  const code = await server.createRoom();
+  await server.stopClock(code);
+  const waiting: Player[] = [];
+  for (let i = 0; i < 20; i++) waiting.push(await server.openAndSpeak(code));
+  const last = await server.join(code);
+  expect((await last.next('joined')).seat).toBe(0);
+  expect(await Promise.race(waiting.map((p) => p.closed))).toBe(CLOSE.idle);
+});
+
 test('a player is told at most once a minute that another version tried to join', async () => {
   const code = await server.createRoom();
   const a = await server.join(code);

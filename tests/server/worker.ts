@@ -4,13 +4,13 @@ import { Room as RealRoom } from '../../server/room';
 export { Visitors } from '../../server/visitors';
 export default server;
 
-/** From `at` on, by the real clock, the room's clock is this much ahead. */
-type Shift = { at: number; ahead: number };
+/** From `at` on, by the real clock, the room's clock is this much ahead, or else stands still at a moment. */
+type Shift = { at: number; ahead: number; still?: number };
 
 /** What each room was woken for. Kept outside the room, which is not always in memory. */
 const counts = new Map<string, { messages: number; alarms: number }>();
 
-/** The room server as it is, with two more requests that only a test can make. */
+/** The room server as it is, with a few more requests that only a test can make. */
 export class Room extends RealRoom {
   private rang = () => {};
 
@@ -34,7 +34,8 @@ export class Room extends RealRoom {
   }
 
   private toRoomTime(real: number): number {
-    return real + (this.shifts.findLast(({ at }) => at <= real)?.ahead ?? 0);
+    const shift = this.shifts.findLast(({ at }) => at <= real);
+    return shift?.still ?? real + (shift?.ahead ?? 0);
   }
 
   override webSocketMessage(socket: WebSocket, text: string | ArrayBuffer): void {
@@ -63,6 +64,10 @@ export class Room extends RealRoom {
         await storage.setAlarm(Date.now());
         await rang;
       }
+      return new Response();
+    }
+    if (pathname === '/test/still') {
+      storage.kv.put('test', [...this.shifts, { at: Date.now(), ahead: 0, still: this.now() }]);
       return new Response();
     }
     if (pathname === '/test/stored') {

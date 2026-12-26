@@ -252,8 +252,10 @@ export class Room implements DurableObject {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     carry(server, { seat: null, since: this.now() });
-    const waiting = this.open.filter((s) => seatOf(s) === null).sort((a, b) => carriedBy(a).since - carriedBy(b).since);
-    for (const oldest of waiting.slice(0, -MAX_WAITING)) oldest.close(CLOSE.idle);
+    // Others may have been opened in the same millisecond, so the new one is left out: it must not be the one to go.
+    const others = this.open.filter((s) => s !== server && seatOf(s) === null);
+    others.sort((a, b) => carriedBy(a).since - carriedBy(b).since);
+    for (const oldest of others.slice(0, 1 - MAX_WAITING)) oldest.close(CLOSE.idle);
     this.setAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }

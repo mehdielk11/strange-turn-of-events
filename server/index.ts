@@ -34,14 +34,23 @@ function openSocket(request: Request, env: Env, code: string): Response | Promis
 async function createRoom(request: Request, env: Env): Promise<Response> {
   if (!isOwn(request, request.headers.get('Origin'))) return refused(403);
   const network = networkOf(request.headers.get('CF-Connecting-IP') ?? '');
-  const { status } = await env.VISITORS.getByName('all').fetch('https://visitors/', { method: 'POST', body: network });
-  if (status === 429) return refused(429);
+  if (await hasTooMany(env, network)) return refused(429);
   for (let tries = 0; tries < 5; tries++) {
     const code = newCode();
     const { status } = await env.ROOMS.getByName(code).fetch('https://room/', { method: 'POST' });
     if (status === 201) return answer({ code });
   }
   return refused(503);
+}
+
+/** If the counting fails, there is no limit: better than no rooms. */
+async function hasTooMany(env: Env, network: string): Promise<boolean> {
+  try {
+    const { status } = await env.VISITORS.getByName('all').fetch('https://visitors/', { method: 'POST', body: network });
+    return status === 429;
+  } catch {
+    return false;
+  }
 }
 
 async function relay(request: Request, env: Env): Promise<Response> {
