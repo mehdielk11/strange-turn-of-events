@@ -73,6 +73,9 @@ WorldView gains: room: number; finished: boolean; since: number   // steps in th
 - When both heroes stand in the exit for 30 ticks, load the next room: heroes at its spawns, bends empty, timers reset. After the last room, `finished` stays true.
 - `save`/`restore` work across a room change in both directions.
 - Each room's start is its saving point. The browser remembers the furthest room for the pair; a rejoining pair starts at the lower of their two saved rooms, sent in `hello`.
+- `hello` goes over the reliable channel and `inputs` over the fast one, so inputs can arrive first. Tick 0 therefore waits for the partner's `hello`, and a run starts from the world of the agreed room.
+- A saved world names its room; `restore` picks that room before it checks the rest against it (`isState`).
+- `finished` is part of the shared world, so both see the end at the same step. `greyRoom` is no longer named in `onlineGame.ts`, `testHook.ts` and `warmUp.ts`.
 - `checkRoom` finds: spawns inside boxes or more than a chain apart, unreachable exit (outside the room), boxes with no size, missing words, `fallY` above the lowest floor.
 - The grey room keeps working as a one-room chapter.
 - Fix in this task: a hero holding Brace beside a step 18 to 25 cm higher than the floor can hang in the air for up to half a second (`settleSpeed` stops on a corner that `feetTouch` ignores, `room.ts`). Test it with a 20 cm step.
@@ -84,6 +87,7 @@ test('both in the exit for 30 ticks moves on; one alone does not');
 test('restore works from either side of a room change');
 test('two sessions with 75 ms and 5% loss cross three room changes and still match');
 test('a pair with different saved rooms starts at the lower one');
+test('inputs that arrive before the first hello do not start the game in the wrong room');
 test('four quarter turns give back exactly the same room');
 test('each kind of damaged level is reported by name');
 ```
