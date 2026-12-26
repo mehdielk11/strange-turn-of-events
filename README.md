@@ -58,8 +58,10 @@ Wren's skill, Glow, has nothing to light up in this room yet.
 
 - **A tab gets hidden:** the game pauses for both and goes on after a 3-2-1 when both are back.
 - **A page is closed or reloaded, or the internet breaks off:** the other one waits for a minute. Whoever reloads, or
-  opens the link again in the same tab, is back in the game. After a reload the room starts from its beginning.
-- **Nobody came back in time:** the same link still works until ten minutes after both have left.
+  opens the link again in the same browser, in that tab or a new one, is back in the game. The room then starts from its
+  beginning.
+- **Nobody came back in time:** the other one is back in the lobby, with the link, and both can begin again there. The link
+  works until ten minutes after both have left.
 - **Hide my address,** under Settings, needs a relay, which there is only once the game is on the internet with a key for
   one. Until then the game says that it cannot hide the address.
 
@@ -103,19 +105,21 @@ then: **replayed/s** counts the steps the game had to work out again because you
 
 Nobody has done this yet, so take these steps as a plan. They publish the game from your own Cloudflare account.
 
-1. Make an account at [dash.cloudflare.com](https://dash.cloudflare.com). The free plan should do for two players; look at
-   its present limits.
+1. Make an account at [dash.cloudflare.com](https://dash.cloudflare.com). The free plan should do for two players: see
+   "What it may cost" below.
 2. In this folder, connect the terminal to the account. A browser page asks you to allow it:
 
    ```
    npx wrangler login
    ```
-3. Publish. The command shows the address of the game, which ends in `workers.dev`:
+3. Build the game and publish it:
 
    ```
-   npm run build
-   npx wrangler deploy
+   npm run deploy
    ```
+
+   A new account is asked for a `workers.dev` name first. It becomes part of the game's address, and everybody who gets a
+   link sees it, so don't take your own name if you don't want that. At the end the command shows the address.
 4. Some networks let two computers talk only through a relay, and so does **Hide my address**. In the dashboard, look for
    **Realtime**, then **TURN**, and create a key. It has an id and a secret token. Give both to the game; each command asks
    for one:
@@ -125,12 +129,31 @@ Nobody has done this yet, so take these steps as a plan. They publish the game f
    npx wrangler secret put TURN_KEY_TOKEN
    ```
 
-   Never write the token into a file that is committed. The relay may cost money beyond a free amount: see
-   [Cloudflare's prices](https://developers.cloudflare.com/realtime/turn/).
+   Never write the token into a file that is committed. The relay can cost money: see below.
 5. To publish a change, repeat step 3. Players who have the old version open are asked to refresh.
 
-Then check what cannot be checked on one computer:
+### What it may cost
 
+As Cloudflare had it in December 2026:
+
+- **The game and its room server** cost nothing on the free plan. When its daily amount is used up (100,000 requests, or
+  13,000 GB-s of rooms being open), players can't reach the server until midnight UTC (00:00). Games that are going on are
+  played to their end.
+- **The relay** is free for the first 1,000 GB a month and then costs $0.05 per GB. **Nothing stops it at any amount.** The
+  game gives access only to players who have a seat in a room, and to each visitor ten times a minute at most, but that is a
+  brake and no limit.
+- **To be told in time,** open **Manage Account**, **Billing**, **Billable Usage** in the dashboard and press **Create budget
+  alert**. It sends an email once the sum you choose is passed, up to a day late, and stops nothing. If your account does not
+  have it, look for **Usage Based Billing** under **Notifications**.
+- **To stop the relay,** delete its key under **Realtime**, **TURN**. The game goes on without: most players connect
+  directly.
+
+### After publishing
+
+Check what cannot be checked on one computer:
+
+- [ ] Both open the lobby, wait there for ten minutes without pressing anything, and are still connected: then they choose
+  heroes and play
 - [ ] Two computers on two different internet connections find each other and play
 - [ ] A phone's hotspot on one side, and a network at work or school, as these often need the relay
 - [ ] **Hide my address** on: the game connects, and is still quick enough
@@ -141,7 +164,7 @@ Then check what cannot be checked on one computer:
 
 ```
 npm test             rules, connection and drawing, without a browser (under half a minute)
-npm run e2e          checks in real Chrome (about three minutes)
+npm run e2e          checks in real Chrome (about four minutes)
 npm run e2e:speed    speed in real Chrome (half a minute)
 ```
 

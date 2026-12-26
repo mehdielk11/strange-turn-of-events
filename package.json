@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "deploy": "vite build && node --env-file=server/local.env node_modules/wrangler/bin/wrangler.js deploy",
     "test": "vitest run",
     "online": "vite build && npm run room-server --",
     "room-server:e2e": "vite build --mode e2e && npm run room-server -- --env-file server/local.env --assets .wrangler/e2e/page --persist-to .wrangler/e2e/state",
