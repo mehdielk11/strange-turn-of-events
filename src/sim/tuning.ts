@@ -68,6 +68,57 @@ export const LEDGE_INSET = 0.25;
 /** Room left between a lifted hero and the ledge. */
 export const LEDGE_CLEARANCE = 0.02;
 
+// Grab.
+/** Steps for which a hero can hold on. */
+export const GRIP_TICKS = 180;
+/** How far from a hero's side a wall can be to be caught. */
+export const GRAB_REACH = 0.3;
+/** The hands hold on to what is between this far below a hero's middle and that far above it. */
+export const GRAB_BELOW = 0.1;
+export const GRAB_ABOVE = 0.55;
+/** Speed at which the hands draw a hero to the wall that they caught. */
+export const GRAB_PULL_SPEED = 5;
+/** Speed of a slide once the grip is gone. */
+export const SLIP_SPEED = 1.2;
+/** Hopping off: upwards, which is good for 0.6 m, and away from the wall. */
+export const HOP_SPEED = 5.5;
+export const HOP_AWAY_SPEED = 3.5;
+/** Steps of grip that a hop costs. */
+export const HOP_GRIP_TICKS = 30;
+/** Steps after a jump off a wall in which the hands do not catch. */
+export const GRAB_WAIT_TICKS = 12;
+
+// Glow.
+/** Ghost platforms are solid when any part of them is this near to the middle of a glowing Wren. */
+export const GLOW_RADIUS = 4;
+/** Room there must be between the chain and a platform's corners before that turns solid. */
+export const GHOST_MARGIN = 0.01;
+
+// Cracked floors.
+/** Steps for which one holds a standing Heavy. */
+export const CRACK_TICKS = 30;
+/** Falling on it at this speed, Heavy goes straight through: from 0.72 m up. A step down of 0.5 m gives 5 m/s. */
+export const CRACK_FALL_SPEED = 6;
+
+// The bell. Its clapper swings like a pendulum, about as fast as two heroes who hang 2.3 m below it.
+/** Steps from one side to the other. The next three belong to it: cosine and sine of half a turn divided by it, */
+export const BELL_HALF_SWING_TICKS = 57;
+export const BELL_COS = 0.9984815164333162;
+export const BELL_SIN = 0.05508776035586544;
+/** and what is left of a swing after one step, so that 85% is left on the other side. */
+export const BELL_KEEP = 0.9971528515474227;
+/** The clapper strikes the bell at this angle, in radians. */
+export const BELL_STRIKE = 0.3;
+/**
+ * How far both together would push the clapper out and hold it there. Each swing in rhythm adds twice as much, which could
+ * build up to 2.4 times the strike. So even a pair that pushes 20 steps late, or late by turns, still gets there.
+ */
+export const BELL_LEAN = 0.054;
+/** A push on it counts for this many steps after it was pressed: who only holds a key does not swing along. */
+export const BELL_PUSH_TICKS = 70;
+/** Steps without a stroke after which one is taken back: two full swings. */
+export const BELL_FORGET_TICKS = 240;
+
 /** Steps both heroes must stand before their places are remembered. */
 export const SAFE_TICKS = 15;
 export const RESET_TICKS = 30;

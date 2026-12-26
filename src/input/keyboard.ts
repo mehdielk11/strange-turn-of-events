@@ -11,12 +11,14 @@ const SHARED: Keys = {
   KeyS: [Btn.Brace, 0],
   KeyE: [Btn.Tug, 0],
   KeyF: [Btn.Skill, 0],
+  ShiftLeft: [Btn.Grab, 0],
   ArrowLeft: [0, Btn.Left],
   ArrowRight: [0, Btn.Right],
   ArrowUp: [0, Btn.Jump],
   ArrowDown: [0, Btn.Brace],
   Period: [0, Btn.Tug],
   Slash: [0, Btn.Skill],
+  Comma: [0, Btn.Grab],
   Backspace: [Btn.Reset, Btn.Reset],
 };
 
@@ -34,6 +36,8 @@ export const OWN: Keys = {
   KeyS: both(Btn.Brace),
   KeyE: both(Btn.Tug),
   KeyF: both(Btn.Skill),
+  ShiftLeft: both(Btn.Grab),
+  ShiftRight: both(Btn.Grab),
   Backspace: both(Btn.Reset),
 };
 
@@ -50,7 +54,14 @@ export class Keyboard {
     this.keys = keys;
     const { signal } = this.listening;
     target.addEventListener('keydown', (e) => this.press(e), { signal });
-    target.addEventListener('keyup', (e) => this.held.delete(e.code), { signal });
+    target.addEventListener(
+      'keyup',
+      (e) => {
+        this.held.delete(e.code);
+        this.checkShift(e);
+      },
+      { signal },
+    );
     // Keys let go while another window has the focus are never heard of.
     target.addEventListener('blur', () => this.releaseAll(), { signal });
   }
@@ -68,7 +79,13 @@ export class Keyboard {
     this.releaseAll();
   }
 
+  /** With both Shift keys down, Windows does not tell when the first is let go. But every event says if one is still held. */
+  private checkShift({ shiftKey }: KeyboardEvent): void {
+    if (shiftKey === false) for (const code of ['ShiftLeft', 'ShiftRight']) this.held.delete(code);
+  }
+
   private press(e: KeyboardEvent): void {
+    this.checkShift(e);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const isSpace = e.code === 'Space';
     // Space must still press a button that has the focus.

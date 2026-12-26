@@ -28,7 +28,8 @@ const none = (): [Offset, Offset] => [
  * are never guessed, so they are in no correction, and what they do shows at once.
  */
 export class Motion {
-  private readonly boxes: Box[];
+  /** What is solid in that world. */
+  private readonly boxesIn: (view: WorldView) => Box[];
   private last: WorldView | null = null;
   /** `ahead` of the last frame. */
   private lastAhead = 0;
@@ -37,8 +38,8 @@ export class Motion {
   private missed: [Vec, Vec] | null = null;
   private jumped = false;
 
-  constructor(boxes: Box[]) {
-    this.boxes = boxes;
+  constructor(boxesIn: (view: WorldView) => Box[]) {
+    this.boxesIn = boxesIn;
   }
 
   /** The world turned out to be not `was` but `is`, at the same tick. Call before the next `draw`. */
@@ -47,10 +48,11 @@ export class Motion {
       { x: 0, y: 0 },
       { x: 0, y: 0 },
     ];
+    const boxes = [this.boxesIn(was), this.boxesIn(is)];
     for (const i of [0, 1] as const) {
       // At the moment that the last frame showed.
-      const from = this.carryOn(was.heroes[i], was.taut, this.lastAhead);
-      const to = this.carryOn(is.heroes[i], is.taut, this.lastAhead);
+      const from = carryOn(was.heroes[i], was.taut, this.lastAhead, boxes[0]);
+      const to = carryOn(is.heroes[i], is.taut, this.lastAhead, boxes[1]);
       if (distance(from, to) > JUMP) this.jumped = true;
       this.missed[i].x += from.x - to.x;
       this.missed[i].y += from.y - to.y;
@@ -82,9 +84,10 @@ export class Motion {
     this.last = world;
     this.lastAhead = ahead;
 
+    const boxes = this.boxesIn(world);
     const shown = (i: 0 | 1): HeroView => {
       const hero = world.heroes[i];
-      return { ...hero, pos: this.lead(this.carryOn(hero, world.taut, ahead), this.offsets[i]) };
+      return { ...hero, pos: lead(carryOn(hero, world.taut, ahead, boxes), this.offsets[i], boxes) };
     };
     return { ...world, heroes: [shown(0), shown(1)] };
   }
@@ -94,42 +97,44 @@ export class Motion {
     const { last } = this;
     if (!last) return false;
     const ticks = world.tick - last.tick;
-    return ticks < 0 || world.heroes.some(({ pos }, i) => distance(pos, this.carryOn(last.heroes[i], last.taut, ticks)) > JUMP);
+    if (ticks < 0) return true;
+    const boxes = this.boxesIn(last);
+    return world.heroes.some(({ pos }, i) => distance(pos, carryOn(last.heroes[i], last.taut, ticks, boxes)) > JUMP);
   }
+}
 
-  /** Where a hero gets in that many ticks if nothing changes, without entering a box. */
-  private carryOn({ pos, vel, grounded }: HeroView, taut: boolean, ticks: number): Vec {
-    const at = { ...pos };
-    const v = { ...vel };
-    for (let left = ticks; left > 0; left--) {
-      // On a taut chain the pull makes up for most of the weight.
-      if (!grounded && !taut) v.y -= GRAVITY * DT;
-      stopAtContacts(v, contactsAt(this.boxes, at));
-      const time = Math.min(left, 1) * DT;
-      at.x += v.x * time;
-      at.y += v.y * time;
-    }
-    return at;
+/** Where a hero gets in that many ticks if nothing changes, without entering a box. */
+function carryOn({ pos, vel, grounded, grabbing }: HeroView, taut: boolean, ticks: number, boxes: Box[]): Vec {
+  const at = { ...pos };
+  const v = { ...vel };
+  for (let left = ticks; left > 0; left--) {
+    // On a taut chain the pull makes up for most of the weight, and at a wall the hands do.
+    if (!grounded && !taut && !grabbing) v.y -= GRAVITY * DT;
+    stopAtContacts(v, contactsAt(boxes, at));
+    const time = Math.min(left, 1) * DT;
+    at.x += v.x * time;
+    at.y += v.y * time;
   }
+  return at;
+}
 
-  /** Where a hero gets from `from` towards `from` + `offset`: along boxes, but not into them. */
-  private lead(from: Vec, offset: Vec): Vec {
-    const to = { x: from.x + offset.x, y: from.y + offset.y };
-    let at = from;
-    let left = distance(at, to);
-    while (left > NEAR) {
-      const speed = Math.min(1, PIECE / left) / DT;
-      const v = { x: (to.x - at.x) * speed, y: (to.y - at.y) * speed };
-      stopAtContacts(v, contactsAt(this.boxes, at));
-      const next = { x: at.x + v.x * DT, y: at.y + v.y * DT };
-      const nextLeft = distance(next, to);
-      // A box is in the way.
-      if (nextLeft > left - NEAR) break;
-      at = next;
-      left = nextLeft;
-    }
-    return at;
+/** Where a hero gets from `from` towards `from` + `offset`: along boxes, but not into them. */
+function lead(from: Vec, offset: Vec, boxes: Box[]): Vec {
+  const to = { x: from.x + offset.x, y: from.y + offset.y };
+  let at = from;
+  let left = distance(at, to);
+  while (left > NEAR) {
+    const speed = Math.min(1, PIECE / left) / DT;
+    const v = { x: (to.x - at.x) * speed, y: (to.y - at.y) * speed };
+    stopAtContacts(v, contactsAt(boxes, at));
+    const next = { x: at.x + v.x * DT, y: at.y + v.y * DT };
+    const nextLeft = distance(next, to);
+    // A box is in the way.
+    if (nextLeft > left - NEAR) break;
+    at = next;
+    left = nextLeft;
   }
+  return at;
 }
 
 /** Takes a hero evenly on towards where it is. */

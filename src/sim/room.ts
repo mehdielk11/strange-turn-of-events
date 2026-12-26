@@ -1,5 +1,15 @@
 import type { Vec } from './math';
-import { DT, GROUND_RAY_SIDE, HERO_HALF_HEIGHT, HERO_RADIUS, RESTING_GAP, TOUCH } from './tuning';
+import {
+  DT,
+  GRAB_ABOVE,
+  GRAB_BELOW,
+  GRAB_REACH,
+  GROUND_RAY_SIDE,
+  HERO_HALF_HEIGHT,
+  HERO_RADIUS,
+  RESTING_GAP,
+  TOUCH,
+} from './tuning';
 
 /** Centre and half sizes. */
 export type Box = { x: number; y: number; hw: number; hh: number };
@@ -115,7 +125,7 @@ export function contactsAt(boxes: Box[], at: Vec): Contact[] {
 }
 
 /** Whether this is below a hero's feet. Like the ground rays, that leaves out what is only beside them. */
-const isBelow = ({ normal }: Contact): boolean => normal.y > 0 && Math.abs(normal.x) * HERO_RADIUS <= GROUND_RAY_SIDE;
+export const isBelow = ({ normal }: Contact): boolean => normal.y > 0 && Math.abs(normal.x) * HERO_RADIUS <= GROUND_RAY_SIDE;
 
 /** Whether a hero's feet are on something. */
 export const feetTouch = (contacts: Contact[]): boolean => contacts.some((c) => isBelow(c) && -c.limit * DT < RESTING_GAP);
@@ -128,6 +138,52 @@ export function settleSpeed(vy: number, contacts: Contact[]): number {
 /** The part of `offset` that lies beyond `half` on either side of zero. */
 const beyond = (offset: number, half: number): number =>
   offset > half ? offset - half : offset < -half ? offset + half : 0;
+
+/** How far a place is from the nearest point of a box; 0 inside. */
+export function distanceTo(b: Box, at: Vec): number {
+  const x = beyond(at.x - b.x, b.hw);
+  const y = beyond(at.y - b.y, b.hh);
+  return Math.sqrt(x * x + y * y);
+}
+
+/** Whether a hero at `at` is in the box, more than only touching it. */
+export const isInside = (b: Box, at: Vec): boolean =>
+  distanceTo({ ...b, hh: b.hh + HERO_HALF_HEIGHT }, at) < HERO_RADIUS - TOUCH;
+
+/** Whether the straight line from `a` to `b` runs through the box, not only along it. */
+export function crosses(a: Vec, b: Vec, { x, y, hw, hh }: Box): boolean {
+  let from = 0;
+  let to = 1;
+  for (const [start, way, half] of [
+    [a.x - x, b.x - a.x, hw],
+    [a.y - y, b.y - a.y, hh],
+  ]) {
+    if (way === 0) {
+      if (Math.abs(start) >= half) return false;
+      continue;
+    }
+    const [one, other] = [(-half - start) / way, (half - start) / way];
+    from = Math.max(from, Math.min(one, other));
+    to = Math.min(to, Math.max(one, other));
+  }
+  return from < to;
+}
+
+/** A wall beside a hero: on the left (-1) or right (1), `gap` metres from the hero's side. */
+export type Wall = { side: -1 | 1; gap: number };
+
+/** The nearest side of a box that a hero at `at` could hold on to. */
+export function wallBeside(boxes: Box[], at: Vec): Wall | null {
+  let nearest: Wall | null = null;
+  for (const b of boxes) {
+    if (b.y + b.hh < at.y - GRAB_BELOW || b.y - b.hh > at.y + GRAB_ABOVE) continue;
+    const gap = Math.abs(at.x - b.x) - b.hw - HERO_RADIUS;
+    // Further in, the hero stands on the box or is below it.
+    if (gap < -2 * TOUCH || gap > (nearest?.gap ?? GRAB_REACH)) continue;
+    nearest = { side: b.x > at.x ? 1 : -1, gap: Math.max(0, gap) };
+  }
+  return nearest;
+}
 
 /** Whether a hero can move from `a` to `b`, straight along one axis, without entering a box. */
 export function isClear(boxes: Box[], a: Vec, b: Vec): boolean {

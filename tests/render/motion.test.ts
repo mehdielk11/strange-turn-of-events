@@ -6,7 +6,7 @@ import type { HeroView, WorldView } from '../../src/sim/world';
 import { block } from '../sim/helpers';
 
 const still = { x: 0, y: 0 };
-const hero = (pos: Vec, vel: Vec = still): HeroView => ({ pos, vel, grounded: true, bracing: false, heavy: false });
+const hero = (pos: Vec, vel: Vec = still): HeroView => ({ pos, vel, grounded: true, bracing: false, heavy: false, grabbing: false, grip: 1, glowing: false });
 const view = (tick: number, wren: HeroView, bodkin: HeroView): WorldView => ({
   tick,
   heroes: [wren, bodkin],
@@ -16,10 +16,13 @@ const view = (tick: number, wren: HeroView, bodkin: HeroView): WorldView => ({
   since: tick,
   finished: false,
   finishedAt: null,
+  ghosts: [],
+  cracked: [],
+  bell: null,
 });
 
 test('a frame between two ticks shows the heroes that much further on', () => {
-  const motion = new Motion([]);
+  const motion = new Motion(() => []);
   const v = view(1, hero({ x: 0, y: 1 }, { x: 6, y: 0 }), { ...hero({ x: 3, y: 1 }), grounded: false });
   const drawn = motion.draw(v, 0.5, DT);
   expect(drawn.heroes[0].pos.x).toBeCloseTo(0.05);
@@ -29,14 +32,14 @@ test('a frame between two ticks shows the heroes that much further on', () => {
 });
 
 test('a hero about to land is not drawn inside the floor', () => {
-  const motion = new Motion([block(-5, 5, -1, 0)]);
+  const motion = new Motion(() => [block(-5, 5, -1, 0)]);
   const falling = { ...hero({ x: 0, y: 0.55 }, { x: 0, y: -15 }), grounded: false };
   const drawn = motion.draw(view(1, falling, falling), 1, DT);
   for (const h of drawn.heroes) expect(h.pos.y).toBeCloseTo(0.5);
 });
 
 test('both heroes slide from where a correction finds them to the right place over 100 ms', () => {
-  const motion = new Motion([]);
+  const motion = new Motion(() => []);
   const wrong = view(1, hero({ x: 0, y: 0 }), hero({ x: 3, y: 0 }));
   const right = view(1, hero({ x: -0.5, y: 0 }), hero({ x: 3.5, y: 0 }));
   motion.draw(wrong, 0, 0.02);
@@ -49,7 +52,7 @@ test('both heroes slide from where a correction finds them to the right place ov
 });
 
 test('a correction between two ticks begins where the last frame showed the hero', () => {
-  const motion = new Motion([]);
+  const motion = new Motion(() => []);
   const wrong = view(1, hero({ x: 0, y: 0 }), hero({ x: 3, y: 0 }));
   const right = view(1, hero({ x: 0.2, y: 0 }, { x: 4, y: 0 }), hero({ x: 3, y: 0 }));
   expect(motion.draw(wrong, 0.5, DT).heroes[0].pos.x).toBe(0);
@@ -58,7 +61,7 @@ test('a correction between two ticks begins where the last frame showed the hero
 });
 
 test('what happens after the corrected tick, such as an own press, is shown at once', () => {
-  const motion = new Motion([]);
+  const motion = new Motion(() => []);
   const wrong = view(1, hero({ x: 0, y: 0 }), hero({ x: 3, y: 0 }));
   const right = view(1, hero({ x: -0.3, y: 0 }), hero({ x: 3, y: 0 }));
   motion.draw(wrong, 0, DT);
@@ -70,7 +73,7 @@ test('what happens after the corrected tick, such as an own press, is shown at o
 });
 
 test('several corrections before one frame add up', () => {
-  const motion = new Motion([]);
+  const motion = new Motion(() => []);
   const at = (tick: number, x: number) => view(tick, hero({ x, y: 0 }), hero({ x: 3, y: 0 }));
   motion.draw(at(1, 0), 0, DT);
   motion.correct(at(1, 0), at(1, 0.2));
@@ -81,7 +84,7 @@ test('several corrections before one frame add up', () => {
 test('a hero on its way to the right place is not drawn inside a wall', () => {
   // The hero was shown on top of the block, but was really pulled off it and stands beside it.
   const wall = block(-2, 0, -5, 0);
-  const motion = new Motion([wall]);
+  const motion = new Motion(() => [wall]);
   const wrong = view(1, hero({ x: -0.4, y: 0.5 }), hero({ x: 3, y: 0.5 }));
   const right = view(1, hero({ x: 0.26, y: -0.6 }), hero({ x: 3, y: 0.5 }));
   motion.draw(wrong, 0, 0.01);
@@ -97,14 +100,14 @@ test('a hero on its way to the right place is not drawn inside a wall', () => {
 });
 
 test('a partner that changes course without a correction is drawn where it is', () => {
-  const motion = new Motion([]);
+  const motion = new Motion(() => []);
   motion.draw(view(1, hero({ x: 3, y: 0 }, { x: 5, y: 0 }), hero(still)), 0, DT);
   expect(motion.draw(view(2, hero({ x: 3, y: 0 }), hero(still)), 0, DT).heroes[0].pos.x).toBe(3);
 });
 
 test('a return to a safe place or a restart is a jump, also in the middle of a correction', () => {
   const sliding = () => {
-    const motion = new Motion([]);
+    const motion = new Motion(() => []);
     const wrong = view(51, hero({ x: 0.5, y: -7 }), hero({ x: 3, y: 0 }));
     const right = view(51, hero({ x: 0, y: -7 }), hero({ x: 3.5, y: 0 }));
     motion.draw(wrong, 0, DT);
@@ -126,4 +129,15 @@ test('a return to a safe place or a restart is a jump, also in the middle of a c
     expect(xs(motion.draw(back(tick), 0, DT))).toEqual([0.1, 3.2]);
   }
   expect(xs(sliding().motion.draw(view(0, hero({ x: 0, y: -7 }), hero({ x: 3, y: 0 })), 0, DT))).toEqual([0, 3]);
+});
+
+test('a hero who holds on to a wall is not drawn sinking, and only what is solid in that world is in the way', () => {
+  const platform = block(-1, 1, -0.3, 0);
+  const motion = new Motion((v) => (v.ghosts[0] ? [platform] : []));
+  const falling = { ...hero({ x: 0, y: 0.52 }, { x: 0, y: -9 }), grounded: false };
+  const holding = { ...hero({ x: 3, y: 5 }), grounded: false, grabbing: true };
+  const at = (tick: number, solid: boolean) => motion.draw({ ...view(tick, falling, holding), ghosts: [solid] }, 1, DT).heroes;
+  expect(at(1, true)[0].pos.y).toBeCloseTo(0.5);
+  expect(at(1, true)[1].pos).toEqual({ x: 3, y: 5 });
+  expect(at(1, false)[0].pos.y).toBeLessThan(0.4);
 });

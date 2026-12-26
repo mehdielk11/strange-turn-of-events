@@ -112,8 +112,8 @@ export function keysOf(hero: Hero): { keys: string[]; does: string }[] {
     { keys: ['Space', 'W', '↑'], does: 'jump' },
     { keys: ['S'], does: 'hold to brace' },
     { keys: ['E'], does: 'tug, or hold to climb' },
-    // Wren's is F too, but there are no ghost platforms yet on which it would do anything.
-    ...(hero === 1 ? [{ keys: ['F'], does: 'hold to be heavy' }] : []),
+    { keys: ['Shift'], does: 'hold on to a wall' },
+    { keys: ['F'], does: hero === 0 ? 'hold to glow' : 'hold to be heavy' },
     { keys: ['Backspace'], does: 'both hold to start again' },
   ];
 }

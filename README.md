@@ -4,7 +4,8 @@ A game for two. Wren and Bodkin are chained together and have to cross a room ne
 while the other swings, climbs or is hoisted up.
 
 One of you makes a room and sends the other its link. You choose heroes, press Ready, and play, each on your own
-computer. Its rooms come one after another. For now they are three small placeholders and a plain grey room. The game is
+computer. Its rooms come one after another. For now they are four small rooms to try out
+one thing each, and a plain grey room. The game is
 not on the internet yet: you start it yourself.
 
 ## Start
@@ -49,11 +50,14 @@ Each player has the whole keyboard:
 | Move | `A` `D` or `←` `→` |
 | Jump | `Space`, `W` or `↑` |
 | Brace: stand firm and hold the chain | `S` |
-| Tug the partner; in the air, climb the chain to a braced partner | `E` |
+| Tug the partner; in the air, climb the chain to a partner who braces or holds on to a wall | `E` |
+| Hold on to a wall or a ledge, for three seconds at most; jump to hop off | `Shift` |
+| Wren: hold up the lantern, which makes ghost platforms near her solid | `F` |
 | Bodkin: be heavy, for as long as you hold it | `F` |
 | Back to the start of the room, when both hold it for half a second | `Backspace` |
 
-Wren's skill, Glow, has nothing to light up yet.
+The ring beside a hero's head is the grip that is left. It fills up again on the ground. Heavy or glowing hands can't hold
+on.
 
 When both stand by the green flag for half a second, the next room begins. Each browser remembers the furthest room it has
 come to, and the next game begins there: if the two of you are not equally far, in the earlier of the two rooms. After the
@@ -72,7 +76,16 @@ last room, **Play again** begins with the first.
 
 ## What to try
 
-The first three are for the last room, the grey one, which is also at `/grey.html` (see below).
+One for each of the first four rooms:
+
+- **Grab.** Jump at the ledge, hold on to it, and jump again to hop up.
+- **Glow.** Wren holds up her lantern, and both can stand on the platforms near her. They are gone as soon as she lowers it
+  or is more than 4 m away; they fade before that.
+- **Break a floor.** Bodkin stands on it and goes heavy for half a second, or falls on it while he is.
+- **Ring the bell.** Up the stairs to the ledge. One jumps over the clapper, so that the chain hangs over it, and the other
+  steps off. Then both push the same way, in time with the clapper. Each stroke lights a lamp.
+
+In the last room, the grey one:
 
 - **Swing.** Bodkin braces on the hanging platform. Wren drops off the edge and moves left and right to swing across.
 - **Climb.** One braces on a ledge. The other hangs below and holds tug.
@@ -95,8 +108,11 @@ It does not matter which of the two windows is in front:
 | Jump | `W` | `↑` |
 | Brace | `S` | `↓` |
 | Tug or climb | `E` | `.` |
-| Go heavy | | `/` |
+| Hold on to a wall | left `Shift` | `,` |
+| Glow or go heavy | `F` | `/` |
 | Back to the start, held for half a second | `Backspace` | `Backspace` |
+
+To try out another room by itself, add its number: `/grey.html?room=1` is the first room of the game.
 
 Moving a slider in one window sets both.
 

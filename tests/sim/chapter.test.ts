@@ -12,6 +12,8 @@ import { throughChapter, towardsExit, walkThrough } from './walk';
 const { Left, Right, Jump, Brace, Tug, Skill, Reset } = Btn;
 const WREN = 0;
 const BODKIN = 1;
+/** The last room of the chapter. */
+const LAST = crookedSteeple.rooms.length - 1;
 
 beforeAll(initSim);
 
@@ -174,7 +176,7 @@ describe('from room to room', () => {
     const w = make(crookedSteeple.rooms);
     run(w, 100);
     for (const b of throughChapter()) w.step(b);
-    expect(w.view()).toMatchObject({ room: 3, finished: true });
+    expect(w.view()).toMatchObject({ room: LAST, finished: true });
   });
 
   test('before the end, both holding Reset begin the room again and not the chapter', () => {
@@ -234,7 +236,7 @@ describe('saving', () => {
 
   test('a chapter restored at every step, after a look ahead, ends like one that never was', () => {
     const { rooms } = crookedSteeple;
-    const script = walkThrough(rooms, 0, 3);
+    const script = walkThrough(rooms, 0, LAST);
     const steady = make(rooms);
     const jumpy = make(rooms);
     let undone = 0;
@@ -248,9 +250,9 @@ describe('saving', () => {
       steady.step(b);
       if (jumpy.fingerprint() !== steady.fingerprint()) throw new Error(`differs at step ${steady.view().tick}`);
     }
-    expect(steady.view().room).toBe(3);
+    expect(steady.view().room).toBe(LAST);
     // Otherwise no change was ever taken back.
-    expect(undone).toBeGreaterThanOrEqual(3 * 2);
+    expect(undone).toBeGreaterThanOrEqual(LAST * 2);
   });
 
   test('worlds that differ only in the room have different fingerprints', () => {
@@ -290,14 +292,15 @@ const expectSameSoFar = (d: Duel): void =>
   expectSame(d, Math.ceil((Math.max(...d.sides.map((s) => s.world.tick)) + 1) / 300) * 300);
 
 describe('two sessions', () => {
-  test('two sessions with 75 ms and 5% loss cross three room changes and still match', () => {
+  test('two sessions with 75 ms and 5% loss cross every room change and still match', () => {
     const { rooms } = crookedSteeple;
+    const all = rooms.map((_, i) => i);
     for (let seed = 1; seed <= 4; seed++) {
       const d = start({ oneWayMs: 75, loss: 0.05, jitterMs: 15 }, seed, rooms);
       walk(d);
       const seen = [new Set<number>(), new Set<number>()];
-      for (let s = 0; s < 90 && roomsOf(d).some((room) => room < 3); s++) d.run(1000, (p) => seen[p].add(d.sides[p].world.view().room));
-      expect(seen.map((s) => [...s])).toEqual([[0, 1, 2, 3], [0, 1, 2, 3]]);
+      for (let s = 0; s < 90 && roomsOf(d).some((room) => room < LAST); s++) d.run(1000, (p) => seen[p].add(d.sides[p].world.view().room));
+      expect(seen.map((s) => [...s])).toEqual([all, all]);
       const random = randomButtons(seed);
       d.sides.forEach((s, i) => s.holds(() => random()[i]));
       expectSameSoFar(d);

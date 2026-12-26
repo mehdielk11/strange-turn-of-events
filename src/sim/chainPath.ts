@@ -110,13 +110,37 @@ function moveEnd(bends: Bend[], corners: Vec[], partner: Vec, from: Vec, to: Vec
  * bends along with the positions instead of passing the jump through here.
  *
  * `active` says for each corner whether the chain can catch on it; without it, it can on all. It does not release what is
- * bent already: whoever switches a corner off must see to that.
+ * bent already: whoever switches a corner off must see to that, with `releaseBends`.
  */
 export function updateBends(bends: Bend[], corners: Vec[], from: [Vec, Vec], to: [Vec, Vec], active?: readonly boolean[]): Bend[] {
   const snapped = corners.map(snap);
   const [from0, from1, to0, to1] = [from[0], from[1], to[0], to[1]].map(snap);
   const afterEnd0 = flipped(moveEnd(flipped(bends), snapped, from1, from0, to0, active));
   return moveEnd(afterEnd0, snapped, to0, from1, to1, active);
+}
+
+/**
+ * The bends once some corners are not `active` any more: the chain, between the heroes at `ends`, falls from those and lies
+ * against whatever is next, without passing a corner that is still active.
+ *
+ * It is laid anew along where it was: an end goes from the first hero to the other, by way of every bend.
+ */
+export function releaseBends(bends: Bend[], corners: Vec[], ends: [Vec, Vec], active: readonly boolean[]): Bend[] {
+  if (bends.every(({ corner }) => active[corner])) return bends;
+  const snapped = corners.map(snap);
+  const [start, end] = ends.map(snap);
+  let path: Bend[] = [];
+  let at = start;
+  bends.forEach(({ corner, side }, i) => {
+    const place = snapped[corner];
+    path = moveEnd(path, snapped, start, at, place, active);
+    at = place;
+    const before = path.length > 0 ? snapped[path[path.length - 1].corner] : start;
+    const next = i + 1 < bends.length ? snapped[bends[i + 1].corner] : end;
+    // It may lead past a corner that it was bent round only because of one that is gone.
+    if (active[corner] && side * cross(before, place, next) >= 0) path.push({ corner, side });
+  });
+  return moveEnd(path, snapped, start, at, end, active);
 }
 
 export function pathLength(points: Vec[]): number {

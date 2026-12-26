@@ -42,7 +42,8 @@ export type LinkPlace = Vec & { angle: number; length: number };
 export class ChainView {
   /** From 0, hanging freely, to 1, tight and straight. */
   tightness = 0;
-  private readonly boxes: Box[];
+  /** What it hangs over and lies on. */
+  private boxes: Box[];
   /** From Wren to Bodkin, at even distances along the chain, without the two ends. */
   private joints: Joint[] = [];
   /** What was drawn last, and the points it had to go through. */
@@ -65,9 +66,10 @@ export class ChainView {
 
   /**
    * `points` are Wren, the bends in order and Bodkin; `dt` is in seconds. Returns the line the chain follows: through
-   * all of `points`, with the joints between them.
+   * all of `points`, with the joints between them. `boxes` are those that are solid from now on.
    */
-  update(points: Vec[], taut: boolean, dt: number): Vec[] {
+  update(points: Vec[], taut: boolean, dt: number, boxes = this.boxes): Vec[] {
+    this.boxes = boxes;
     const time = Math.min(dt, MAX_FRAME);
     const pins = pinsAlong(points);
     const { drawn } = this;

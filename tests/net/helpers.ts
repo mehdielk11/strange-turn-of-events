@@ -5,7 +5,7 @@ import type { Buttons } from '../../src/sim/buttons';
 import { greyRoom } from '../../src/sim/levels/grey';
 import { type Room } from '../../src/sim/room';
 import { SimWorld, type WorldView } from '../../src/sim/world';
-import { randomButtons } from '../sim/helpers';
+import { ALL, randomButtons } from '../sim/helpers';
 
 export const FRAME_MS = 1000 / 60;
 /** How often, in ticks, a WatchedWorld takes the fingerprint of itself. */
@@ -76,7 +76,7 @@ export class Side {
     this.session = new Session({ world: this.world, link: this.link, player, now, corrected: (was, is) => this.onCorrected(was, is) });
     // Each side starts its frames at its own moment, as two windows do.
     this.nextFrameAt = duel.ms + (player + 1) * 5;
-    const random = randomButtons(seed * 2 + 1);
+    const random = randomButtons(seed * 2 + 1, ALL);
     this.press = () => random()[player];
   }
 

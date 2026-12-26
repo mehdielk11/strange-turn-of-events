@@ -98,7 +98,7 @@ describe('a quarter turn', () => {
 });
 
 describe('corners', () => {
-  test('ghost platforms, cracked floors and the clapper are in the list from the start, after the boxes, and not active yet', () => {
+  test('ghost platforms, cracked floors and the clapper are in the list from the start, after the boxes, and only the ghosts are not active', () => {
     const room = full();
     const corners = cornersOf(room.boxes, propsOf(room));
     const of = (n: number) => corners.filter((c) => c.box === n);
@@ -108,7 +108,7 @@ describe('corners', () => {
     // The floor beside the crack has its corner back when that breaks.
     expect(of(0).some((c) => Math.abs(c.x - 2.02) < 1e-9 && c.y > 0)).toBe(true);
     const world = new SimWorld([room]);
-    expect(world['state'].active).toEqual(corners.map((c) => c.box < room.boxes.length));
+    expect(world['state'].active).toEqual(corners.map((c) => c.box !== 3));
     world.dispose();
   });
 
@@ -191,10 +191,10 @@ describe('checking levels', () => {
     expect(checkRoom({ ...full(), exit: block(2.5, 3.5, 0, 1) }, said)).toEqual([]);
   });
 
-  test('each placeholder can be walked through', () => {
+  test('each try-out room can be walked through', () => {
     const { rooms } = crookedSteeple;
     for (let room = 0; room + 1 < rooms.length; room++) {
-      expect(rooms[room].name).toMatch(/^Placeholder/);
+      expect(rooms[room].name).toMatch(/^Try-out/);
       const steps = walkThrough(rooms, room, room + 1).length;
       expect(steps).toBeGreaterThan(EXIT_TICKS);
       expect(steps, 'more than 10 s').toBeLessThan(600);

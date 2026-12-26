@@ -28,7 +28,7 @@ test.each([
   }
   // Every button was pressed by both.
   for (const player of [0, 1] as const) {
-    expect(d.sides[0].world.used.reduce((all, u) => all | u[player], 0)).toBe(127);
+    expect(d.sides[0].world.used.reduce((all, u) => all | u[player], 0)).toBe(255);
   }
 }, 30_000);
 

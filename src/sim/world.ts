@@ -1,25 +1,58 @@
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import { Btn, type Buttons } from './buttons';
-import { cornersOf, pathLength, totalTurn, updateBends, type Bend, type Corner } from './chainPath';
+import { cornersOf, pathLength, releaseBends, totalTurn, updateBends, type Bend, type Corner } from './chainPath';
 import { pullHeroes, stopAtContacts } from './chainSolver';
 import {
+  hangOn,
+  holds,
   invMass,
+  isAnchor,
   liftSpeed,
   move,
   newHeroState,
   pullAlong,
+  pushes,
   slowToStopWithin,
   takeStance,
   tugs,
+  useHands,
+  useSkill,
   type Footing,
   type HeroState,
 } from './hero';
 import { fingerprint, type Vec } from './math';
-import { contactsAt, feetTouch, isClear, propsOf, settleSpeed, type Box, type Contact, type Room } from './room';
+import { BROKEN, crackFurther, isLit, newBell, solidAtFirst, solidBoxes, swingBell, type BellState } from './props';
+import {
+  contactsAt,
+  crosses,
+  feetTouch,
+  isBelow,
+  isClear,
+  isInside,
+  propsOf,
+  settleSpeed,
+  wallBeside,
+  type Box,
+  type Contact,
+  type Room,
+  type Wall,
+} from './room';
 import * as T from './tuning';
 
 /** Hero 0 = Wren, hero 1 = Bodkin. */
-export type HeroView = { pos: Vec; vel: Vec; grounded: boolean; bracing: boolean; heavy: boolean };
+export type HeroView = {
+  pos: Vec;
+  vel: Vec;
+  grounded: boolean;
+  bracing: boolean;
+  heavy: boolean;
+  /** Has hold of a wall. With no grip left, that is a slide down along it. */
+  grabbing: boolean;
+  /** How long this hero can still hold on: from 1 to 0. */
+  grip: number;
+  /** Wren's lantern is up. */
+  glowing: boolean;
+};
 export type WorldView = {
   tick: number;
   heroes: [HeroView, HeroView];
@@ -33,19 +66,27 @@ export type WorldView = {
   finished: boolean;
   /** The tick at which that was; null if it is not so. */
   finishedAt: number | null;
+  /** For each ghost platform, whether it is solid. */
+  ghosts: boolean[];
+  /** For each cracked floor, how far it has cracked under Heavy, from 0 to 1, or `BROKEN`. */
+  cracked: number[];
+  /** `angle` of the clapper in radians, above 0 on the right; `rung` counts good swings, up to those that the room asks for. */
+  bell: { angle: number; rung: number } | null;
 };
 
 // Collision groups: membership in the high 16 bits, what it collides with in the low 16.
 // Heroes only meet the room, so they pass through each other.
 const ROOM_GROUPS = 0x0001_0002;
 const HERO_GROUPS = 0x0002_0001;
+/** For what is not solid: nothing meets it, no ray finds it. */
+const NO_GROUPS = 0;
 
 export async function initSim(): Promise<void> {
   await RAPIER.init();
 }
 
-/** Where both heroes are, and how the chain runs between them. */
-type Place = { at: [Vec, Vec]; bends: Bend[] };
+/** Where both heroes are, how the chain runs between them, and which props are solid then. */
+type Place = { at: [Vec, Vec]; bends: Bend[]; solid: boolean[] };
 
 /** What a step begins with. Only `v`, the speeds, is changed in the course of it. */
 type Moment = {
@@ -62,6 +103,8 @@ type Moment = {
   /** The unit vectors that point there. */
   along: [Vec, Vec];
   contacts: [Contact[], Contact[]];
+  /** What each could hold on to. */
+  walls: [Wall | null, Wall | null];
   v: [Vec, Vec];
 };
 
@@ -79,6 +122,11 @@ type State = {
   bends: Bend[];
   /** For each corner of the room, whether the chain can bend round it. */
   active: boolean[];
+  /** For each of the room's `propsOf`, whether it is solid. */
+  solid: boolean[];
+  /** For each cracked floor, the steps for which Heavy has stood on it. At CRACK_TICKS it is broken. */
+  cracks: number[];
+  bell: BellState | null;
   /** The last place where both heroes stood for a while. */
   safe: Place;
   /** Steps for which both have stood, counted no further than SAFE_TICKS. */
@@ -122,6 +170,11 @@ const areBends = (v: unknown, corners: number): boolean =>
     return Number.isInteger(corner) && corner! >= 0 && corner! < corners && (side === 1 || side === -1);
   });
 
+const areFlags = (v: unknown, length: number): boolean =>
+  Array.isArray(v) && v.length === length && v.every((is) => typeof is === 'boolean');
+
+const areNumbers = (v: unknown, length: number): boolean => Array.isArray(v) && v.length === length && v.every(Number.isFinite);
+
 const arePair = (v: unknown, is: (one: unknown) => boolean): boolean => Array.isArray(v) && v.length === 2 && v.every(is);
 
 function isHeroState(v: unknown): boolean {
@@ -133,25 +186,34 @@ function isHeroState(v: unknown): boolean {
   });
 }
 
+/** Whether `v` can be the state of the bell in a room that has one or not. */
+const isBell = (v: unknown, has: boolean): boolean =>
+  has ? v !== null && Object.keys(newBell()).every((key) => Number.isFinite((Object(v) as Record<string, unknown>)[key])) : v === null;
+
 /**
- * Whether the simulation can go on from `v`, with that many corners in each room. A save may come from the partner, who
- * may send anything.
+ * Whether the simulation can go on from `v`, with these rooms and that many corners in each. A save may come from the
+ * partner, who may send anything.
  */
-function isState(v: unknown, cornersIn: number[]): v is State {
-  const { tick, room, since, finishedAt, heroes, bends, active, safe, safeTicks, resetTicks, exitTicks } = Object(v) as Partial<State>;
-  const { at, bends: safeBends } = Object(safe) as Partial<Place>;
-  if (!Number.isInteger(room) || !(room! in cornersIn)) return false;
-  const corners = cornersIn[room!];
+function isState(v: unknown, rooms: Room[], cornersIn: number[]): v is State {
+  const { tick, room: n, since, finishedAt, heroes, bends, active, solid, cracks, bell, safe, safeTicks, resetTicks, exitTicks } =
+    Object(v) as Partial<State>;
+  const { at, bends: safeBends, solid: safeSolid } = Object(safe) as Partial<Place>;
+  if (!Number.isInteger(n) || !(n! in rooms)) return false;
+  const room = rooms[n!];
+  const corners = cornersIn[n!];
+  const props = propsOf(room).length;
   return (
     [tick, since, safeTicks, resetTicks, exitTicks].every(Number.isFinite) &&
     (finishedAt === null || Number.isFinite(finishedAt)) &&
-    Array.isArray(active) &&
-    active.length === corners &&
-    active.every((is) => typeof is === 'boolean') &&
+    areFlags(active, corners) &&
+    areFlags(solid, props) &&
+    areNumbers(cracks, room.cracked.length) &&
+    isBell(bell, room.bell !== undefined) &&
     arePair(heroes, isHeroState) &&
     areBends(bends, corners) &&
     arePair(at, isVec) &&
-    areBends(safeBends, corners)
+    areBends(safeBends, corners) &&
+    areFlags(safeSolid, props)
   );
 }
 
@@ -161,13 +223,15 @@ const isSound = (body: RAPIER.RigidBody | null): boolean => body !== null && isV
 /** The heroes are the first two bodies in the world of every room, so their handles are always the same. */
 type Built = { physics: RAPIER.World; bodies: [number, number] };
 
-/** The physics of a room as it begins. Everything is made in this order: boxes, Wren, Bodkin. */
+/** The physics of a room as it begins. Everything is made in this order: boxes, props, Wren, Bodkin. */
 function build(room: Room): Built {
   const physics = new RAPIER.World({ x: 0, y: 0 });
   physics.timestep = T.DT;
-  for (const b of room.boxes) {
-    physics.createCollider(RAPIER.ColliderDesc.cuboid(b.hw, b.hh).setTranslation(b.x, b.y).setCollisionGroups(ROOM_GROUPS));
-  }
+  const addBox = (b: Box, groups: number): void =>
+    void physics.createCollider(RAPIER.ColliderDesc.cuboid(b.hw, b.hh).setTranslation(b.x, b.y).setCollisionGroups(groups));
+  const isSolid = solidAtFirst(room);
+  for (const b of room.boxes) addBox(b, ROOM_GROUPS);
+  propsOf(room).forEach((b, p) => addBox(b, isSolid[p] ? ROOM_GROUPS : NO_GROUPS));
   const addHero = (spawn: Vec): number => {
     const body = physics.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(spawn.x, spawn.y).lockRotations().setCanSleep(false),
@@ -223,12 +287,17 @@ export class SimWorld {
     if (state.finishedAt !== null && state.resetTicks === T.RESET_TICKS) return this.enter(0);
 
     const from = this.places();
+    for (const i of [0, 1] as const) useSkill(state.heroes[i], buttons[i], i === 1);
+    state.cracks = this.room.cracked.map((floor, f) => crackFurther(floor, state.cracks[f], from[1], state.heroes[1].heavy));
+    // Before the ground is looked for, so that nobody stands or jumps on what is gone.
+    this.switchProps(from);
     const grounded: [boolean, boolean] = [this.grounded(this.body(0)), this.grounded(this.body(1))];
     const back = this.placeToReturnTo(from, grounded);
     if (back) this.putAt(back);
     else this.setVelocities(buttons, from, grounded);
     this.physics.step();
     if (!back) state.bends = this.bend(state.bends, from, this.places());
+    if (state.bell) swingBell(state.bell, this.pushOnBell(buttons), this.room.bell!.swings);
     this.watchExit();
   }
 
@@ -247,7 +316,7 @@ export class SimWorld {
   restore(data: Uint8Array): void {
     const end = 4 + new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(0);
     const state: unknown = JSON.parse(new TextDecoder().decode(data.subarray(end)));
-    if (!isState(state, this.allCorners.map((corners) => corners.length))) throw new Error('not a saved state');
+    if (!isState(state, this.rooms, this.allCorners.map((corners) => corners.length))) throw new Error('not a saved state');
     // Null if it cannot be read, whatever its type says.
     const physics = RAPIER.World.restoreSnapshot(data.slice(4, end)) as RAPIER.World | null;
     if (!physics) throw new Error('not a saved world');
@@ -266,7 +335,8 @@ export class SimWorld {
 
   view(): WorldView {
     const at = this.places();
-    const { tick, room, since, finishedAt } = this.state;
+    const { tick, room, since, finishedAt, solid, cracks, bell } = this.state;
+    const { ghosts } = this.room;
     return {
       tick,
       heroes: [this.heroView(0), this.heroView(1)],
@@ -276,6 +346,9 @@ export class SimWorld {
       since,
       finished: finishedAt !== null,
       finishedAt,
+      ghosts: ghosts.map((_, g) => solid[g]),
+      cracked: cracks.map((steps, f) => (solid[ghosts.length + f] ? steps / T.CRACK_TICKS : BROKEN)),
+      bell: bell && { angle: bell.angle, rung: bell.rung },
     };
   }
 
@@ -293,7 +366,8 @@ export class SimWorld {
 
   /** What `State` is when a room begins, at tick 0. */
   private newState(room: number): State {
-    const { spawns, boxes } = this.rooms[room];
+    const { spawns, boxes, cracked, bell } = this.rooms[room];
+    const solid = solidAtFirst(this.rooms[room]);
     return {
       tick: 0,
       room,
@@ -301,9 +375,11 @@ export class SimWorld {
       finishedAt: null,
       heroes: [newHeroState(), newHeroState()],
       bends: [],
-      // Props do nothing yet. Once they do, the corners of those that begin solid have to begin active.
-      active: this.allCorners[room].map(({ box }) => box < boxes.length),
-      safe: { at: spawns, bends: [] },
+      active: this.allCorners[room].map(({ box }) => box < boxes.length || solid[box - boxes.length]),
+      solid,
+      cracks: cracked.map(() => 0),
+      bell: bell ? newBell() : null,
+      safe: { at: spawns, bends: [], solid },
       safeTicks: 0,
       resetTicks: 0,
       exitTicks: 0,
@@ -340,6 +416,49 @@ export class SimWorld {
     return updateBends(bends, this.corners, from, to, this.state.active);
   }
 
+  /** The boxes that are solid at the moment. */
+  private boxes(): Box[] {
+    return solidBoxes(this.room, this.state.solid);
+  }
+
+  /**
+   * Makes props solid or soft: ghost platforms by Wren's light, cracked floors unless they are broken. Nothing turns solid
+   * as long as a hero or the chain is in it. What the chain was bent round and is gone lets go of it.
+   */
+  private switchProps(at: [Vec, Vec]): void {
+    const { state, room } = this;
+    const { ghosts, cracked } = room;
+    const { heroes, solid, cracks } = state;
+    const props = propsOf(room);
+    let isGone = false;
+    for (let p = 0; p < ghosts.length + cracked.length; p++) {
+      const wanted = p < ghosts.length ? heroes[0].glowing && isLit(props[p], at[0]) : cracks[p - ghosts.length] < T.CRACK_TICKS;
+      if (wanted === solid[p] || (wanted && !this.hasRoom(props[p], at))) continue;
+      this.makeSolid(p, wanted);
+      isGone ||= !wanted;
+    }
+    if (isGone) state.bends = releaseBends(state.bends, this.corners, at, state.active);
+  }
+
+  /** Whether neither a hero nor the chain is where `prop` would be. The chain must be clear of its corners as well. */
+  private hasRoom(prop: Box, at: [Vec, Vec]): boolean {
+    if (at.some((p) => isInside(prop, p))) return false;
+    const margin = T.CHAIN_CLEARANCE + T.GHOST_MARGIN;
+    const around = { ...prop, hw: prop.hw + margin, hh: prop.hh + margin };
+    const path = this.path(at);
+    return !path.some((p, i) => i > 0 && crosses(path[i - 1], p, around));
+  }
+
+  /** For the heroes, the chain and whoever looks. Bends on the corners of what goes are for the caller to release. */
+  private makeSolid(p: number, solid: boolean): void {
+    const { state, room, corners } = this;
+    const box = room.boxes.length + p;
+    // They are in the order in which they were made, also after a restore.
+    this.physics.colliders.getAll()[box].setCollisionGroups(solid ? ROOM_GROUPS : NO_GROUPS);
+    state.solid = state.solid.with(p, solid);
+    state.active = state.active.map((is, c) => (corners[c].box === box ? solid : is));
+  }
+
   private body(i: 0 | 1): RAPIER.RigidBody {
     return this.physics.getRigidBody(this.bodies[i]);
   }
@@ -348,8 +467,17 @@ export class SimWorld {
     const body = this.body(i);
     const { x, y } = body.translation();
     const v = body.linvel();
-    const { bracing, heavy } = this.state.heroes[i];
-    return { pos: { x, y }, vel: { x: v.x, y: v.y }, grounded: this.grounded(body), bracing, heavy };
+    const { bracing, heavy, grabbing, grip, glowing } = this.state.heroes[i];
+    return {
+      pos: { x, y },
+      vel: { x: v.x, y: v.y },
+      grounded: this.grounded(body),
+      bracing,
+      heavy,
+      grabbing,
+      grip: grip / T.GRIP_TICKS,
+      glowing,
+    };
   }
 
   private grounded(body: RAPIER.RigidBody): boolean {
@@ -379,20 +507,33 @@ export class SimWorld {
   private placeToReturnTo(at: [Vec, Vec], grounded: [boolean, boolean]): Place | null {
     const { state, room } = this;
     if (state.resetTicks === T.RESET_TICKS) {
-      state.safe = { at: room.spawns, bends: [] };
+      state.safe = { at: room.spawns, bends: [], solid: solidAtFirst(room) };
+      state.bell &&= newBell();
       return state.safe;
     }
     if (at.some((p) => p.y < room.fallY)) return state.safe;
 
-    state.safeTicks = grounded[0] && grounded[1] ? Math.min(state.safeTicks + 1, T.SAFE_TICKS) : 0;
+    const isSafe = grounded[0] && grounded[1] && !this.needsLight(at);
+    state.safeTicks = isSafe ? Math.min(state.safeTicks + 1, T.SAFE_TICKS) : 0;
     if (state.safeTicks === T.SAFE_TICKS) {
-      state.safe = { at: [clean(at[0]), clean(at[1])], bends: state.bends };
+      state.safe = { at: [clean(at[0]), clean(at[1])], bends: state.bends, solid: state.solid };
     }
     return null;
   }
 
+  /** Whether a hero stands on a ghost platform or the chain is bent round one: nobody could come back to that in the dark. */
+  private needsLight(at: [Vec, Vec]): boolean {
+    const { state, room, corners } = this;
+    const { boxes, ghosts } = room;
+    const lit = ghosts.filter((_, g) => state.solid[g]);
+    if (lit.length === 0) return false;
+    const isGhost = ({ box }: Corner): boolean => box >= boxes.length && box < boxes.length + ghosts.length;
+    return at.some((p) => feetTouch(contactsAt(lit, p))) || state.bends.some((b) => isGhost(corners[b.corner]));
+  }
+
+  /** Puts both somewhere, with the cracked floors as whole as they can be and the ghost platforms dark. */
   private putAt(place: Place): void {
-    const { state } = this;
+    const { state, room } = this;
     for (const i of [0, 1] as const) {
       state.heroes[i] = stillHeld(state.heroes[i]);
       this.body(i).setTranslation(place.at[i], true);
@@ -400,35 +541,66 @@ export class SimWorld {
     }
     state.bends = place.bends;
     state.safeTicks = 0;
+    state.cracks = state.cracks.map(() => 0);
+    // First as it was in that place, as the chain may be bent round a floor. Then what was broken there comes back too,
+    // unless somebody is in the way.
+    for (let p = 0; p < room.ghosts.length + room.cracked.length; p++) {
+      const wasSolid = p >= room.ghosts.length && place.solid[p];
+      if (state.solid[p] !== wasSolid) this.makeSolid(p, wasSolid);
+    }
+    this.switchProps(place.at);
+  }
+
+  /** Which way both heroes push the clapper: -1, 0 or 1. They do only while they hang from the chain that runs over it. */
+  private pushOnBell(buttons: [Buttons, Buttons]): number {
+    const { state, room, corners } = this;
+    const [wren, bodkin] = ([0, 1] as const).map((i) => pushes(state.heroes[i], buttons[i]));
+    const clapper = room.boxes.length + room.ghosts.length + room.cracked.length;
+    const hang =
+      state.bends.some((b) => corners[b.corner].box === clapper) &&
+      this.isTaut(this.places()) &&
+      ([0, 1] as const).every((i) => invMass(state.heroes[i]) > 0 && !this.grounded(this.body(i)));
+    return hang && wren === bodkin ? wren : 0;
   }
 
   /** Turns the buttons, gravity and the chain into velocities, before the physics step. */
   private setVelocities(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): void {
     const { heroes } = this.state;
     const now = this.look(buttons, at, grounded);
-    const { v, contacts, toward, taut } = now;
+    const { v, contacts, toward, walls, taut } = now;
 
-    // Both stances come first: a tug or a climb depends on whether the partner braces.
-    for (const i of [0, 1] as const) takeStance(heroes[i], buttons[i], i === 1, grounded[i], feetTouch(contacts[i]));
+    // What both hold on to comes first: a tug or a climb depends on whether the partner stands firm.
+    const helped = ([0, 1] as const).map((i) => {
+      const partner = heroes[i === 0 ? 1 : 0];
+      return taut && (isAnchor(partner) || partner.heavy);
+    });
+    for (const i of [0, 1] as const) {
+      takeStance(heroes[i], buttons[i], grounded[i], feetTouch(contacts[i]));
+      useHands(heroes[i], buttons[i], at[i], grounded[i], walls[i], helped[i]);
+    }
 
     const footings = ([0, 1] as const).map((i) => {
-      const footing = move(heroes[i], buttons[i], v[i], grounded[i], taut, toward[i].x - at[i].x);
-      v[i].y -= T.GRAVITY * T.DT;
-      return footing;
+      if (!heroes[i].grabbing) return move(heroes[i], buttons[i], v[i], grounded[i], taut, toward[i].x - at[i].x);
+      hangOn(heroes[i], buttons[i], v[i], grounded[i], walls[i]!);
+      return null;
     });
 
     for (const i of [0, 1] as const) {
       this.tug(i, now, footings);
       this.climb(i, now);
+      if (!this.canGoOn(i, at)) heroes[i].lift = [];
       if (heroes[i].lift.length > 0) v[i] = liftSpeed(heroes[i], at[i]);
     }
 
     this.pull(now, footings);
-    for (const i of [0, 1] as const) this.body(i).setLinvel(v[i], true);
+    for (const i of [0, 1] as const) {
+      this.body(i).setLinvel(v[i], true);
+      if (holds(heroes[i])) heroes[i].grip--;
+    }
   }
 
   private look(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): Moment {
-    const { boxes } = this.room;
+    const boxes = this.boxes();
     const path = this.path(at);
     const toward: [Vec, Vec] = [path[1], path[path.length - 2]];
     const speed = (i: 0 | 1): Vec => {
@@ -445,6 +617,7 @@ export class SimWorld {
       toward,
       along: [direction(at[0], toward[0]), direction(at[1], toward[1])],
       contacts: [contactsAt(boxes, at[0]), contactsAt(boxes, at[1])],
+      walls: [wallBeside(boxes, at[0]), wallBeside(boxes, at[1])],
       v: [speed(0), speed(1)],
     };
   }
@@ -467,7 +640,9 @@ export class SimWorld {
     hero.climbing =
       (buttons[i] & Btn.Tug) !== 0 &&
       !grounded[i] &&
-      heroes[i === 0 ? 1 : 0].bracing &&
+      !hero.grabbing &&
+      !hero.glowing &&
+      isAnchor(heroes[i === 0 ? 1 : 0]) &&
       along[i].y > 0 &&
       turn <= T.CLIMB_MAX_TURN &&
       (taut || hero.climbing);
@@ -477,8 +652,10 @@ export class SimWorld {
   }
 
   /** What the chain, the feet and the boxes make of the speeds that the heroes want. */
-  private pull({ at, toward, along, over, turn, contacts, v }: Moment, footings: (Footing | null)[]): void {
+  private pull(now: Moment, footings: (Footing | null)[]): void {
+    const { at, toward, along, over, turn, contacts, v } = now;
     const { heroes } = this.state;
+    this.keepInReach(now);
     const hangers = ([0, 1] as const).map((i) => {
       const mass = invMass(heroes[i]);
       // Nothing changes how this hero moves, so the chain must see the true speed.
@@ -495,13 +672,51 @@ export class SimWorld {
     for (const i of [0, 1] as const) {
       const footing = footings[i];
       if (footing && (footing.speed - v[i].x) * along[i].x > 0) v[i].x = footing.speed;
-      stopAtContacts(v[i], contacts[i]);
     }
+    if (this.smashes(now)) for (const i of [0, 1] as const) contacts[i] = contactsAt(this.boxes(), at[i]);
+    for (const i of [0, 1] as const) stopAtContacts(v[i], contacts[i]);
+  }
+
+  /**
+   * The hands draw a hero to the wall that they caught, but only as far as the chain goes: a partner who is wedged in
+   * somewhere would otherwise be torn out at any speed.
+   */
+  private keepInReach({ at, v, over }: Moment): void {
+    const next: [Vec, Vec] = [at[0], at[1]];
+    for (const i of [0, 1] as const) {
+      if (!holds(this.state.heroes[i])) continue;
+      next[i] = { x: at[i].x + v[i].x * T.DT, y: at[i].y };
+      if (pathLength(this.path(next)) - T.CHAIN_LENGTH <= Math.max(0, over)) continue;
+      next[i] = at[i];
+      v[i] = { x: 0, y: 0 };
+    }
+  }
+
+  /** Whether Heavy comes down on a cracked floor so hard that it breaks. Then it is gone at once, and he goes on falling. */
+  private smashes({ at, v }: Moment): boolean {
+    const { state, room } = this;
+    if (!state.heroes[1].heavy || v[1].y > -T.CRACK_FALL_SPEED) return false;
+    const isHit = room.cracked.map((floor, f) => {
+      if (!state.solid[room.ghosts.length + f]) return false;
+      return contactsAt([floor], at[1]).some((c) => isBelow(c) && c.normal.x * v[1].x + c.normal.y * v[1].y < c.limit);
+    });
+    if (!isHit.includes(true)) return false;
+    state.cracks = state.cracks.map((steps, f) => (isHit[f] ? T.CRACK_TICKS : steps));
+    this.switchProps(at);
+    return true;
+  }
+
+  /** Whether nothing has turned solid in the way of a hero who is being lifted onto a ledge. */
+  private canGoOn(i: 0 | 1, at: [Vec, Vec]): boolean {
+    const { state, room } = this;
+    const { lift } = state.heroes[i];
+    return lift.length === 0 || isClear(propsOf(room).filter((_, p) => state.solid[p]), at[i], lift[0]);
   }
 
   /** The way onto the ledge whose edge hero `i` has climbed up to, or nothing if there is none or something is in the way. */
   private liftOnto(i: 0 | 1, at: [Vec, Vec], toward: Vec): Vec[] {
-    for (const b of this.room.boxes) {
+    const boxes = this.boxes();
+    for (const b of boxes) {
       for (const side of [-1, 1] as const) {
         const edge = b.x + side * b.hw;
         if (!this.leadsOver(b, side, toward)) continue;
@@ -515,7 +730,7 @@ export class SimWorld {
           { x: outside, y: top },
           { x: edge - side * T.LEDGE_INSET, y: top },
         ].map(clean);
-        if (this.canLift(i, at, lift)) return lift;
+        if (this.canLift(i, at, lift, boxes)) return lift;
       }
     }
     return [];
@@ -533,12 +748,12 @@ export class SimWorld {
   }
 
   /** Whether hero `i` can follow `lift` without meeting a box, on the chain there is. */
-  private canLift(i: 0 | 1, at: [Vec, Vec], lift: Vec[]): boolean {
+  private canLift(i: 0 | 1, at: [Vec, Vec], lift: Vec[], boxes: Box[]): boolean {
     let bends = this.state.bends;
     let from = at;
     for (const place of lift) {
       const to: [Vec, Vec] = i === 0 ? [place, at[1]] : [at[0], place];
-      if (!isClear(this.room.boxes, from[i], place)) return false;
+      if (!isClear(boxes, from[i], place)) return false;
       bends = this.bend(bends, from, to);
       if (pathLength(this.path(to, bends)) > T.CHAIN_LENGTH) return false;
       from = to;

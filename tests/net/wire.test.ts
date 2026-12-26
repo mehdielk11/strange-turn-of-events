@@ -35,7 +35,7 @@ const longInputs: Message = {
   t: 'inputs',
   run: 2 ** 48 - 1,
   last: 2 ** 32 - 1,
-  buttons: Array.from({ length: 20 }, (_, i) => (i * 37) % 128),
+  buttons: Array.from({ length: 20 }, (_, i) => (i * 37) % 256),
   ack: 2 ** 32 - 1,
   lead: -1.5,
 };
@@ -43,7 +43,7 @@ const messages: Message[] = [
   { t: 'hello', run: now, room: 0 },
   { t: 'hello', run: 0, room: 255 },
   { t: 'inputs', run: now, last: 0, buttons: [0], ack: 1 },
-  { t: 'inputs', run: now, last: 4711, buttons: [127, 0, 5], ack: 4700, lead: 0 },
+  { t: 'inputs', run: now, last: 4711, buttons: [255, 0, 5], ack: 4700, lead: 0 },
   longInputs,
   { t: 'print', run: now, tick: 30, value: 0 },
   { t: 'print', run: now, tick: 2 ** 32 - 1, value: 0xffff_ffff },
@@ -108,7 +108,6 @@ test('whatever the bytes are, only true messages come out', () => {
 test.each<[string, Message]>([
   ['no buttons', { t: 'inputs', run: 1, last: 5, buttons: [], ack: 1 }],
   ['too many buttons', { t: 'inputs', run: 1, last: 50, buttons: Array(21).fill(0), ack: 1 }],
-  ['a button that does not exist', { t: 'inputs', run: 1, last: 5, buttons: [128], ack: 1 }],
   ['buttons from before the start', { t: 'inputs', run: 1, last: 1, buttons: [0, 0, 0], ack: 1 }],
 ])('inputs with %s decode to null', (_, m) => {
   expect(there(m)).toBeNull();

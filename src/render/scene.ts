@@ -1,29 +1,14 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import type { Vec } from '../sim/math';
-import type { Box, Room } from '../sim/room';
-import { CHAIN_LENGTH } from '../sim/tuning';
+import { solidBoxes, solidIn } from '../sim/props';
+import { distanceTo, wallBeside, type Bell, type Box, type Room } from '../sim/room';
+import { CHAIN_CLEARANCE, CHAIN_LENGTH, GLOW_RADIUS } from '../sim/tuning';
 import type { HeroView, WorldView } from '../sim/world';
 import { Camera } from './camera';
 import { ChainView, LINKS, layLinks } from './chainView';
+import { approach, COLOR, PX } from './look';
+import { PropsArt } from './propsArt';
 import type { Picture } from './roomChange';
-
-/** Shapes are drawn at this many pixels per metre and scaled to the camera's zoom. On the screen, y points down. */
-const PX = 100;
-
-const COLOR = {
-  back: 0x232831,
-  grid: 0x2e3541,
-  box: 0x687182,
-  boxEdge: 0xa9b3c2,
-  ink: 0x12151a,
-  wren: 0xff8c32,
-  bodkin: 0x4a9cf5,
-  iron: 0x3a4456,
-  light: 0xf6f3ea,
-  chain: 0xaab4c3,
-  tight: 0xffe3a0,
-  exit: 0x7bd88f,
-};
 
 const LINK_LENGTH = (CHAIN_LENGTH / LINKS) * PX;
 /** How far each link reaches over the next, in pixels. */
@@ -32,11 +17,13 @@ const LINK_OVERLAP = 6;
 const TURN_TIME = 0.08;
 /** A hero slower than this, in m/s, goes on facing the way it did. */
 const FACING_SPEED = 0.3;
+/** With this much of the grip left, hands begin to tremble: it is the last second. */
+const TIRED = 1 / 3;
 
 /** What is ready of each room before the heroes come into it. `chain` hangs between the places where they start. */
-type Ready = { room: Room; picture: Container; chain: ChainView };
+type Ready = { room: Room; picture: Container; props: PropsArt; chain: ChainView };
 /** The room that is shown. What moves is made anew whenever the heroes come into it. */
-type Place = { room: Room; picture: Container; camera: Camera; chainView: ChainView };
+type Place = { room: Room; picture: Container; props: PropsArt; camera: Camera; chainView: ChainView };
 
 /** Draws the room, the heroes and the chain. */
 export class Scene {
@@ -45,6 +32,11 @@ export class Scene {
   private readonly rooms: Ready[];
   private place: Place;
   private readonly world = new Container();
+  /** As far as Wren's lantern reaches. */
+  private readonly glow = new Graphics()
+    .circle(0, 0, GLOW_RADIUS * PX)
+    .fill({ color: COLOR.lamp, alpha: 0.09 })
+    .stroke({ width: 5, color: COLOR.lamp, alpha: 0.6 });
   private readonly chainLine = new Graphics();
   private readonly links = Array.from({ length: LINKS }, (_, i) => new LinkArt(i % 2 === 0));
   private readonly heroes = [new HeroArt('Wren'), new HeroArt('Bodkin')];
@@ -73,14 +65,16 @@ export class Scene {
     this.host = host;
     this.rooms = rooms.map((room) => {
       const picture = new Container({ visible: false });
-      picture.addChild(drawGrid(room), drawExit(room.exit), drawBoxes(room.boxes));
+      const props = new PropsArt(room);
+      picture.addChild(drawGrid(room), drawExit(room.exit), drawBoxes(room.boxes), props.shape);
       const chain = new ChainView(room.boxes);
       chain.update(room.spawns, false, 0);
-      return { room, picture, chain };
+      return { room, picture, props, chain };
     });
     this.place = this.placeIn(0);
     this.world.addChild(
       ...this.rooms.map((r) => r.picture),
+      this.glow,
       ...this.heroes.map((h) => h.figure),
       this.chainLine,
       ...this.links.map((l) => l.shape),
@@ -97,8 +91,8 @@ export class Scene {
   }
 
   private placeIn(n: number): Place {
-    const { room, picture, chain } = this.rooms[n];
-    return { room, picture, camera: new Camera(room), chainView: chain.copy() };
+    const { room, picture, props, chain } = this.rooms[n];
+    return { room, picture, props, camera: new Camera(room), chainView: chain.copy() };
   }
 
   /** `dt` is the time since the last frame, in seconds. */
@@ -119,8 +113,14 @@ export class Scene {
     this.world.scale.set(shot.zoom / PX);
     this.world.position.copyFrom(onScreen({ x: 0, y: 0 }));
 
-    this.drawChain([wren.pos, ...v.bends, bodkin.pos], v.taut, dt);
-    this.heroes.forEach((art, i) => art.pose(v.heroes[i], dt));
+    const { room, props } = this.place;
+    props.draw(v, isNew, dt);
+    this.glow.visible = wren.glowing;
+    this.glow.position.set(wren.pos.x * PX, -wren.pos.y * PX);
+    const solid = solidBoxes(room, solidIn(room, v));
+    const { bends, boxes } = room.bell ? swungWith(room.bell, v.bell!.angle, v.bends, solid) : { bends: v.bends, boxes: solid };
+    this.drawChain([wren.pos, ...bends, bodkin.pos], v.taut, dt, boxes);
+    this.heroes.forEach((art, i) => art.pose(v.heroes[i], wallBeside(solid, v.heroes[i].pos)?.side ?? 1, dt));
     this.placeNames(v, onScreen);
     this.dark.visible = light < 1;
     this.dark.alpha = 1 - light;
@@ -144,9 +144,9 @@ export class Scene {
     return { width, height };
   }
 
-  private drawChain(points: Vec[], taut: boolean, dt: number): void {
+  private drawChain(points: Vec[], taut: boolean, dt: number, boxes: Box[]): void {
     const { chainView } = this.place;
-    const line = chainView.update(points, taut, dt);
+    const line = chainView.update(points, taut, dt, boxes);
     const { tightness } = chainView;
     this.chainLine.clear();
     line.forEach((p, i) => (i === 0 ? this.chainLine.moveTo(p.x * PX, -p.y * PX) : this.chainLine.lineTo(p.x * PX, -p.y * PX)));
@@ -212,6 +212,12 @@ class HeroArt {
   private turnedTo: -1 | 1 = 1;
   private braced = 0;
   private heaviness = 0;
+  /** Drawn towards the right. */
+  private readonly hands: Graphics;
+  /** How much of the grip is left, beside the head. */
+  private readonly grip = new Graphics();
+  private readonly lantern: Graphics | null;
+  private time = 0;
 
   constructor(title: 'Wren' | 'Bodkin') {
     this.title = title;
@@ -244,11 +250,21 @@ class HeroArt {
       .poly([18, 12, 52, 50, 18, 50])
       .fill(COLOR.light)
       .stroke({ ...outline, width: 4 });
-    this.figure.addChild(this.feet, this.body);
+    this.hands = new Graphics()
+      .roundRect(8, -14, 24, 13, 6)
+      .roundRect(8, 8, 24, 13, 6)
+      .fill(COLOR.light)
+      .stroke({ ...outline, width: 4 });
+    this.lantern = isWren ? drawLantern() : null;
+    this.figure.addChild(this.feet, this.body, this.hands, this.grip);
+    if (this.lantern) this.figure.addChild(this.lantern);
   }
 
-  pose(hero: HeroView, dt: number): void {
-    if (Math.abs(hero.vel.x) > FACING_SPEED) this.turnedTo = hero.vel.x > 0 ? 1 : -1;
+  /** `wall` is the side on which the hero can hold on: -1 or 1. */
+  pose(hero: HeroView, wall: -1 | 1, dt: number): void {
+    this.time += dt;
+    if (hero.grabbing) this.turnedTo = wall;
+    else if (Math.abs(hero.vel.x) > FACING_SPEED) this.turnedTo = hero.vel.x > 0 ? 1 : -1;
     const step = dt / TURN_TIME;
     this.facing = approach(this.facing, this.turnedTo, 2 * step);
     this.braced = approach(this.braced, hero.bracing ? 1 : 0, step);
@@ -256,15 +272,79 @@ class HeroArt {
 
     this.figure.position.set(hero.pos.x * PX, -hero.pos.y * PX);
     this.cuff.position.copyFrom(this.figure.position);
+    const isTired = hero.grabbing && hero.grip < TIRED;
+    if (isTired) this.figure.x += 2.5 * Math.sin(this.time * 70);
     this.face.scale.x = this.facing;
+    this.hands.visible = hero.grabbing;
+    this.hands.scale.x = wall;
+    this.drawGrip(hero, isTired, -wall);
+    if (this.lantern) {
+      this.lantern.visible = hero.glowing;
+      this.lantern.x = 30 * this.facing;
+    }
     // Bracing: feet spread, knees bent, feet still on the ground.
     this.feet.visible = this.braced > 0;
     this.feet.scale.x = this.braced;
     this.body.scale.set(1 + 0.1 * this.braced, 1 - 0.1 * this.braced);
     this.body.y = 5 * this.braced;
     if (this.iron) this.iron.alpha = this.heaviness;
-    this.name.text = hero.heavy ? `${this.title}: heavy` : hero.bracing ? `${this.title}: braced` : this.title;
+    const does = hero.heavy
+      ? 'heavy'
+      : hero.bracing
+        ? 'braced'
+        : hero.grabbing
+          ? hero.grip > 0
+            ? 'holding on'
+            : 'slipping'
+          : hero.glowing
+            ? 'glowing'
+            : '';
+    this.name.text = does ? `${this.title}: ${does}` : this.title;
   }
+
+  /** A ring that runs out. It is there as long as any of it is missing. */
+  private drawGrip({ grip, grabbing }: HeroView, isTired: boolean, side: number): void {
+    this.grip.visible = grabbing || grip < 1;
+    if (!this.grip.visible) return;
+    const [x, y, r] = [44 * side, -40, 13];
+    this.grip.clear().circle(x, y, r).stroke({ width: 13, color: COLOR.ink });
+    if (grip === 0) this.grip.circle(x, y, r).stroke({ width: 4, color: COLOR.danger });
+    else {
+      const from = -Math.PI / 2;
+      const color = isTired || grip < TIRED ? COLOR.danger : COLOR.light;
+      this.grip
+        .moveTo(x + r * Math.cos(from), y + r * Math.sin(from))
+        .arc(x, y, r, from, from + 2 * Math.PI * grip)
+        .stroke({ width: 7, color });
+    }
+  }
+}
+
+/** Held out in front, with its light around it. */
+function drawLantern(): Graphics {
+  return new Graphics()
+    .circle(0, 6, 26)
+    .fill({ color: COLOR.lamp, alpha: 0.35 })
+    .roundRect(-9, -6, 18, 24, 5)
+    .fill(COLOR.lamp)
+    .stroke({ width: 4, color: COLOR.ink })
+    .moveTo(0, -6)
+    .lineTo(0, -16)
+    .stroke({ width: 4, color: COLOR.ink });
+}
+
+/** The chain runs over the clapper as if that hung still, but is drawn where the clapper is drawn. */
+function swungWith({ at, clapper }: Bell, angle: number, bends: Vec[], boxes: Box[]): { bends: Vec[]; boxes: Box[] } {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const swung = ({ x, y }: Vec): Vec => ({
+    x: at.x + (x - at.x) * cos - (y - at.y) * sin,
+    y: at.y + (x - at.x) * sin + (y - at.y) * cos,
+  });
+  const isOnIt = (p: Vec): boolean => distanceTo(clapper, p) < 2 * CHAIN_CLEARANCE;
+  return {
+    bends: bends.map((p) => (isOnIt(p) ? swung(p) : p)),
+    boxes: boxes.map((b) => (b === clapper ? { ...b, ...swung(b) } : b)),
+  };
 }
 
 /** Dark iron over the hero, with a weight on the chest. */
@@ -335,9 +415,6 @@ function raise(words: Text, other: Text): void {
   const below = words.y - words.height >= other.y;
   if (!beside && !above && !below) words.y = other.y - other.height;
 }
-
-const approach = (from: number, to: number, step: number): number =>
-  from < to ? Math.min(to, from + step) : Math.max(to, from - step);
 
 /** The colour that lies `share` of the way from `a` to `b`. */
 function mix(a: number, b: number, share: number): number {

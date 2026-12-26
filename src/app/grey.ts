@@ -2,6 +2,7 @@
 import { Keyboard } from '../input/keyboard';
 import { LagLink, type Link, type Message } from '../net/link';
 import type { Session } from '../net/session';
+import { crookedSteeple } from '../sim/levels';
 import { greyRoom } from '../sim/levels/grey';
 import { Delivery } from './delivery';
 import { now } from './clock';
@@ -14,6 +15,13 @@ const HEROES = ['Wren', 'Bodkin'] as const;
 /** How often the numbers in the bar change, in milliseconds. */
 const COUNT_MS = 500;
 
+const asked = new URLSearchParams(location.search);
+/** `?room=2` is the second room of the chapter, to try out a room by itself. Without it, this is the grey room. */
+const number = asked.get('room');
+const room = crookedSteeple.rooms[Number(number) - 1] ?? greyRoom;
+/** The address of a player's window. */
+const addressOf = (player: Player): string => `?p=${player + 1}${room === greyRoom ? '' : `&room=${number}`}`;
+
 /** Aborted when the page goes away or Vite replaces this file. */
 const leaving = new AbortController();
 const { signal } = leaving;
@@ -25,7 +33,7 @@ function openWindow(player: Player): boolean {
   const { availWidth, availHeight, availLeft = 0, availTop = 0 } = screen as Screen & { availLeft?: number; availTop?: number };
   const width = Math.floor(availWidth / 2);
   const place = `popup,left=${availLeft + player * width},top=${availTop},width=${width},height=${availHeight}`;
-  return window.open(`?p=${player + 1}`, `strange-turn-player-${player + 1}`, place) !== null;
+  return window.open(addressOf(player), `strange-turn-player-${player + 1}`, place) !== null;
 }
 
 function showStart(): void {
@@ -34,11 +42,13 @@ function showStart(): void {
   const begin = (): void => {
     const opened = openWindow(1);
     start.hidden = true;
-    history.replaceState(null, '', '?p=1');
+    history.replaceState(null, '', addressOf(0));
     if (opened) showTip();
     void play(0, opened ? undefined : 'The browser did not let this page open player 2’s window.');
   };
-  start.querySelector('button')!.addEventListener('click', begin, { signal });
+  const button = start.querySelector('button')!;
+  if (room !== greyRoom) button.textContent = `Start “${room.name}”`;
+  button.addEventListener('click', begin, { signal });
 }
 
 /** A page cannot move its own window, so the player is asked to. */
@@ -87,7 +97,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
   const away = `Player ${partner + 1}’s window is closed or hidden. Keep both windows in view.`;
   element('why').textContent = whyWaiting ?? away;
 
-  const scene = await Game.prepare(element('stage'), [greyRoom], signal);
+  const scene = await Game.prepare(element('stage'), [room], signal);
   if (!scene) return;
 
   const link = new LagLink(connect(), now, Math.floor(now()));
@@ -114,7 +124,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
 
   const game = new Game({
     scene,
-    rooms: [greyRoom],
+    rooms: [room],
     link,
     player,
     buttons: () => {
@@ -158,7 +168,7 @@ function showWho(player: Player, partner: Player): void {
   document.title = `${HEROES[player]} - Strange Turn Of Events`;
   const open = element<HTMLAnchorElement>('open-partner');
   open.textContent = `Open player ${partner + 1}’s window`;
-  open.href = `?p=${partner + 1}`;
+  open.href = addressOf(partner);
   // The plain link still works if the browser refuses this as well.
   open.addEventListener('click', (e) => openWindow(partner) && e.preventDefault(), { signal });
 }
@@ -239,6 +249,6 @@ window.addEventListener('pageshow', (e) => {
 import.meta.hot?.accept();
 import.meta.hot?.dispose(() => leaving.abort());
 
-const asked = new URLSearchParams(location.search).get('p');
-if (asked === '1' || asked === '2') void play(asked === '1' ? 0 : 1);
+const player = asked.get('p');
+if (player === '1' || player === '2') void play(player === '1' ? 0 : 1);
 else showStart();

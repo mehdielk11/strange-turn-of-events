@@ -1,5 +1,5 @@
 import type { Vec } from '../math';
-import { isClear, type Box, type Room } from '../room';
+import { crosses, isClear, type Box, type Room } from '../room';
 import { CHAIN_LENGTH, HERO_HALF_HEIGHT, HERO_RADIUS } from '../tuning';
 
 /** What heroes say, by its key. It comes from outside, as the simulation knows nothing of the page. */
@@ -75,25 +75,6 @@ function badNumbers(value: unknown, path = ''): string[] {
 }
 
 const top = (b: Box): number => b.y + b.hh;
-
-/** Whether the straight line from `a` to `b` runs through the box, not only along it. */
-function crosses(a: Vec, b: Vec, { x, y, hw, hh }: Box): boolean {
-  let from = 0;
-  let to = 1;
-  for (const [start, way, half] of [
-    [a.x - x, b.x - a.x, hw],
-    [a.y - y, b.y - a.y, hh],
-  ]) {
-    if (way === 0) {
-      if (Math.abs(start) >= half) return false;
-      continue;
-    }
-    const [one, other] = [(-half - start) / way, (half - start) / way];
-    from = Math.max(from, Math.min(one, other));
-    to = Math.min(to, Math.max(one, other));
-  }
-  return from < to;
-}
 
 /** Whether a hero whose feet are on top of `b` can have the middle in `exit`, without being in a box. */
 function canStandOn(b: Box, exit: Box, solid: Box[]): boolean {

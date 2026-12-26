@@ -1,5 +1,6 @@
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import { crookedSteeple } from '../../src/sim/levels';
+import { solidBoxes, solidIn } from '../../src/sim/props';
 import type { Room } from '../../src/sim/room';
 import { EXIT_TICKS } from '../../src/sim/tuning';
 import { SimWorld, type WorldView } from '../../src/sim/world';
@@ -8,20 +9,34 @@ import { solutions } from './solutions';
 /** How far ahead, in metres, a hero looks for a step or a pit. */
 const AHEAD = 0.6;
 
+/** The highest step that a hero can jump onto, with some to spare. */
+const JUMPS = 1.4;
+
 /**
- * What a hero presses to get to the exit of a plain room, going by what the world looks like now: towards it, jumping
- * where there is a step up or no floor ahead, and still once there.
+ * What a hero presses to get to the exit of one of the first rooms, going by what the world looks like now: towards it,
+ * jumping where there is a step up or no floor ahead, and still once there. Wren holds up her lantern near ghost
+ * platforms, both hold on to a ledge that is too high to jump on and hop up, and Bodkin breaks a floor if the exit is
+ * below.
  */
-export function towardsExit({ heroes, room }: WorldView, hero: 0 | 1, rooms: Room[]): Buttons {
-  const { exit, boxes } = rooms[room];
-  const { pos, grounded } = heroes[hero];
-  const way = exit.x - pos.x;
-  if (Math.abs(way) < exit.hw / 2) return 0;
+export function towardsExit(view: WorldView, hero: 0 | 1, rooms: Room[]): Buttons {
+  const room = rooms[view.room];
+  const { exit } = room;
+  const { pos, vel, grounded, grabbing } = view.heroes[hero];
   const feet = pos.y - 0.5;
+  const boxes = solidBoxes(room, solidIn(room, view));
+  if (hero === 1 && exit.y < pos.y - 1.5 && room.cracked.some((b) => boxes.includes(b) && Math.abs(b.x - pos.x) < b.hw)) return Btn.Skill;
+  const skill = hero === 0 && room.ghosts.some((b) => Math.abs(b.x - pos.x) < 5) ? Btn.Skill : 0;
+
+  const way = exit.x - pos.x;
+  if (Math.abs(way) < exit.hw / 2) return skill;
   const ahead = pos.x + Math.sign(way) * AHEAD;
   const tops = boxes.filter((b) => Math.abs(b.x - ahead) < b.hw && b.y - b.hh < pos.y + 0.5).map((b) => b.y + b.hh - feet);
-  const isFlat = Math.abs(Math.max(...tops)) < 0.1;
-  return (way > 0 ? Btn.Right : Btn.Left) | (grounded && !isFlat ? Btn.Jump : 0);
+  const rise = Math.max(...tops);
+  const direction = way > 0 ? Btn.Right : Btn.Left;
+  if (grabbing) return skill | direction | Btn.Jump;
+  if (!grounded && rise > 0.1 && rise < 1 && vel.y < 1) return skill | direction | Btn.Grab;
+  const jumps = grounded && Math.abs(rise) >= 0.1 && (rise < JUMPS || Math.abs(vel.x) > 3);
+  return skill | direction | (jumps ? Btn.Jump : 0);
 }
 
 /** Steps after which heroes who press nothing stand still. */

@@ -1,12 +1,11 @@
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { Btn, type Buttons } from '../../src/sim/buttons';
-import { pathLength } from '../../src/sim/chainPath';
 import type { Vec } from '../../src/sim/math';
 import { greyRoom } from '../../src/sim/levels/grey';
 import { flatRoom, type Box, type Room } from '../../src/sim/room';
-import { CHAIN_LENGTH, EXIT_TICKS, HERO_HALF_HEIGHT, HERO_RADIUS } from '../../src/sim/tuning';
+import { EXIT_TICKS } from '../../src/sim/tuning';
 import { initSim, SimWorld } from '../../src/sim/world';
-import { block, randomButtons, roomOf } from './helpers';
+import { block, chainLength, depth, randomButtons, roomOf } from './helpers';
 import { solutions } from './solutions';
 
 const { Left, Right, Jump, Brace, Tug, Skill, Reset } = Btn;
@@ -40,22 +39,6 @@ function runUntil(w: SimWorld, done: () => boolean, buttons: () => [Buttons, But
 
 const pos = (w: SimWorld, i: 0 | 1): Vec => w.view().heroes[i].pos;
 const apart = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
-
-function chainLength(w: SimWorld): number {
-  const { heroes, bends } = w.view();
-  return pathLength([heroes[0].pos, ...bends, heroes[1].pos]);
-}
-
-/** How far a hero's outline reaches into the nearest box; negative when clear of all. */
-function depth(p: Vec, boxes: Box[]): number {
-  const nearest = boxes.map((b) =>
-    Math.hypot(
-      Math.max(0, Math.abs(p.x - b.x) - b.hw),
-      Math.max(0, Math.abs(p.y - b.y) - b.hh - HERO_HALF_HEIGHT),
-    ),
-  );
-  return HERO_RADIUS - Math.min(...nearest);
-}
 
 /**
  * A ledge with its edge at x = 0 and its top at y = 0. Bodkin stands on it, `inward` metres from the edge, and Wren
@@ -165,12 +148,14 @@ describe('holding and hanging', () => {
     expect(Math.abs(pos(w, BODKIN).x - start)).toBeLessThan(0.05);
   });
 
-  test("Wren's Skill does nothing", () => {
+  test("Wren's Skill lights her lantern and changes nothing about how she moves", () => {
     const plain = make(flatRoom);
     const skilled = make(flatRoom);
     run(plain, 60, Right);
     run(skilled, 60, Right | Skill);
-    expect(skilled.view()).toEqual(plain.view());
+    expect(skilled.view().heroes[WREN].glowing).toBe(true);
+    const { heroes, ...rest } = plain.view();
+    expect(skilled.view()).toEqual({ ...rest, heroes: [{ ...heroes[WREN], glowing: true }, heroes[BODKIN]] });
   });
 
   test('bracing stops a running hero at once and prevents jumping', () => {

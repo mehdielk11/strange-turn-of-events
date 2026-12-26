@@ -106,7 +106,7 @@ test('incoming messages pass straight through; closing drops what is under way',
 
 test.each<[string, unknown, boolean]>([
   ['hello', { t: 'hello', run: 1, room: 0 }, true],
-  ['inputs', { t: 'inputs', run: 1, last: 3, buttons: [0, 127], ack: 2 }, true],
+  ['inputs', { t: 'inputs', run: 1, last: 3, buttons: [0, 255], ack: 2 }, true],
   ['inputs with a lead', { t: 'inputs', run: 1, last: 3, buttons: [0], ack: 2, lead: -1.5 }, true],
   ['print', { t: 'print', run: 1, tick: 30, value: 0xffffffff }, true],
   ['state', { t: 'state', run: 1, tick: 30, data: new Uint8Array(3) }, true],
@@ -127,7 +127,7 @@ test.each<[string, unknown, boolean]>([
   ['no buttons', { t: 'inputs', run: 1, last: 3, buttons: [], ack: 2 }, false],
   ['more buttons than 20', { t: 'inputs', run: 1, last: 30, buttons: Array(21).fill(0), ack: 2 }, false],
   ['buttons before tick 0', { t: 'inputs', run: 1, last: 1, buttons: [0, 0, 0], ack: 2 }, false],
-  ['an unknown button', { t: 'inputs', run: 1, last: 3, buttons: [128], ack: 2 }, false],
+  ['an unknown button', { t: 'inputs', run: 1, last: 3, buttons: [256], ack: 2 }, false],
   ['half a button', { t: 'inputs', run: 1, last: 3, buttons: [0.5], ack: 2 }, false],
   ['buttons that are no list', { t: 'inputs', run: 1, last: 3, buttons: 'ab', ack: 2 }, false],
   ['a hole in the list', { t: 'inputs', run: 1, last: 3, buttons: Array(2), ack: 2 }, false],

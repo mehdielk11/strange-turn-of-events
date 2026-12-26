@@ -9,7 +9,7 @@ const HEAD_BYTES = 7;
 const HELLO_BYTES = HEAD_BYTES + 1;
 const PRINT_BYTES = HEAD_BYTES + 8;
 const PAUSE_BYTES = HEAD_BYTES + 9;
-/** Without its buttons, of one byte each. */
+/** Without its buttons, of one byte each. All eight bits are in use. */
 const INPUTS_BYTES = HEAD_BYTES + 11;
 /** Without the world. */
 const STATE_BYTES = HEAD_BYTES + 8;

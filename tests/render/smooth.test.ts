@@ -16,7 +16,7 @@ test.each([60, 144, 240])('on a %i Hz screen a hero runs evenly and jumps in a s
   for (const side of d.sides) side.holds(() => 0);
   d.run(500);
   const [a, b] = d.sides;
-  const motion = new Motion(flatRoom.boxes);
+  const motion = new Motion(() => flatRoom.boxes);
   const frames = (count: number) =>
     Array.from({ length: count }, () => {
       d.ms += 1000 / hz;
@@ -49,7 +49,7 @@ function watch(room: Room, ping: number, ms: number, wren: (tick: number) => But
   const [a, b] = d.sides;
   a.holds(wren);
   b.holds(bodkin);
-  const motion = new Motion(room.boxes);
+  const motion = new Motion(() => room.boxes);
   let corrected = false;
   a.onCorrected = (was, is) => {
     corrected ||= was.heroes[0].pos.x !== is.heroes[0].pos.x || was.heroes[0].pos.y !== is.heroes[0].pos.y;
@@ -61,7 +61,7 @@ function watch(room: Room, ping: number, ms: number, wren: (tick: number) => But
     const view = a.world.view();
     const shown = motion.draw(view, a.session.ahead, 1 / 60).heroes[0].pos;
     // A drawing that knows of nothing earlier has nothing to smooth.
-    const real = new Motion(room.boxes).draw(view, a.session.ahead, 1 / 60).heroes[0].pos;
+    const real = new Motion(() => room.boxes).draw(view, a.session.ahead, 1 / 60).heroes[0].pos;
     frames.push({ shown, real, corrected, tick: view.tick });
     corrected = false;
   });

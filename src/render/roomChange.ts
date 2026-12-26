@@ -1,3 +1,4 @@
+import { solidBoxes, solidIn } from '../sim/props';
 import type { Room } from '../sim/room';
 import type { WorldView } from '../sim/world';
 import { Motion } from './motion';
@@ -24,7 +25,7 @@ export class RoomChange {
   private readonly rooms: Room[];
   /** What is shown; null as long as it is not certain where the game begins. */
   private shown: Stay | null = null;
-  private motion = new Motion([]);
+  private motion = new Motion(() => []);
   private light = 0;
   /** The picture of the last frame, and the world as it was then. While the picture stands still they stay as they are. */
   private last: { view: WorldView; world: WorldView } | null = null;
@@ -51,7 +52,8 @@ export class RoomChange {
     const isNew = !this.last || (isLeaving && this.light === 0);
     if (isLeaving && this.light === 0) {
       this.shown = stayOf(world);
-      this.motion = new Motion(this.rooms[world.room].boxes);
+      const room = this.rooms[world.room];
+      this.motion = new Motion((view) => solidBoxes(room, solidIn(room, view)));
     } else if (isHere) {
       if (this.wasAway) this.motion.goOn(this.last!.world, world);
     } else {

@@ -83,7 +83,8 @@ test('a chapter played from room to room gives the same fingerprints in Chrome a
     },
     rooms,
   );
-  expect(visited).toEqual([0, 1, 2, 3, 0, 1, 2, 3]);
+  const all = rooms.map((_, i) => i);
+  expect(visited).toEqual([...all, ...all]);
   expect(ends).toBe(2);
   await page.goto('/grey.html?p=1');
   await page.waitForFunction(() => window.__grey);

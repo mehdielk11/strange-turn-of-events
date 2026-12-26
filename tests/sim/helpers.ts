@@ -1,6 +1,9 @@
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
-import type { Buttons } from '../../src/sim/buttons';
+import { Btn, type Buttons } from '../../src/sim/buttons';
+import { pathLength } from '../../src/sim/chainPath';
+import type { Vec } from '../../src/sim/math';
 import type { Box, Room } from '../../src/sim/room';
+import { HERO_HALF_HEIGHT, HERO_RADIUS } from '../../src/sim/tuning';
 import type { SimWorld } from '../../src/sim/world';
 
 /** A box given by its left edge, right edge, bottom and top. */
@@ -22,8 +25,11 @@ export const roomOf = (boxes: Box[], spawns: Room['spawns'], more: Partial<Room>
   ...more,
 });
 
-/** Seeded generator, so every run of the tests presses the same buttons. */
-export function randomButtons(seed: number): () => [Buttons, Buttons] {
+/** Every button there is. */
+export const ALL = Object.values(Btn).reduce((all, bit) => all | bit, 0);
+
+/** Seeded generator, so every run of the tests presses the same buttons: those of `from`, by default all but Grab. */
+export function randomButtons(seed: number, from: Buttons = ALL & ~Btn.Grab): () => [Buttons, Buttons] {
   let s = seed >>> 0;
   const next = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -32,10 +38,49 @@ export function randomButtons(seed: number): () => [Buttons, Buttons] {
   const held: [Buttons, Buttons] = [0, 0];
   return () => {
     for (const i of [0, 1] as const) {
-      if (next() % 10 === 0) held[i] = next() & 127;
+      if (next() % 10 === 0) held[i] = next() & from;
     }
     return [held[0], held[1]];
   };
+}
+
+export function chainLength(w: SimWorld): number {
+  const { heroes, bends } = w.view();
+  return pathLength([heroes[0].pos, ...bends, heroes[1].pos]);
+}
+
+/** How far a hero's outline reaches into the nearest box; negative when clear of all. */
+export function depth(p: Vec, boxes: Box[]): number {
+  const nearest = boxes.map((b) =>
+    Math.hypot(
+      Math.max(0, Math.abs(p.x - b.x) - b.hw),
+      Math.max(0, Math.abs(p.y - b.y) - b.hh - HERO_HALF_HEIGHT),
+    ),
+  );
+  return HERO_RADIUS - Math.min(...nearest);
+}
+
+/** For how many metres the straight line from `a` to `b` runs inside the box. */
+export function lengthInside(a: Vec, b: Vec, box: Box): number {
+  let [from, to] = [0, 1];
+  for (const [start, way, half] of [
+    [a.x - box.x, b.x - a.x, box.hw],
+    [a.y - box.y, b.y - a.y, box.hh],
+  ]) {
+    if (way === 0 && Math.abs(start) >= half) return 0;
+    if (way === 0) continue;
+    const ends = [(-half - start) / way, (half - start) / way];
+    from = Math.max(from, Math.min(...ends));
+    to = Math.min(to, Math.max(...ends));
+  }
+  return Math.max(0, to - from) * Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+/** For how many metres the chain runs inside one of the boxes, at most. */
+export function chainInside(w: SimWorld, boxes: Box[]): number {
+  const { heroes, bends } = w.view();
+  const path = [heroes[0].pos, ...bends, heroes[1].pos];
+  return Math.max(0, ...path.slice(1).flatMap((p, i) => boxes.map((b) => lengthInside(path[i], p, b))));
 }
 
 /** Things that are not a save of `world`, though some look like one. */
@@ -104,6 +149,12 @@ export function junkSaves(world: SimWorld): { name: string; data: Uint8Array }[]
     { name: 'no word on which corners are active', data: changed((s) => delete s.active) },
     { name: 'too few corners', data: changed((s) => s.active.pop()) },
     { name: 'a corner that is active in words', data: changed((s) => (s.active[0] = 'yes')) },
+    { name: 'no word on which props are solid', data: changed((s) => delete s.solid) },
+    { name: 'a prop that does not exist', data: changed((s) => s.solid.push(true)) },
+    { name: 'a crack in a floor that does not exist', data: changed((s) => s.cracks.push(1)) },
+    { name: 'a bell where there is none', data: changed((s) => (s.bell = { angle: 0, speed: 0, rung: 0, quiet: 0 })) },
+    { name: 'a hero without grip', data: changed((s) => delete s.heroes[0].grip) },
+    { name: 'a safe place without word on the props', data: changed((s) => delete s.safe.solid) },
     { name: 'no safe place', data: changed((s) => (s.safe = null)) },
     { name: 'a safe place for one', data: changed((s) => (s.safe.at = [s.safe.at[0]])) },
     { name: 'a safe place with a corner that does not exist', data: changed((s) => (s.safe.bends = [{ corner: -1, side: 1 }])) },

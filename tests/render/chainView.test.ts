@@ -136,3 +136,16 @@ test('links are laid end to end over the whole path, and slide smoothly over a b
     before = links;
   }
 });
+
+test('a platform that goes soft lets the chain on it fall, and one that is solid again holds it', () => {
+  const platform = block(-3, 3, 0, 0.5);
+  const view = new ChainView([platform]);
+  const ends = [{ x: -1, y: 1 }, { x: 1, y: 1 }];
+  const lowest = (boxes: (typeof platform)[]): number => {
+    let line = view.update(ends, false, 1 / 60, boxes);
+    for (let i = 0; i < 90; i++) line = view.update(ends, false, 1 / 60, boxes);
+    return Math.min(...line.map((p) => p.y));
+  };
+  expect(lowest([platform])).toBeGreaterThan(0.5);
+  expect(lowest([])).toBeLessThan(0);
+});
