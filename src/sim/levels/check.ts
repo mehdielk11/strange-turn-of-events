@@ -34,14 +34,17 @@ export function checkRoom(room: Room, words: Words): string[] {
 
   check(room.name.trim() !== '', 'it has no name');
   check(boxes.length > 0, 'it has no boxes');
-  const sized: [string, Box][] = [
-    ...boxes.map((b, i): [string, Box] => [`box ${i + 1}`, b]),
+  const props: [string, Box][] = [
     ...ghosts.map((b, i): [string, Box] => [`ghost platform ${i + 1}`, b]),
     ...cracked.map((b, i): [string, Box] => [`cracked floor ${i + 1}`, b]),
+    ...(bell ? [['the clapper', bell.clapper] satisfies [string, Box]] : []),
+  ];
+  const sized: [string, Box][] = [
+    ...boxes.map((b, i): [string, Box] => [`box ${i + 1}`, b]),
+    ...props,
     ['the exit', exit],
     ...(chainFrom ? [['chainFrom', chainFrom] satisfies [string, Box]] : []),
     ...bubbles.flatMap(({ when }, i): [string, Box][] => (when === 'start' ? [] : [[`the place of bubble ${i + 1}`, when.inside]])),
-    ...(bell ? [['the clapper', bell.clapper] satisfies [string, Box]] : []),
   ];
   for (const [what, b] of sized) check(b.hw > 0 && b.hh > 0, `${what} has no size`);
   if (bell) check(bell.swings > 0, `the bell rings after ${bell.swings} swings`);
@@ -60,6 +63,10 @@ export function checkRoom(room: Room, words: Words): string[] {
   };
   ghosts.forEach(buried('ghost platform'));
   cracked.forEach(buried('cracked floor'));
+
+  props.forEach(([what, b], i) => {
+    for (const [other, o] of props.slice(i + 1)) check(!overlap(b, o), `${what} and ${other} overlap`);
+  });
 
   const [left, right] = [Math.min(...boxes.map((b) => b.x - b.hw)), Math.max(...boxes.map((b) => b.x + b.hw))];
   const [bottom, ceiling] = [Math.min(...boxes.map((b) => b.y - b.hh)), Math.max(...boxes.map(top))];
@@ -180,6 +187,10 @@ function floorBeside(x: number, y: number, way: -1 | 1, solid: Box[]): number {
 }
 
 const inTenths = (metres: number): number => Math.floor(metres * 10 + 0.5) / 10;
+
+/** Whether two boxes share some room. Those that only touch do not; numbers such as 0.1 are not exact. */
+const overlap = (a: Box, b: Box): boolean =>
+  Math.abs(a.x - b.x) < a.hw + b.hw - 1e-6 && Math.abs(a.y - b.y) < a.hh + b.hh - 1e-6;
 
 const top = (b: Box): number => b.y + b.hh;
 

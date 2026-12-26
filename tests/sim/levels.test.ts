@@ -169,6 +169,10 @@ describe('checking levels', () => {
     ['a ghost platform over a start', (r) => (r.ghosts[0] = block(-5, -3.5, 0.6, 0.9)), /^Wren starts inside ghost platform 1$/],
     ['a ghost platform in the floor', (r) => (r.ghosts[0] = block(-2, 1, -0.5, -0.1)), /^ghost platform 1 is buried in box 1$/],
     ['a cracked floor in the floor', (r) => (r.cracked[0] = block(5, 7, -0.4, 0)), /^cracked floor 1 is buried in box 2$/],
+    ['two ghosts in one place', (r) => r.ghosts.push(block(3.7, 5, 1.3, 1.6)), /^ghost platform 1 and ghost platform 2 overlap$/],
+    ['a ghost in a cracked floor', (r) => (r.ghosts[0] = block(2.5, 3.5, -0.1, 0.2)), /^ghost platform 1 and cracked floor 1 overlap$/],
+    ['two cracked floors in one place', (r) => r.cracked.push(block(3, 4, -0.4, 0)), /^cracked floor 1 and cracked floor 2 overlap$/],
+    ['a clapper in a ghost', (r) => (r.bell!.clapper = block(3, 3.4, 1.2, 1.8)), /^ghost platform 1 and the clapper overlap$/],
     ['too many words', (r) => (r.bubbles[0].words = 'ten'), /^bubble 1 has 10 words, and there must be under ten$/],
     ['a bubble far outside', (r) => (r.bubbles[1].when = { inside: block(40, 41, 0, 2) }), /^the place of bubble 2 is far outside the room$/],
     ['a hint far outside', (r) => (r.hint.y = 30), /^the hint is far outside the room$/],
@@ -205,6 +209,8 @@ describe('checking levels', () => {
     fine((r) => r.boxes.push(block(-5, -4.5, 0, 2), block(-2.5, -2, 0, 2)));
     fine((r) => (r.boxes.splice(0, 1, block(-6, -3.5, -10, 0), block(-3.5, -1, -10, -0.2), block(-1, 2, -10, 0))));
     fine((r) => (r.boxes[2] = block(-6.3, -6, -10, 7.1)));
+    // Props that only touch.
+    fine((r) => (r.ghosts.push(block(3.8, 5, 1.1, 1.4)), r.cracked.splice(0, 1, block(2, 3, -0.3, 0), block(3, 4, -0.3, 0))));
     // Nine words are still allowed.
     fine((r) => (r.bubbles[0].words = 'nine'));
     // A little above the floor, as in all rooms with rounded numbers.
