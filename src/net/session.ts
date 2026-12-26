@@ -114,6 +114,11 @@ export class Session {
     return this.stalled ? 'stalled' : 'playing';
   }
 
+  /** Ticks from the one the world is at to the moment of the last frame, 0 to 1: for drawing between two ticks. */
+  get ahead(): number {
+    return this.stalled ? 1 : this.owed;
+  }
+
   /** Call every animation frame with the buttons held now. They act 2 ticks after the tick the world is at. */
   frame(local: Buttons): void {
     const due = this.takeDueTicks();

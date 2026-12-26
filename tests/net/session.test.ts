@@ -226,3 +226,26 @@ test.each([0, 1] as const)('a corrupted world is repaired within 60 ticks (playe
   expect(d.sides[0].world.prints.get(next)).toBe(d.sides[1].world.prints.get(next));
 });
 
+
+test('ahead tells how far between two ticks a frame falls, and stays at a full tick while stalled', () => {
+  const d = start({}, 3, flatRoom);
+  d.run(500);
+  const [a, b] = d.sides;
+  const shown = () => a.world.tick + a.session.ahead;
+  a.frame();
+  let before = shown();
+  for (const ms of [7, 7, 5, 25, 3, 7]) {
+    d.ms += ms;
+    b.frame();
+    a.frame();
+    expect(shown() - before).toBeCloseTo(ms / FRAME_MS);
+    expect(a.session.ahead).toBeGreaterThanOrEqual(0);
+    expect(a.session.ahead).toBeLessThan(1);
+    before = shown();
+  }
+
+  b.paused = true;
+  d.run(500);
+  expect(a.session.status).toBe('stalled');
+  expect(a.session.ahead).toBe(1);
+});
