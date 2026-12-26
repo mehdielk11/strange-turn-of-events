@@ -6,13 +6,16 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test same-result two-windows",
+    "e2e:speed": "playwright test speed --workers=1"
   },
   "dependencies": {
     "@dimforge/rapier2d-deterministic-compat": "0.21.0",
     "pixi.js": "8.24.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "typescript": "7.1.2",
     "vite": "8.4.6",

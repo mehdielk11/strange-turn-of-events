@@ -1,0 +1,77 @@
+import type { Session } from '../net/session';
+import { INPUT_DELAY } from '../net/tuning';
+import type { Buttons } from '../sim/buttons';
+import { greyRoom } from '../sim/room';
+import { DT } from '../sim/tuning';
+import { SimWorld, type WorldView } from '../sim/world';
+
+/** Wren's and Bodkin's buttons, one pair per tick. */
+export type Script = readonly (readonly [Buttons, Buttons])[];
+
+/** What the checks in `e2e` use. It exists in development only, once the game in this window has started. */
+export type Grey = {
+  /** Plays a script in a fresh world and returns its fingerprint. `each` sees that world after every tick. */
+  run(script: Script, each?: (world: SimWorld, tick: number) => void): number;
+  readonly stats: Session['stats'];
+  readonly view: WorldView;
+  /** Fingerprints of this run by tick, each taken when nothing before that tick could change any more. */
+  readonly prints: ReadonlyMap<number, number>;
+  /** This window's player presses their half of the script from tick `from` of this run on. The keys no longer count. */
+  press(script: Script, from: number): void;
+};
+
+declare global {
+  interface Window {
+    __grey?: Grey;
+  }
+}
+
+/** Sets `window.__grey`. Returns what to call every frame in place of `session.frame`. */
+export function addTestHook(session: Session, world: SimWorld, player: 0 | 1): Session['frame'] {
+  let run = session['run'];
+  const prints = new Map<number, number>();
+  let playing: { script: Script; from: number } | null = null;
+  let last: number | null = null;
+
+  window.__grey = {
+    run: runScript,
+    stats: session.stats,
+    prints,
+    get view() {
+      return world.view();
+    },
+    press: (script, from) => {
+      playing = { script, from };
+    },
+  };
+
+  return (local, at = performance.timeOrigin + performance.now()) => {
+    const since = last ?? at;
+    last = at;
+    // All ticks that run in one call get the same buttons. In parts shorter than a tick, each tick gets its own.
+    const parts = playing ? Math.floor((at - since) / (DT * 1000)) + 1 : 1;
+    for (let i = 1; i <= parts; i++) {
+      const buttons = playing ? (playing.script[session['run'].tick + INPUT_DELAY - playing.from]?.[player] ?? 0) : local;
+      session.frame(buttons, since + ((at - since) * i) / parts);
+    }
+
+    if (run !== session['run']) {
+      prints.clear();
+      playing = null;
+    }
+    run = session['run'];
+    // The first one stays: after a repair the session has the partner's.
+    for (const [tick, print] of run.prints) if (!prints.has(tick)) prints.set(tick, print);
+  };
+}
+
+export function runScript(script: Script, each?: (world: SimWorld, tick: number) => void): number {
+  const world = new SimWorld(greyRoom);
+  script.forEach(([wren, bodkin], i) => {
+    world.step([wren, bodkin]);
+    each?.(world, i + 1);
+  });
+  const print = world.fingerprint();
+  world.dispose();
+  return print;
+}

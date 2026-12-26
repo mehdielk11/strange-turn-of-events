@@ -11,6 +11,9 @@ import { PartnerWindow, type Lag } from './partnerWindow';
 import { warmUp } from './warmUp';
 import { Win } from './win';
 
+/** For the browser checks. Not in the published game. */
+const testHook = import.meta.env.DEV ? await import('./testHook') : null;
+
 type Player = 0 | 1;
 
 const HEROES = ['Wren', 'Bodkin'] as const;
@@ -129,6 +132,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
   window.addEventListener('blur', () => other.tell(false, 0), { signal: playing.signal });
 
   const showNumbers = numbersFor(session);
+  const runFrame = testHook?.addTestHook(session, world, player) ?? session.frame.bind(session);
   let last = performance.now();
   const frame = (time: number): void => {
     request = requestAnimationFrame(frame);
@@ -148,7 +152,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
 
     tell();
     const { replayed } = session.stats;
-    session.frame(keyboard.read(player) | other.read(), performance.timeOrigin + time);
+    runFrame(keyboard.read(player) | other.read(), performance.timeOrigin + time);
     delivery.pump();
     const view = world.view();
     scene.draw(motion.draw(view, session.ahead, session.stats.replayed > replayed, dt), dt);
