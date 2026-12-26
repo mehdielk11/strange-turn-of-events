@@ -606,12 +606,13 @@ export class SimWorld {
   private setVelocities(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): void {
     const { heroes } = this.state;
     const now = this.look(buttons, at, grounded);
-    const { v, contacts, toward, walls, taut } = now;
+    const { v, contacts, toward, along, walls, taut } = now;
 
     // What both hold on to comes first: a tug or a climb depends on whether the partner stands firm.
+    // A chain that leads down or to the side holds nobody up, however firmly the partner stands.
     const helped = ([0, 1] as const).map((i) => {
       const partner = heroes[i === 0 ? 1 : 0];
-      return taut && (isAnchor(partner) || partner.heavy);
+      return taut && along[i].y > T.GRAB_HELP_UP && (isAnchor(partner) || partner.heavy);
     });
     for (const i of [0, 1] as const) {
       takeStance(heroes[i], buttons[i], grounded[i], feetTouch(contacts[i]));

@@ -87,6 +87,8 @@ export const HOP_AWAY_SPEED = 3.5;
 export const HOP_GRIP_TICKS = 30;
 /** Steps after a jump off a wall in which the hands do not catch. */
 export const GRAB_WAIT_TICKS = 12;
+/** The hands catch higher than they last held only while a taut chain leads up at least this steeply: 1 is straight up. */
+export const GRAB_HELP_UP = 0.5;
 
 // Glow.
 /** Ghost platforms are solid when any part of them is this near to the middle of a glowing Wren. */

@@ -3,7 +3,7 @@ import { Btn, type Buttons } from '../../src/sim/buttons';
 import type { Vec } from '../../src/sim/math';
 import type { Room } from '../../src/sim/room';
 import { initSim, SimWorld } from '../../src/sim/world';
-import { block, chainLength, depth, randomButtons, roomOf } from './helpers';
+import { ALL, block, chainLength, depth, randomButtons, roomOf } from './helpers';
 import { apart, BODKIN, copyOf, hero, make, pos, run, runUntil, WREN } from './play';
 
 const { Left, Right, Jump, Brace, Tug, Skill, Grab } = Btn;
@@ -281,6 +281,116 @@ test('nobody gains height by grabbing and hopping along one wall or between two'
   expect(hops).toBeGreaterThan(500);
   expect(best).toBeGreaterThan(1.9);
 }, 30_000);
+
+/** The highest that Wren's feet get when both press what `play` says, and whether she ever stood higher than the floor. */
+function together(room: Room, ticks: number, play: (w: SimWorld) => [Buttons, Buttons]): { top: number; holds: number; stood: boolean } {
+  const w = new SimWorld([room]);
+  let [top, holds, stood] = [0, 0, false];
+  for (let i = 0; i < ticks; i++) {
+    const held = hero(w, WREN).grabbing;
+    w.step(play(w));
+    const { pos: at, grabbing, grounded } = hero(w, WREN);
+    if (grabbing && !held) holds++;
+    if (grounded && at.y > 1) stood = true;
+    top = Math.max(top, at.y - 0.5);
+  }
+  w.dispose();
+  return { top, holds, stood };
+}
+
+/**
+ * Wren jumps at the wall on the right and holds on. Bodkin walks away until the chain is taut and stands `firm`. She hops,
+ * he steps back in for `slack` steps, and she grabs again `up` steps later: over and over.
+ */
+function pairPlay(firm: Buttons, jump: number, up: number, slack: number, stay: number): (w: SimWorld) => [Buttons, Buttons] {
+  let phase: 'start' | 'jump' | 'hold' | 'hop' = 'start';
+  let t = 0;
+  return (w) => {
+    const { heroes, taut } = w.view();
+    const [wren, bodkin] = heroes;
+    const isFirm = bodkin.bracing || bodkin.heavy || bodkin.grabbing;
+    const next = (to: typeof phase): void => void ([phase, t] = [to, 0]);
+    t++;
+    if (phase === 'start' && t > 15) next('jump');
+    if (phase === 'jump' && t > jump && wren.grabbing) next('hold');
+    if (phase === 'hop' && t > up && wren.grabbing) next('hold');
+    if (phase === 'hold' && taut && isFirm) next('hop');
+    const away = taut ? firm : Left | (firm & Grab);
+    if (phase === 'start') return [0, Left];
+    if (phase === 'jump') return [Right | (t < jump ? Jump : Grab), taut ? 0 : Left];
+    if (phase === 'hold') return [Right | Grab, away];
+    return [Right | (t === 0 ? Grab | Jump : t < up ? 0 : Grab), t < stay ? firm : t < stay + slack ? Right : 0];
+  };
+}
+
+/** A wall on the right with its face at x = 0 and that high; and one on the left, if Bodkin is to hold on there. */
+const climbed = (height: number, width = 0): Room =>
+  roomOf(
+    [block(-20, 5, -1, 0), block(0, 4, 0, height), ...(width > 0 ? [block(-width - 1, -width, 0, 10)] : [])],
+    [{ x: -0.3, y: 0.5 }, { x: -4, y: 0.5 }],
+  );
+
+const partners: [string, Buttons, number][] = [
+  ['braces', Brace, 0],
+  ['is Heavy', Skill, 0],
+  ['holds on to the opposite wall', Grab | Left, 5.35],
+];
+
+test.each(partners)('nobody climbs a bare wall by hopping while the partner below %s', (_, firm, width) => {
+  let holds = 0;
+  for (const height of [20, 2.4]) {
+    const room = climbed(height, width);
+    for (const jump of [16, 19]) {
+      for (const up of [9, 13]) {
+        for (const slack of [4, 6, 8, 10]) {
+          for (const stay of [1, 3]) {
+            const run = together(room, 270, pairPlay(firm, jump, up, slack, stay));
+            const name = `wall of ${height} m, ${jump}, ${up}, ${slack}, ${stay}`;
+            expect(run.top, name).toBeLessThan(2.3);
+            expect(run.stood, name).toBe(false);
+            holds += run.holds;
+          }
+        }
+      }
+    }
+  }
+  // They did hop and catch the wall again, and not only once each.
+  expect(holds).toBeGreaterThan(2 * 64);
+}, 30_000);
+
+test('nobody climbs a bare wall when both press anything', () => {
+  let holds = 0;
+  for (const width of [0, 1.3, 3, 5.35]) {
+    const room = climbed(20, width);
+    for (let seed = 1; seed <= 30; seed++) {
+      const buttons = randomButtons(seed, ALL & ~Btn.Reset);
+      const eager = seed % 4;
+      // Every other pair keeps to the wall and grabs whenever it can.
+      const run = together(room, 900, () => {
+        const [wren, bodkin] = buttons();
+        return [eager > 1 ? (wren | Right) & ~(Left | Skill) : wren, eager % 2 ? bodkin & ~Jump : bodkin];
+      });
+      expect(run.top, `${width} m wide, seed ${seed}`).toBeLessThan(2.4);
+      holds += run.holds;
+    }
+  }
+  expect(holds).toBeGreaterThan(500);
+}, 30_000);
+
+test('who climbs the chain can hold on higher than before', () => {
+  // Bodkin stands on top of the wall, and Wren hangs down along it.
+  const w = make(roomOf([block(0, 4, -1, 6), block(-10, 0, -9, -8)], [{ x: -0.3, y: 6 }, { x: 0.6, y: 6.5 }]));
+  run(w, 90, Left, Brace);
+  run(w, 60, Right, Brace);
+  run(w, 5, Grab, Brace);
+  const low = pos(w, WREN).y;
+  expect(hero(w, WREN).grabbing).toBe(true);
+  expect(low).toBeLessThan(2.5);
+  run(w, 100, Tug, Brace);
+  run(w, 5, Grab, Brace);
+  expect(hero(w, WREN).grabbing).toBe(true);
+  expect(pos(w, WREN).y).toBeGreaterThan(low + 3);
+});
 
 test('a ledge that no jump reaches can be got onto by grabbing its edge and hopping', () => {
   const room = roomOf([block(-10, 0, -1, 0), block(0, 5, -1, 1.9)], [{ x: -0.4, y: 0.5 }, { x: -1.5, y: 0.5 }]);
