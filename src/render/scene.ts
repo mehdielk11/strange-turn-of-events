@@ -5,6 +5,7 @@ import { CHAIN_LENGTH } from '../sim/tuning';
 import type { HeroView, WorldView } from '../sim/world';
 import { Camera } from './camera';
 import { ChainView, LINKS, layLinks } from './chainView';
+import type { Picture } from './roomChange';
 
 /** Shapes are drawn at this many pixels per metre and scaled to the camera's zoom. On the screen, y points down. */
 const PX = 100;
@@ -21,7 +22,7 @@ const COLOR = {
   light: 0xf6f3ea,
   chain: 0xaab4c3,
   tight: 0xffe3a0,
-  flag: 0x7bd88f,
+  exit: 0x7bd88f,
 };
 
 const LINK_LENGTH = (CHAIN_LENGTH / LINKS) * PX;
@@ -32,24 +33,31 @@ const TURN_TIME = 0.08;
 /** A hero slower than this, in m/s, goes on facing the way it did. */
 const FACING_SPEED = 0.3;
 
+/** What is ready of each room before the heroes come into it. `chain` hangs between the places where they start. */
+type Ready = { room: Room; picture: Container; chain: ChainView };
+/** The room that is shown. What moves is made anew whenever the heroes come into it. */
+type Place = { room: Room; picture: Container; camera: Camera; chainView: ChainView };
+
 /** Draws the room, the heroes and the chain. */
 export class Scene {
   private readonly app: Application;
   private readonly host: HTMLElement;
-  private readonly camera: Camera;
-  private readonly chainView: ChainView;
+  private readonly rooms: Ready[];
+  private place: Place;
   private readonly world = new Container();
   private readonly chainLine = new Graphics();
   private readonly links = Array.from({ length: LINKS }, (_, i) => new LinkArt(i % 2 === 0));
   private readonly heroes = [new HeroArt('Wren'), new HeroArt('Bodkin')];
-  private readonly flagText = text('Meet here', COLOR.flag);
-  private readonly flagTop: Vec;
+  private readonly exitText = text('Meet here', COLOR.exit);
+  /** Over everything, when it is not quite light. */
+  private readonly dark = new Graphics().rect(0, 0, 1, 1).fill(COLOR.back);
 
-  static async create(host: HTMLElement, room: Room): Promise<Scene> {
+  /** For all rooms of a chapter: once it is there, going from one to another takes no time. */
+  static async create(host: HTMLElement, rooms: Room[]): Promise<Scene> {
     const app = new Application();
     await app.init({ background: COLOR.back, antialias: true, autoDensity: true, autoStart: false });
     host.append(app.canvas);
-    return new Scene(app, host, room);
+    return new Scene(app, host, rooms);
   }
 
   /** Makes and drops an empty picture. */
@@ -60,30 +68,50 @@ export class Scene {
     app.destroy({ removeView: true });
   }
 
-  private constructor(app: Application, host: HTMLElement, room: Room) {
+  private constructor(app: Application, host: HTMLElement, rooms: Room[]) {
     this.app = app;
     this.host = host;
-    this.camera = new Camera(room);
-    this.chainView = new ChainView(room.boxes);
-    this.flagTop = { x: room.flag.x, y: room.flag.y + room.flag.hh };
+    this.rooms = rooms.map((room) => {
+      const picture = new Container({ visible: false });
+      picture.addChild(drawGrid(room), drawExit(room.exit), drawBoxes(room.boxes));
+      const chain = new ChainView(room.boxes);
+      chain.update(room.spawns, false, 0);
+      return { room, picture, chain };
+    });
+    this.place = this.placeIn(0);
     this.world.addChild(
-      drawGrid(room),
-      drawFlag(room.flag),
-      drawBoxes(room.boxes),
+      ...this.rooms.map((r) => r.picture),
       ...this.heroes.map((h) => h.figure),
       this.chainLine,
       ...this.links.map((l) => l.shape),
       ...this.heroes.map((h) => h.cuff),
     );
-    app.stage.addChild(this.world, this.flagText, ...this.heroes.map((h) => h.name));
+    app.stage.addChild(this.world, this.exitText, ...this.heroes.map((h) => h.name), this.dark);
+    // Pixi prepares a shape when it is first drawn: now, and not in the middle of play. It keeps it for as long as the
+    // shape is part of the picture, seen or not.
+    for (const { picture } of this.rooms) {
+      picture.visible = true;
+      app.render();
+      picture.visible = false;
+    }
+  }
+
+  private placeIn(n: number): Place {
+    const { room, picture, chain } = this.rooms[n];
+    return { room, picture, camera: new Camera(room), chainView: chain.copy() };
   }
 
   /** `dt` is the time since the last frame, in seconds. */
-  draw(v: WorldView, dt: number): void {
+  draw({ view: v, light, isNew }: Picture, dt: number): void {
+    if (isNew) {
+      this.place.picture.visible = false;
+      this.place = this.placeIn(v.room);
+      this.place.picture.visible = true;
+    }
     const { width, height } = this.fitToHost();
     if (width === 0 || height === 0) return;
     const [wren, bodkin] = v.heroes;
-    const shot = this.camera.follow([wren.pos, bodkin.pos], width, height, dt);
+    const shot = this.place.camera.follow([wren.pos, bodkin.pos], width, height, dt);
     const onScreen = (p: Vec): Vec => ({
       x: width / 2 + (p.x - shot.x) * shot.zoom,
       y: height / 2 - (p.y - shot.y) * shot.zoom,
@@ -94,6 +122,9 @@ export class Scene {
     this.drawChain([wren.pos, ...v.bends, bodkin.pos], v.taut, dt);
     this.heroes.forEach((art, i) => art.pose(v.heroes[i], dt));
     this.placeNames(v, onScreen);
+    this.dark.visible = light < 1;
+    this.dark.alpha = 1 - light;
+    this.dark.scale.set(width, height);
     this.app.render();
   }
 
@@ -114,8 +145,9 @@ export class Scene {
   }
 
   private drawChain(points: Vec[], taut: boolean, dt: number): void {
-    const line = this.chainView.update(points, taut, dt);
-    const { tightness } = this.chainView;
+    const { chainView } = this.place;
+    const line = chainView.update(points, taut, dt);
+    const { tightness } = chainView;
     this.chainLine.clear();
     line.forEach((p, i) => (i === 0 ? this.chainLine.moveTo(p.x * PX, -p.y * PX) : this.chainLine.lineTo(p.x * PX, -p.y * PX)));
     // A glow when tight, over a dark thread that leads round corners which the stiff links cut.
@@ -139,9 +171,10 @@ export class Scene {
     });
     const [upper, lower] = v.heroes[0].pos.y >= v.heroes[1].pos.y ? names : [names[1], names[0]];
     raise(upper, lower);
-    this.flagText.position.copyFrom(onScreen({ x: this.flagTop.x, y: this.flagTop.y + 0.12 }));
-    raise(this.flagText, lower);
-    raise(this.flagText, upper);
+    const { exit } = this.place.room;
+    this.exitText.position.copyFrom(onScreen({ x: exit.x, y: exit.y + exit.hh + 0.12 }));
+    raise(this.exitText, lower);
+    raise(this.exitText, upper);
   }
 }
 
@@ -267,17 +300,17 @@ function drawGrid(room: Room): Graphics {
   return g.stroke({ width: 2, color: COLOR.grid });
 }
 
-/** The pole stands in the middle of the place where both heroes must be. */
-function drawFlag(flag: Box): Graphics {
-  const [x, top, bottom] = [flag.x * PX, -(flag.y + flag.hh) * PX, -(flag.y - flag.hh) * PX];
-  const hw = flag.hw * PX;
+/** The place where both heroes must be, with a flag in the middle. */
+function drawExit(exit: Box): Graphics {
+  const [x, top, bottom] = [exit.x * PX, -(exit.y + exit.hh) * PX, -(exit.y - exit.hh) * PX];
+  const hw = exit.hw * PX;
   return new Graphics()
     .rect(x - hw, top, hw * 2, bottom - top)
-    .fill({ color: COLOR.flag, alpha: 0.22 })
+    .fill({ color: COLOR.exit, alpha: 0.22 })
     .rect(x - 3, top, 6, bottom - top)
     .fill(COLOR.light)
     .poly([x + 3, top + 4, x + 62, top + 24, x + 3, top + 44])
-    .fill(COLOR.flag);
+    .fill(COLOR.exit);
 }
 
 function text(words: string, color: number): Text {

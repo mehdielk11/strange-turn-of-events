@@ -1,9 +1,10 @@
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import { fingerprint } from '../../src/sim/math';
-import { flatRoom, greyRoom, type Box, type Room } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
+import { flatRoom, type Box, type Room } from '../../src/sim/room';
 import { initSim, SimWorld } from '../../src/sim/world';
-import { block, junkSaves, randomButtons } from './helpers';
+import { block, junkSaves, randomButtons, roomOf } from './helpers';
 
 beforeAll(initSim);
 
@@ -13,7 +14,7 @@ afterEach(() => {
 });
 
 function make(room: Room): SimWorld {
-  const w = new SimWorld(room);
+  const w = new SimWorld([room]);
   worlds.push(w);
   return w;
 }
@@ -31,14 +32,7 @@ function settled(room: Room = flatRoom): SimWorld {
   return w;
 }
 
-function testRoom(boxes: Box[], spawnX: number, spawnY: number): Room {
-  return {
-    boxes,
-    spawns: [{ x: spawnX, y: spawnY }, { x: spawnX, y: spawnY }],
-    flag: block(100, 101, 0, 1),
-    fallY: -8,
-  };
-}
+const testRoom = (boxes: Box[], x: number, y: number): Room => roomOf(boxes, [{ x, y }, { x, y }], { fallY: -8 });
 
 /** Walls and ledges that keep randomly driven heroes in play and bumping into things. */
 const pen = testRoom(

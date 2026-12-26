@@ -474,17 +474,17 @@ test('buttons are not queued behind a slow line, and hellos do not pile up', asy
   expect(heard('inputs')).toBe(1);
 
   // A session says hello with every frame until it is answered; a new run is news at once.
-  for (let ms = 0; ms < 1000; ms += 16) (link.send({ t: 'hello', run: 7 }), await pass(16));
+  for (let ms = 0; ms < 1000; ms += 16) (link.send({ t: 'hello', run: 7, room: 0 }), await pass(16));
   expect(heard('hello')).toBeGreaterThanOrEqual(8);
   expect(heard('hello')).toBeLessThanOrEqual(10);
-  link.send({ t: 'hello', run: 8 });
+  link.send({ t: 'hello', run: 8, room: 0 });
   await pass(1);
-  expect(b.heard.at(-1)).toEqual({ t: 'hello', run: 8 });
+  expect(b.heard.at(-1)).toEqual({ t: 'hello', run: 8, room: 0 });
 
   expect(() => link.send({ t: 'state', run: 1, tick: 30, data: new Uint8Array(2 ** 20 + 1) })).toThrow('too large');
   // Nothing can be sent any more, which must not trouble a game that has not heard yet.
   a.client.leave();
-  for (const m of [inputs, { t: 'hello', run: 9 } as const]) link.send(m);
+  for (const m of [inputs, { t: 'hello', run: 9, room: 0 } as const]) link.send(m);
 });
 
 test('two hidden pages, whose timers run once a second, keep each other', async () => {

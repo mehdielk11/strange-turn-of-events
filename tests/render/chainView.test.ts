@@ -115,6 +115,17 @@ test('when the heroes are put elsewhere the chain is there at once, already hang
   expect(lowest(path)).toBeLessThan(5 - 1.4);
 });
 
+test('a copy hangs as the chain did, and neither moves the other', () => {
+  const ends = [{ x: 0, y: 0 }, { x: 3, y: 0 }];
+  const view = new ChainView([block(-5, 5, -3, -1)]);
+  const hung = view.update(ends, false, 0);
+  const copy = view.copy();
+  expect(copy.update(ends, false, 0)).toEqual(hung);
+  const swung = settle(copy, [{ x: 1, y: 0 }, { x: 3, y: 1 }], false, 1);
+  expect(distance(middle(swung), middle(hung))).toBeGreaterThan(0.3);
+  expect(view.update(ends, false, 0)).toEqual(hung);
+});
+
 test('links are laid end to end over the whole path, and slide smoothly over a bend', () => {
   let before = layLinks([{ x: 0, y: 0 }, { x: 0, y: 2 }, { x: 0, y: 2 }, { x: 3, y: 2 }], 25);
   expect(before[0]).toMatchObject({ x: 0, y: 0.1 });

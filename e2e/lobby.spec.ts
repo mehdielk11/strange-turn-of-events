@@ -1,8 +1,9 @@
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import type {} from '../src/app/testHook';
-import { greyRoom } from '../src/sim/room';
-import type { SimWorld } from '../src/sim/world';
-import { solutions } from '../tests/sim/solutions';
+import { crookedSteeple } from '../src/sim/levels';
+import { greyRoom } from '../src/sim/levels/grey';
+import { initSim, type SimWorld } from '../src/sim/world';
+import { throughChapter, walkThrough } from '../tests/sim/walk';
 import { address, expectConnected, openGame, press, printsOf, tickOf, watchErrors, type Windows } from './helpers';
 import { expectReadable, look } from './looks';
 import { Network } from './network';
@@ -89,6 +90,11 @@ async function getReady(pages: Windows): Promise<void> {
   for (const page of pages) await isPlaying(page);
 }
 
+const roomOf = (page: Page): Promise<number> => page.evaluate(() => window.__grey!.view.room);
+const SAVED = `strange-turn-room-${crookedSteeple.id}`;
+const savedBy = (page: Page): Promise<string | null> => page.evaluate((key) => localStorage.getItem(key), SAVED);
+const saveIn = (page: Page, room: string): Promise<void> => page.evaluate(([key, room]) => localStorage.setItem(key, room), [SAVED, room] as const);
+
 const xOf = (page: Page, hero: 0 | 1): Promise<number> => page.evaluate((hero) => window.__grey!.view.heroes[hero].pos.x, hero);
 
 /** Both have come to the same fingerprints, and in the same game. */
@@ -148,6 +154,8 @@ test('create, copy link, join, choose heroes, ready, play: under 60 s and by key
   await expect(taken).toHaveAttribute('aria-disabled', 'true');
   await tabTo(bodkin, 'Bodkin');
   await bodkin.keyboard.press('Enter');
+  // Before that, Ready does nothing. What Wren sees next does not tell.
+  await expect(bodkin.getByRole('button', { name: 'Bodkin' })).toHaveAttribute('aria-pressed', 'true');
   await expect(title(wren)).toHaveText('Press Ready when you are');
   await expectReadable(wren, 'heroes chosen');
   for (const page of [wren, bodkin]) {
@@ -166,7 +174,7 @@ test('create, copy link, join, choose heroes, ready, play: under 60 s and by key
   // Each has the whole keyboard, and moves the own hero alone.
   await expect(says(wren, 'You are Wren')).toBeVisible();
   await expect(says(bodkin, 'You are Bodkin')).toBeVisible();
-  const [w, b] = greyRoom.spawns.map(({ x }) => x);
+  const [w, b] = crookedSteeple.rooms[0].spawns.map(({ x }) => x);
   await bodkin.keyboard.down('ArrowRight');
   await expect.poll(() => xOf(wren, 1)).toBeGreaterThan(b + 1);
   await bodkin.keyboard.up('ArrowRight');
@@ -601,10 +609,12 @@ test.describe(() => {
   }
 });
 
-test('after the win both have to ask for another game, and both worlds begin again together', async ({ pages }) => {
+test('after the last room both have to ask for another game, and both worlds begin again in the first', async ({ pages }) => {
+  await initSim();
   await meet(pages);
-  await press(pages, [...solutions.crossGap, ...solutions.bellLift]);
-  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 40_000 });
+  await press(pages, throughChapter());
+  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 60_000 });
+  for (const page of pages) expect(await savedBy(page)).toBe(String(crookedSteeple.rooms.length - 1));
   await expectReadable(pages[0], 'won');
   for (const page of pages) await expect(page.getByRole('button', { name: 'Back to start' })).toBeVisible();
   const flag = await xOf(pages[0], 0);
@@ -615,12 +625,58 @@ test('after the win both have to ask for another game, and both worlds begin aga
   await click(pages[1], 'Play again');
   for (const page of pages) {
     await expect(says(page, 'You made it!')).toBeHidden();
-    await expect.poll(() => xOf(page, 0)).toBeCloseTo(greyRoom.spawns[0].x, 1);
+    expect(await roomOf(page)).toBe(0);
+    await expect.poll(() => xOf(page, 0)).toBeCloseTo(crookedSteeple.rooms[0].spawns[0].x, 1);
+    await expect.poll(() => savedBy(page)).toBe('0');
   }
   // Nobody is still asking: the next reset would need both again.
   await pages[0].keyboard.down('d');
-  await expect.poll(() => xOf(pages[1], 0)).toBeGreaterThan(greyRoom.spawns[0].x + 1);
+  await expect.poll(() => xOf(pages[1], 0)).toBeGreaterThan(crookedSteeple.rooms[0].spawns[0].x + 1);
   await pages[0].keyboard.up('d');
+  await expectSamePrints(pages);
+});
+
+test('a pair begins in the lower of the two saved rooms, and after a reload in the room that it was in', async ({ pages }) => {
+  await initSim();
+  const [wren, bodkin] = pages;
+  const link = await makeRoom(wren);
+  await bodkin.goto(link);
+  await saveIn(wren, '3');
+  await saveIn(bodkin, '1');
+  await click(bodkin, 'Join');
+  await getReady(pages);
+  for (const page of pages) expect(await roomOf(page)).toBe(1);
+  expect(await savedBy(wren), 'a friend who is not so far takes nothing away').toBe('3');
+
+  await press(pages, walkThrough(crookedSteeple.rooms, 1, 2));
+  for (const page of pages) await expect.poll(() => roomOf(page), { timeout: 20_000 }).toBe(2);
+  await expect.poll(() => savedBy(bodkin)).toBe('2');
+  await wren.keyboard.down('d');
+  await expect.poll(() => xOf(bodkin, 0)).toBeGreaterThan(crookedSteeple.rooms[2].spawns[0].x + 1);
+  await wren.keyboard.up('d');
+
+  // Whoever of the two it is.
+  for (const page of pages) {
+    const before = await tickOf(page);
+    await page.reload();
+    for (const p of pages) await isPlaying(p);
+    for (const p of pages) {
+      expect(await tickOf(p)).toBeLessThan(before);
+      expect(await roomOf(p)).toBe(2);
+      expect(await xOf(p, 0)).toBeCloseTo(crookedSteeple.rooms[2].spawns[0].x, 1);
+    }
+    await expectSamePrints(pages);
+  }
+});
+
+test('a damaged saved room is the first one', async ({ pages }) => {
+  const link = await makeRoom(pages[0]);
+  await pages[1].goto(link);
+  await saveIn(pages[0], '99');
+  await saveIn(pages[1], '{"room":2}');
+  await click(pages[1], 'Join');
+  await getReady(pages);
+  for (const page of pages) expect(await roomOf(page)).toBe(0);
   await expectSamePrints(pages);
 });
 

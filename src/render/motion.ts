@@ -58,6 +58,13 @@ export class Motion {
     this.last = is;
   }
 
+  /** The world was drawn as `was` and not for a while since, and is `is` now. Slides from there, as if it was corrected. */
+  goOn(was: WorldView, is: WorldView): void {
+    this.missed = null;
+    this.jumped = false;
+    this.correct(was, is);
+  }
+
   /** `ahead` is the time since the world's tick, in ticks. */
   draw(world: WorldView, ahead: number, dt: number): WorldView {
     for (const o of this.offsets) slide(o, dt);

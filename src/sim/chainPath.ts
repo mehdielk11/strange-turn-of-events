@@ -5,22 +5,31 @@ import { CHAIN_CLEARANCE, MAX_BENDS } from './tuning';
 /** A corner the chain is wrapped round, as an index into the corners. Side 1 turns left there going from end 0 to end 1. */
 export type Bend = { corner: number; side: 1 | -1 };
 
-/** Every box corner, pushed a little outward, except those that end up inside another box. */
-export function cornersOf(boxes: Box[]): Vec[] {
-  const corners: Vec[] = [];
-  for (const b of boxes) {
+/** A place where the chain can bend. `box` is what it is a corner of, as an index into the boxes followed by the props. */
+export type Corner = Vec & { box: number };
+
+/**
+ * Every corner of the boxes and the props, pushed a little outward, except those that end up inside a box. The list is
+ * the same for as long as the room lasts, as bends are numbers in it. Props come and go: which of their corners there
+ * are at the moment is for `active` to say.
+ *
+ * `turns` is that of the room: the order goes with the boxes as they turn.
+ */
+export function cornersOf(boxes: Box[], props: Box[] = [], turns = 0): Corner[] {
+  return [...boxes, ...props].flatMap((b, box) => {
     const hw = b.hw + CHAIN_CLEARANCE;
     const hh = b.hh + CHAIN_CLEARANCE;
-    for (const c of [
-      { x: b.x - hw, y: b.y - hh },
-      { x: b.x + hw, y: b.y - hh },
-      { x: b.x + hw, y: b.y + hh },
-      { x: b.x - hw, y: b.y + hh },
-    ]) {
-      if (!boxes.some((o) => Math.abs(c.x - o.x) < o.hw && Math.abs(c.y - o.y) < o.hh)) corners.push(c);
-    }
-  }
-  return corners;
+    const round = [
+      { x: b.x - hw, y: b.y - hh, box },
+      { x: b.x + hw, y: b.y - hh, box },
+      { x: b.x + hw, y: b.y + hh, box },
+      { x: b.x - hw, y: b.y + hh, box },
+    ];
+    // A turn clockwise takes each corner to the place of the one before it.
+    return round
+      .map((_, i) => round[(i + 4 - turns) % 4])
+      .filter((c) => !boxes.some((o) => Math.abs(c.x - o.x) < o.hw && Math.abs(c.y - o.y) < o.hh));
+  });
 }
 
 /**
@@ -47,7 +56,7 @@ const flipped = (bends: Bend[]): Bend[] =>
  * A corner it just touches counts as a bend, and a bend goes only once the chain has turned past it.
  * So no other corner is ever exactly on the chain, and it is always clear which side of each one the chain is.
  */
-function moveEnd(bends: Bend[], corners: Vec[], partner: Vec, from: Vec, to: Vec): Bend[] {
+function moveEnd(bends: Bend[], corners: Vec[], partner: Vec, from: Vec, to: Vec, active?: readonly boolean[]): Bend[] {
   const path = bends.slice();
   const pivotAt = (i: number): Vec => (i < 0 ? partner : corners[path[i].corner]);
   let pivot = pivotAt(path.length - 1);
@@ -59,6 +68,7 @@ function moveEnd(bends: Bend[], corners: Vec[], partner: Vec, from: Vec, to: Vec
   const met = (start: Vec): number[] => {
     const found: number[] = [];
     for (let i = 0; i < corners.length; i++) {
+      if (active && !active[i]) continue;
       const c = corners[i];
       if (sweep * cross(pivot, start, c) > 0 && sweep * cross(pivot, c, to) >= 0 && sweep * cross(from, to, c) > 0) {
         found.push(i);
@@ -98,12 +108,15 @@ function moveEnd(bends: Bend[], corners: Vec[], partner: Vec, from: Vec, to: Vec
  * The bends, from end 0 to end 1, after the two ends move in straight lines. The list passed in is not changed.
  * Call it once per step: `from` must be the previous call's `to`. When the heroes are put somewhere else, set the
  * bends along with the positions instead of passing the jump through here.
+ *
+ * `active` says for each corner whether the chain can catch on it; without it, it can on all. It does not release what is
+ * bent already: whoever switches a corner off must see to that.
  */
-export function updateBends(bends: Bend[], corners: Vec[], from: [Vec, Vec], to: [Vec, Vec]): Bend[] {
+export function updateBends(bends: Bend[], corners: Vec[], from: [Vec, Vec], to: [Vec, Vec], active?: readonly boolean[]): Bend[] {
   const snapped = corners.map(snap);
   const [from0, from1, to0, to1] = [from[0], from[1], to[0], to[1]].map(snap);
-  const afterEnd0 = flipped(moveEnd(flipped(bends), snapped, from1, from0, to0));
-  return moveEnd(afterEnd0, snapped, to0, from1, to1);
+  const afterEnd0 = flipped(moveEnd(flipped(bends), snapped, from1, from0, to0, active));
+  return moveEnd(afterEnd0, snapped, to0, from1, to1, active);
 }
 
 export function pathLength(points: Vec[]): number {

@@ -7,6 +7,7 @@ import * as T from './tuning';
 
 export type Status = 'waiting' | 'playing' | 'stalled' | 'paused';
 
+type HelloMessage = Extract<Message, { t: 'hello' }>;
 type InputsMessage = Extract<Message, { t: 'inputs' }>;
 type StateMessage = Extract<Message, { t: 'state' }>;
 type PauseMessage = Extract<Message, { t: 'pause' }>;
@@ -48,7 +49,9 @@ class Run {
 
   /** When the partner was last heard in this run. */
   heardAt: number | null = null;
-  /** Whether the partner is known to be in this run, rather than only having asked for it. */
+  /** The room that the partner would begin in. Nothing runs before it is known, as both have to begin in the same. */
+  theirRoom: number | null = null;
+  /** Whether the partner is known to be in this run and to know our room: it sends nothing but hellos before. */
   joined = false;
   /** Messages in a row that do not fit this run. */
   strays = 0;
@@ -66,9 +69,12 @@ class Run {
   readonly sentAt = new Map<number, number>();
 
   readonly id: number;
+  /** The room that we would begin in. */
+  readonly room: number;
 
-  constructor(id: number) {
+  constructor(id: number, room: number) {
     this.id = id;
+    this.room = room;
     // Nobody can press anything that acts before the delay is over.
     for (let t = 0; t < T.INPUT_DELAY; t++) {
       this.own.set(t, 0);
@@ -100,9 +106,8 @@ export class Session {
   private readonly player: 0 | 1;
   private readonly now: () => number;
   private readonly corrected: ((was: WorldView, is: WorldView) => void) | undefined;
-  /** The world as it was given to us: every run starts here. */
-  private readonly start: Uint8Array;
   private run: Run;
+  private lastReached: { readonly room: number; readonly at: number };
   private stalled = false;
   /** Whether our tab is hidden. */
   private away = false;
@@ -119,7 +124,11 @@ export class Session {
   /** Buttons seen since the last tick ran. */
   private pressed: Buttons = 0;
 
-  /** `corrected` is told what the world was taken to be, and what it is, each time that ticks were run again. */
+  /**
+   * `world` is at the start of the room that this player would begin in. The run begins there, or in the partner's room
+   * if that comes before it. `corrected` is told what the world was taken to be, and what it is, each time that ticks
+   * were run again.
+   */
   constructor(opts: {
     world: SimWorld;
     link: Link;
@@ -132,8 +141,9 @@ export class Session {
     this.player = opts.player;
     this.now = opts.now;
     this.corrected = opts.corrected;
-    this.start = this.world.save();
-    this.run = new Run(Math.max(0, Math.floor(this.now())));
+    const { room } = this.world.view();
+    this.lastReached = { room, at: 0 };
+    this.run = new Run(Math.max(0, Math.floor(this.now())), room);
     this.link.onMessage((m) => this.receive(m));
   }
 
@@ -142,6 +152,23 @@ export class Session {
     const { heardAt } = this.run;
     if (heardAt === null || this.now() - heardAt >= T.SILENCE_MS) return 'waiting';
     return this.stalled ? 'stalled' : 'playing';
+  }
+
+  /**
+   * No guess can change any more what the world was at this tick, or before it. -1 as long as not even that is certain
+   * where the run begins, as the partner may have to begin in an earlier room.
+   */
+  get certain(): number {
+    const { theirRoom, room, confirmed } = this.run;
+    return theirRoom === null && room > 0 ? -1 : confirmed + 1;
+  }
+
+  /**
+   * The room that both have come to for certain, and the tick at which they did: 0 if the run began there. A new object
+   * each time. The world may be in the next one already, on a guess.
+   */
+  get reached(): { readonly room: number; readonly at: number } {
+    return this.lastReached;
   }
 
   /** Null if the game is not paused. */
@@ -182,7 +209,8 @@ export class Session {
 
   private tellTurn(): void {
     const { run } = this;
-    if (!run.joined) this.link.send({ t: 'hello', run: run.id });
+    if (!run.joined) this.sayHello();
+    if (run.theirRoom === null) return;
     this.link.send({ t: 'pause', run: run.id, turn: run.turn, heard: run.theirTurn, known: run.toldTurn });
   }
 
@@ -209,8 +237,16 @@ export class Session {
       this.sendInputs();
       if (!this.run.toldTurn) this.tellTurn();
     }
+    this.lookWhere();
     this.takePrints();
     this.sendState();
+  }
+
+  private lookWhere(): void {
+    const { room, tick, since } = this.world.view();
+    const { lastReached } = this;
+    const at = tick - since;
+    if (at <= this.certain && (room !== lastReached.room || at !== lastReached.at)) this.lastReached = { room, at };
   }
 
   /** Whole ticks of time that passed since the last frame. Those that will not be run now are never caught up. */
@@ -323,8 +359,8 @@ export class Session {
 
   private sendInputs(): void {
     const { run } = this;
-    // Until the partner is known to be in this run, it may not have heard of it.
-    if (!run.joined) this.link.send({ t: 'hello', run: run.id });
+    // Until the partner is known to be in this run, it may not have heard of it, or not of our room.
+    if (!run.joined) this.sayHello();
     if (run.heardAt === null) return;
     const last = this.lastOwn();
     if (!run.sentAt.has(last) && last > run.acked) run.sentAt.set(last, this.now());
@@ -332,6 +368,10 @@ export class Session {
     // After a bad spell the partner may lack more than one message holds, and could not go on without the oldest.
     const newestOfRest = last - T.MAX_BUTTONS;
     if (newestOfRest > run.acked) this.sendButtons(newestOfRest);
+  }
+
+  private sayHello(): void {
+    this.link.send({ t: 'hello', run: this.run.id, room: this.run.room });
   }
 
   /** The last tick for which our buttons are settled. */
@@ -391,16 +431,34 @@ export class Session {
     const { run } = this;
     if (m.t === 'hello' && m.run > run.id) {
       this.restart(m.run);
-      this.run.heardAt = this.now();
+      this.meet(m.room);
     } else if (m.run !== run.id || (m.t === 'hello' && run.newestHeard > 0)) {
       this.countStray();
-    } else if (this.take(m)) {
+    } else if (m.t === 'hello') {
+      this.meet(m.room);
+    } else if (run.theirRoom !== null && this.take(m)) {
+      // What comes before the hello is as good as lost, and will be sent again.
       run.joined = true;
       run.strays = 0;
       run.heardAt = this.now();
     }
     // A hidden tab has no frames in which to tell the partner again what it does not know yet.
     if (this.away && !this.run.toldTurn) this.tellTurn();
+  }
+
+  /** The partner is in this run, and would begin in that room. */
+  private meet(theirRoom: number): void {
+    const { run } = this;
+    run.heardAt = this.now();
+    if (run.theirRoom !== null) return;
+    run.theirRoom = theirRoom;
+    // The world is at the start of our own.
+    if (theirRoom < run.room) this.begin(theirRoom);
+  }
+
+  private begin(room: number): void {
+    this.world.startAt(room);
+    this.lastReached = { room, at: 0 };
   }
 
   /**
@@ -418,19 +476,18 @@ export class Session {
   }
 
   private restart(id: number): void {
-    this.run = new Run(id);
+    const { room } = this.lastReached;
+    this.run = new Run(id, room);
     if (this.away) this.run.turn = 1;
     if (this.isPaused) this.holdUp();
     this.stalled = false;
     this.pressed = 0;
-    this.world.restore(this.start);
+    this.begin(room);
   }
 
   /** Uses a message of this run. False if it cannot be true. */
-  private take(m: Message): boolean {
+  private take(m: Exclude<Message, HelloMessage>): boolean {
     switch (m.t) {
-      case 'hello':
-        return true;
       case 'inputs':
         return this.takeInputs(m);
       case 'print':

@@ -102,6 +102,9 @@ export const game = {
   againWaiting: 'Waiting for your friend to press it too.',
 };
 
+/** What the heroes say, by the keys that the rooms use. Under ten words each. */
+export const bubbles: Readonly<Record<string, string>> = {};
+
 /** What each key does. `game` has them all; a player is shown the own ones only. */
 export function keysOf(hero: Hero): { keys: string[]; does: string }[] {
   return [

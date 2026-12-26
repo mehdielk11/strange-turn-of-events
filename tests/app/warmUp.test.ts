@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { warmUp } from '../../src/app/warmUp';
 import { Btn, type Buttons } from '../../src/sim/buttons';
-import { greyRoom } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
 import { initSim, SimWorld } from '../../src/sim/world';
 
 const time = (work: () => void): number => {
@@ -15,7 +15,7 @@ test('after the warm-up, the first steps and the first replay of a game take no 
   await initSim();
   const warming = time(() => warmUp());
 
-  const world = new SimWorld(greyRoom);
+  const world = new SimWorld([greyRoom]);
   const buttons: [Buttons, Buttons] = [Btn.Right | Btn.Jump, Btn.Left];
   const play = (): number => {
     const saves: Uint8Array[] = [];

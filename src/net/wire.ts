@@ -6,6 +6,7 @@ const TYPE = { inputs: 1, print: 2, hello: 3, state: 4, part: 5, pause: 6 } as c
 
 /** Type and run, which every message begins with. */
 const HEAD_BYTES = 7;
+const HELLO_BYTES = HEAD_BYTES + 1;
 const PRINT_BYTES = HEAD_BYTES + 8;
 const PAUSE_BYTES = HEAD_BYTES + 9;
 /** Without its buttons, of one byte each. */
@@ -23,8 +24,11 @@ const NO_LEAD = -32768;
 /** The bytes of a message, for `decode` on the other side. */
 export function encode(m: Message): Uint8Array<ArrayBuffer> {
   switch (m.t) {
-    case 'hello':
-      return start(m, HEAD_BYTES).bytes;
+    case 'hello': {
+      const { bytes, view } = start(m, HELLO_BYTES);
+      view.setUint8(7, m.room);
+      return bytes;
+    }
     case 'inputs': {
       const { bytes, view } = start(m, INPUTS_BYTES + m.buttons.length);
       view.setUint32(7, m.last);
@@ -80,7 +84,7 @@ function read(view: DataView<ArrayBuffer>, run: number): Message | null {
   const length = view.byteLength;
   switch (view.getUint8(0)) {
     case TYPE.hello:
-      return length === HEAD_BYTES ? { t: 'hello', run } : null;
+      return length === HELLO_BYTES ? { t: 'hello', run, room: view.getUint8(7) } : null;
     case TYPE.inputs: {
       if (length <= INPUTS_BYTES || length > INPUTS_BYTES + MAX_BUTTONS || view.getUint8(17) !== length - INPUTS_BYTES) return null;
       const buttons = Array.from(new Uint8Array(view.buffer, INPUTS_BYTES));

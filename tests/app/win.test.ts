@@ -1,82 +1,72 @@
 import { beforeAll, expect, test } from 'vitest';
 import { Win } from '../../src/app/win';
 import { Btn } from '../../src/sim/buttons';
-import { greyRoom, type Room } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
+import { type Room } from '../../src/sim/room';
+import { EXIT_TICKS } from '../../src/sim/tuning';
 import { initSim, type WorldView } from '../../src/sim/world';
 import { start } from '../net/helpers';
 
 beforeAll(initSim);
 
-/** Wren stands at the flag and Bodkin runs up to it, until he sees himself at `stopAt`. */
-function runUp(oneWayMs: number, stopAt: number) {
-  const room: Room = { ...greyRoom, spawns: [{ x: 11.25, y: 2.3 }, { x: 9.5, y: 2.3 }] };
-  const d = start({ oneWayMs }, 3, room);
-  const [a, b] = d.sides;
-  let go = false;
-  a.holds(() => 0);
-  b.holds(() => (go && b.world.view().heroes[1].pos.x < stopAt ? Btn.Right : 0));
-  d.run(1500);
-  go = true;
-  const wins = d.sides.map(() => new Win(room.spawns));
-  /** Whether each window ever saw both heroes at the flag. */
+/** Both stand in the exit, until Bodkin walks out of it from tick `leaveAt` on. */
+function leave(oneWayMs: number, leaveAt: number) {
+  const room: Room = { ...greyRoom, spawns: [{ x: 11.3, y: 2.3 }, { x: 11.05, y: 2.3 }] };
+  const d = start({ oneWayMs }, 3, [room]);
+  d.sides[0].holds(() => 0);
+  d.sides[1].holds((tick) => (tick >= leaveAt ? Btn.Left : 0));
+  const wins = d.sides.map(() => new Win());
+  /** Whether each window's world ever was finished, and whether the window ever said so. */
   const seen = [false, false];
+  const said = [false, false];
   d.run(2000, (p) => {
     const { world, session } = d.sides[p];
     const view = world.view();
-    seen[p] ||= view.won;
-    wins[p].see(view, session.status !== 'playing');
+    seen[p] ||= view.finished;
+    wins[p].see(view, session.certain);
+    said[p] ||= wins[p].reached;
   });
-  return { reached: wins.map((w) => w.reached), seen, won: b.world.view().won };
+  return { said, seen, finished: d.sides.map((s) => s.world.view().finished) };
 }
 
-test.each([75, 100, 150])('a partner who stops short of the flag is no win in either window: %i ms one way', (oneWayMs) => {
+test.each([75, 100, 150])('a partner who leaves the exit too early is no win in either window: %i ms one way', (oneWayMs) => {
   let guessedWrong = 0;
-  for (let stopAt = 9.6; stopAt < 11; stopAt += 0.1) {
-    const { reached, seen, won } = runUp(oneWayMs, stopAt);
+  let wins = 0;
+  for (let leaveAt = EXIT_TICKS - 14; leaveAt < EXIT_TICKS + 4; leaveAt++) {
+    const { said, seen, finished } = leave(oneWayMs, leaveAt);
+    expect(finished[0]).toBe(finished[1]);
+    expect(said, `leaves at ${leaveAt}`).toEqual(finished);
+    if (finished[0]) wins++;
     // Bodkin's own window is never wrong about him.
-    if (seen[1]) continue;
-    expect(won).toBe(false);
-    if (seen[0]) guessedWrong++;
-    expect(reached, `stops at ${stopAt.toFixed(1)}`).toEqual([false, false]);
+    else expect(seen[1]).toBe(false);
+    if (seen[0] && !finished[0]) guessedWrong++;
   }
   // Otherwise this would prove nothing.
   expect(guessedWrong).toBeGreaterThan(0);
+  expect(wins).toBeGreaterThan(0);
 });
 
-test.each([0, 50, 100, 150])('both at the flag is a win in both windows: %i ms one way', (oneWayMs) => {
-  expect(runUp(oneWayMs, 11.1)).toMatchObject({ reached: [true, true], won: true });
+test.each([0, 50, 100, 150])('both in the exit is a win in both windows, also if they leave it then: %i ms one way', (oneWayMs) => {
+  expect(leave(oneWayMs, EXIT_TICKS + 20)).toEqual({ said: [true, true], seen: [true, true], finished: [true, true] });
 });
 
-const at = (tick: number, won: boolean, x = 11): WorldView => {
-  const hero = { pos: { x, y: 2.3 }, vel: { x: 0, y: 0 }, grounded: true, bracing: false, heavy: false };
-  return { tick, heroes: [hero, hero], bends: [], taut: false, won };
+const at = (tick: number, since: number, finishedAt: number | null): WorldView => {
+  const hero = { pos: { x: 11, y: 2.3 }, vel: { x: 0, y: 0 }, grounded: true, bracing: false, heavy: false };
+  return { tick, heroes: [hero, hero], bends: [], taut: false, room: 0, since, finished: finishedAt !== null, finishedAt };
 };
 
-test('a win is counted in ticks in a row, not in frames, and never while stalled', () => {
-  const win = new Win(greyRoom.spawns);
-  for (let frame = 0; frame < 100; frame++) expect(win.see(at(5, true), false)).toBe(false);
-  expect(win.see(at(15, true), false)).toBe(false);
-  expect(win.see(at(16, true), true)).toBe(false);
-  // Put right: the guess was wrong.
-  expect(win.see(at(17, false), false)).toBe(false);
-  expect(win.see(at(18, true), false)).toBe(false);
-  expect(win.see(at(28, true), false)).toBe(false);
-  expect(win.reached).toBe(false);
-  expect(win.see(at(29, true), false)).toBe(true);
-  expect(win.reached).toBe(true);
-  // Only the first time.
-  expect(win.see(at(30, true), false)).toBe(false);
-});
-
-test('a win lasts until both heroes are back at the start, and a new run counts afresh', () => {
-  const win = new Win([{ x: 0, y: 2.3 }, { x: 0, y: 2.3 }]);
-  win.see(at(100, true), false);
-  // The partner was reloaded: ticks start again.
-  expect(win.see(at(3, true), false)).toBe(false);
-  expect(win.see(at(13, true), false)).toBe(false);
-  expect(win.see(at(14, true), false)).toBe(true);
-  win.see(at(15, false), false);
-  expect(win.reached).toBe(true);
-  win.see(at(16, false, 0), false);
-  expect(win.reached).toBe(false);
+test('a win counts once nothing can take it back, and so does the new start', () => {
+  const win = new Win();
+  const see = (...[view, certain]: Parameters<Win['see']>): boolean => {
+    win.see(view, certain);
+    return win.reached;
+  };
+  expect(see(at(100, 100, 98), 97)).toBe(false);
+  expect(see(at(101, 101, null), 98)).toBe(false);
+  expect(see(at(104, 104, 103), 102)).toBe(false);
+  expect(see(at(105, 105, 103), 103)).toBe(true);
+  // Both seem to have asked for a new start: at tick 190.
+  expect(see(at(195, 5, null), 189)).toBe(true);
+  expect(see(at(196, 196, 103), 192)).toBe(true);
+  expect(see(at(205, 5, null), 200)).toBe(false);
 });

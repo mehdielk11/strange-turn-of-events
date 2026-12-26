@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { cornersOf, pathLength, totalTurn, updateBends, type Bend } from '../../src/sim/chainPath';
 import { turnAngle, type Vec } from '../../src/sim/math';
-import { greyRoom, type Box } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
+import { type Box } from '../../src/sim/room';
 import { CHAIN_LENGTH, DT, HERO_RADIUS, MAX_BENDS } from '../../src/sim/tuning';
 
 const PI = Math.PI;

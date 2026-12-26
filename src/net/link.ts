@@ -1,5 +1,5 @@
 import { Btn } from '../sim/buttons';
-import { MAX_BUTTONS } from './tuning';
+import { MAX_BUTTONS, MAX_ROOM } from './tuning';
 
 /** Messages may be lost, late, repeated or out of order. */
 export interface Link {
@@ -10,7 +10,8 @@ export interface Link {
 
 /** `run` names one shared start from tick 0; messages of other runs are left over from before a restart. */
 export type Message =
-  | { t: 'hello'; run: number }
+  /** `room` is where the sender would begin: the run does at the lower of the two. It is the same in all hellos of a run. */
+  | { t: 'hello'; run: number; room: number }
   /**
    * `buttons` are the sender's for the ticks up to and including `last`; `ack` is the last tick up to which it knows
    * all of the receiver's. `lead` is how many ticks the sender was ahead of the receiver on average, going by the
@@ -36,11 +37,11 @@ const isCount = (n: unknown, max = 2 ** 52): n is number => Number.isInteger(n) 
 /** Whether something that came over a link has the form of a message. */
 export function isMessage(m: unknown): m is Message {
   if (typeof m !== 'object' || m === null) return false;
-  const { t, run, last, buttons, ack, lead, tick, value, data, turn, heard, known } = m as Record<string, unknown>;
+  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known } = m as Record<string, unknown>;
   if (!isCount(run)) return false;
   switch (t) {
     case 'hello':
-      return true;
+      return isCount(room, MAX_ROOM);
     case 'inputs':
       return (
         Array.isArray(buttons) &&

@@ -3,7 +3,9 @@ import type { Session } from '../net/session';
 import { INPUT_DELAY } from '../net/tuning';
 import type { Scene } from '../render/scene';
 import type { Buttons } from '../sim/buttons';
-import { greyRoom } from '../sim/room';
+import { crookedSteeple } from '../sim/levels';
+import { greyRoom } from '../sim/levels/grey';
+import type { Room } from '../sim/room';
 import { DT } from '../sim/tuning';
 import { SimWorld, type WorldView } from '../sim/world';
 
@@ -13,7 +15,9 @@ export type Script = readonly (readonly [Buttons, Buttons])[];
 /** What the checks in `e2e` use. It exists in development only, once the game in this window has started. */
 export type Grey = {
   /** Plays a script in a fresh world and returns its fingerprint. `each` sees that world after every tick. */
-  run(script: Script, each?: (world: SimWorld, tick: number) => void): number;
+  run(script: Script, each?: (world: SimWorld, tick: number) => void, rooms?: Room[]): number;
+  /** The rooms of the online game. */
+  readonly chapter: Room[];
   readonly session: Session;
   readonly stats: Session['stats'];
   readonly view: WorldView;
@@ -59,6 +63,7 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
 
   window.__grey = {
     run: runScript,
+    chapter: crookedSteeple.rooms,
     session,
     stats: session.stats,
     prints,
@@ -93,8 +98,8 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
   };
 }
 
-export function runScript(script: Script, each?: (world: SimWorld, tick: number) => void): number {
-  const world = new SimWorld(greyRoom);
+export function runScript(script: Script, each?: (world: SimWorld, tick: number) => void, rooms = [greyRoom]): number {
+  const world = new SimWorld(rooms);
   script.forEach(([wren, bodkin], i) => {
     world.step([wren, bodkin]);
     each?.(world, i + 1);

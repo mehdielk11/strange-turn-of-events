@@ -266,7 +266,7 @@ test('guesses that prove wrong are put right while both stand still', () => {
   expect(bodkin.world.tick).toBeGreaterThan(wren.world.tick);
   const known = wren.world.tick;
   expect(bodkin.world.used.slice(0, known)).toEqual(wren.world.used.slice(0, known));
-  expect(bodkin.world.fingerprint()).toBe(straightRun(d.room, bodkin.world.used, bodkin.world.tick));
+  expect(bodkin.world.fingerprint()).toBe(straightRun(d.rooms, bodkin.world.used, bodkin.world.tick));
   wren.hide(false);
   expectInStep(d, 600);
   expectNoRestart(d);

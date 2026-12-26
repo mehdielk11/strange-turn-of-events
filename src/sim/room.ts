@@ -3,47 +3,96 @@ import { DT, GROUND_RAY_SIDE, HERO_HALF_HEIGHT, HERO_RADIUS, RESTING_GAP, TOUCH 
 
 /** Centre and half sizes. */
 export type Box = { x: number; y: number; hw: number; hh: number };
-export type Room = { boxes: Box[]; spawns: [Vec, Vec]; flag: Box; fallY: number };
 
-const FLOOR_DEPTH = 10;
-const THIN = 0.4;
+/** `clapper` is where it hangs at rest; `swings` is how many good ones ring the bell. */
+export type Bell = { at: Vec; clapper: Box; swings: number };
 
-function box(x0: number, x1: number, bottom: number, top: number): Box {
+/** Something a hero says once: when the room begins, or when that hero comes to a place. `words` is a key, not the text. */
+export type Bubble = { who: 0 | 1; words: string; when: 'start' | { inside: Box } };
+
+/** One room of a chapter. Plain data, made with `box`; `checkRoom` says what is wrong with it. */
+export type Room = {
+  name: string;
+  /** What is always solid. */
+  boxes: Box[];
+  /** Where Wren and Bodkin begin: the middle of each. */
+  spawns: [Vec, Vec];
+  /** Both heroes must stand with their middles in here to go on to the next room. */
+  exit: Box;
+  /** Below this a hero has fallen out of the room. */
+  fallY: number;
+  /** Platforms that are solid only in Wren's light. */
+  ghosts: Box[];
+  /** Floors that Bodkin can break. */
+  cracked: Box[];
+  bell?: Bell;
+  bubbles: Bubble[];
+  /** What to look at next, for players who are stuck. */
+  hint: Vec;
+  /** How often `quarterTurn` has turned it. Leave it out. */
+  turns?: 1 | 2 | 3;
+};
+
+/** What is not always solid, in the order in which its corners are numbered: ghost platforms, cracked floors, clapper. */
+export const propsOf = ({ ghosts, cracked, bell }: Room): Box[] => [...ghosts, ...cracked, ...(bell ? [bell.clapper] : [])];
+
+/** How far down floors go. */
+export const FLOOR_DEPTH = 10;
+
+/** A box given by its left and right edge, its bottom and its top. */
+export function box(x0: number, x1: number, bottom: number, top: number): Box {
   return { x: (x0 + x1) / 2, y: (bottom + top) / 2, hw: (x1 - x0) / 2, hh: (top - bottom) / 2 };
 }
 
-export const greyRoom: Room = {
-  boxes: [
-    box(-12, -3, -FLOOR_DEPTH, 0), // left floor
-    box(-7, -6, 0, 1.3), // step up
-    box(-4, -3, 2.6 - THIN, 2.6), // floating step
-    box(-1, 0, 4 - THIN, 4), // hanging platform
-    box(0, 0.4, 3.6, 9), // wall: no simply jumping down to the right
-    box(2.5, 8.2, -FLOOR_DEPTH, 0), // right floor, up to the pit under the beam's far side
-    box(4.9, 6, 0, 1.3), // step
-    box(6, 6.6, 0, 2.6), // hoist ledge
-    box(6.6, 7, 0, 1.3), // step back up to the hoist ledge
-    box(7.8, 8.2, 2.2, 3.9), // beam: too deep to jump to the exit underneath it
-    box(8.95, 14, -FLOOR_DEPTH, 1.8), // exit ledge
-    box(8.8, 9.2, 3.5, 9), // wall over the exit ledge: in free fall you drop past the exit, but hanging on the chain you can get in
-  ],
-  spawns: [
-    { x: -10, y: 0.5 },
-    { x: -9, y: 0.5 },
-  ],
-  flag: box(11, 11.5, 1.8, 3.3),
-  fallY: -8,
-};
+/**
+ * Where a quarter turn clockwise, as seen on the screen, takes a place or a speed: (x, y) comes to (y, -x). So a tower
+ * falls on its right side: its right wall becomes the floor, its floor the wall on the left, and up becomes right.
+ *
+ * Heroes stay upright while their middles turn. One who stood on the floor is then 0.5 m from the wall that it became,
+ * clear of it by 0.25 m. One who leant on the right wall is only 0.25 m above the new floor, and must be lifted by as
+ * much to stand on it.
+ */
+export const turned = ({ x, y }: Vec): Vec => ({ x: y + 0, y: 0 - x });
+
+const turnedBox = ({ x, y, hw, hh }: Box): Box => ({ ...turned({ x, y }), hw: hh, hh: hw });
+
+/**
+ * The room after the same turn, round x = 0, y = 0. Every number is only moved or negated, so four turns give back the
+ * very same room. Corners keep their numbers, so that a bent chain stays as it is: only the heroes and their speeds have
+ * to be `turned`.
+ *
+ * `fallY` stays as it is, as there is no side that it could turn to. It must do for the room both ways.
+ */
+export function quarterTurn({ turns, ...room }: Room): Room {
+  const quarters = turns === undefined ? 1 : turns === 1 ? 2 : turns === 2 ? 3 : null;
+  return {
+    ...room,
+    boxes: room.boxes.map(turnedBox),
+    spawns: [turned(room.spawns[0]), turned(room.spawns[1])],
+    exit: turnedBox(room.exit),
+    ghosts: room.ghosts.map(turnedBox),
+    cracked: room.cracked.map(turnedBox),
+    ...(room.bell && { bell: { ...room.bell, at: turned(room.bell.at), clapper: turnedBox(room.bell.clapper) } }),
+    bubbles: room.bubbles.map((b) => (b.when === 'start' ? b : { ...b, when: { inside: turnedBox(b.when.inside) } })),
+    hint: turned(room.hint),
+    ...(quarters && { turns: quarters }),
+  };
+}
 
 /** One long floor with its top at y = 0, for tests. */
 export const flatRoom: Room = {
+  name: 'Flat',
   boxes: [box(-500, 500, -FLOOR_DEPTH, 0)],
   spawns: [
     { x: -1, y: 0.5 },
     { x: 1, y: 0.5 },
   ],
-  flag: box(400, 401, 0, 1.5),
+  exit: box(400, 401, 0, 1.5),
   fallY: -8,
+  ghosts: [],
+  cracked: [],
+  bubbles: [],
+  hint: { x: 400.5, y: 0.5 },
 };
 
 /** A box near a hero: `normal` points from the box to the hero, `limit` is the slowest speed along it that stays clear. */

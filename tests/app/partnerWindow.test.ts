@@ -19,7 +19,6 @@ function setUp() {
     const heard: string[] = [];
     const window = new PartnerWindow(channel, player, () => clock.ms, {
       lag: (lag) => heard.push(`lag ${lag.pingMs} ${lag.lossPercent}`),
-      won: () => heard.push('won'),
       failed: () => heard.push('failed'),
       replaced: () => heard.push('replaced'),
     });
@@ -83,14 +82,6 @@ test('lag set in one window reaches the other, also one opened later', () => {
   expect(a.heard).toEqual(['lag 120 3']);
   b.window.close();
   expect(open(1).heard).toEqual(['lag 120 3']);
-});
-
-test('reaching the flag is told to the other window', () => {
-  const { open } = setUp();
-  const [a, b] = [open(0), open(1)];
-  a.window.tellWon();
-  expect(a.heard).not.toContain('won');
-  expect(b.heard).toContain('won');
 });
 
 test('an error in one window is told to the other', () => {

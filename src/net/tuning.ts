@@ -35,6 +35,9 @@ export const PART_BYTES = 16 * 1024;
 /** Largest world that is sent or taken. The grey room's is about 7 KB. */
 export const MAX_STATE_BYTES = 1024 * 1024;
 
+/** Highest number that a room can have: it goes into one byte. */
+export const MAX_ROOM = 255;
+
 /** A link says something at least this often, also from a hidden tab, where no game runs. */
 export const LINK_BEAT_MS = 1000;
 /** Nothing at all heard for this long: another way to the partner is looked for, */

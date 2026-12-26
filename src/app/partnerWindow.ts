@@ -10,7 +10,6 @@ type Note =
   /** Sent every frame. `buttons` are those that the sender's window reads for the other player. */
   | { t: 'keys'; focused: boolean; buttons: Buttons }
   | { t: 'lag'; lag: Lag }
-  | { t: 'won' }
   | { t: 'failed' };
 
 /** A window that has said nothing for this long has died or is hidden: its keys no longer count. */
@@ -32,7 +31,7 @@ export class PartnerWindow {
     channel: Channel,
     player: 0 | 1,
     now: () => number,
-    hear: { lag(lag: Lag): void; won(): void; failed(): void; replaced(): void },
+    hear: { lag(lag: Lag): void; failed(): void; replaced(): void },
   ) {
     this.channel = channel;
     this.now = now;
@@ -51,9 +50,6 @@ export class PartnerWindow {
         case 'lag':
           this.lag = note.lag;
           hear.lag(note.lag);
-          break;
-        case 'won':
-          hear.won();
           break;
         case 'failed':
           hear.failed();
@@ -82,10 +78,6 @@ export class PartnerWindow {
   setLag(lag: Lag): void {
     this.lag = lag;
     this.post({ t: 'lag', lag });
-  }
-
-  tellWon(): void {
-    this.post({ t: 'won' });
   }
 
   /** Says that this window's game has stopped because of an error. */

@@ -71,3 +71,5 @@ export const LEDGE_CLEARANCE = 0.02;
 /** Steps both heroes must stand before their places are remembered. */
 export const SAFE_TICKS = 15;
 export const RESET_TICKS = 30;
+/** Steps for which both must stand in the exit to go on to the next room. */
+export const EXIT_TICKS = 30;

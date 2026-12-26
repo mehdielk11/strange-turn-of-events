@@ -3,7 +3,7 @@ import type { Message } from '../../src/net/link';
 import { isMessage } from '../../src/net/link';
 import { MAX_STATE_BYTES, PART_BYTES } from '../../src/net/tuning';
 import { decode, encode, Joiner, split } from '../../src/net/wire';
-import { greyRoom } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
 import { initSim, SimWorld } from '../../src/sim/world';
 import { expectInStep, expectSame, start } from './helpers';
 
@@ -23,7 +23,7 @@ function dice(seed: number): (below: number) => number {
 }
 
 function playedWorld(): Uint8Array {
-  const world = new SimWorld(greyRoom);
+  const world = new SimWorld([greyRoom]);
   for (let i = 0; i < 200; i++) world.step([i % 40 < 20 ? 2 : 6, 1]);
   const data = world.save();
   world.dispose();
@@ -40,8 +40,8 @@ const longInputs: Message = {
   lead: -1.5,
 };
 const messages: Message[] = [
-  { t: 'hello', run: now },
-  { t: 'hello', run: 0 },
+  { t: 'hello', run: now, room: 0 },
+  { t: 'hello', run: 0, room: 255 },
   { t: 'inputs', run: now, last: 0, buttons: [0], ack: 1 },
   { t: 'inputs', run: now, last: 4711, buttons: [127, 0, 5], ack: 4700, lead: 0 },
   longInputs,
@@ -62,6 +62,11 @@ test('every message survives encode and decode', () => {
 test('an inputs message is at most 40 bytes', () => {
   expect(encode(longInputs).length).toBe(38);
   for (const m of messages) if (m.t === 'inputs') expect(encode(m).length).toBeLessThanOrEqual(38);
+});
+
+test('hello is 8 bytes, the last of them the room', () => {
+  expect(encode({ t: 'hello', run: now, room: 3 })).toHaveLength(8);
+  expect(encode({ t: 'hello', run: now, room: 3 })[7]).toBe(3);
 });
 
 test('lead is kept to a hundredth of a tick, and to its limit when it is absurd', () => {

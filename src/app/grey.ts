@@ -2,7 +2,7 @@
 import { Keyboard } from '../input/keyboard';
 import { LagLink, type Link, type Message } from '../net/link';
 import type { Session } from '../net/session';
-import { greyRoom } from '../sim/room';
+import { greyRoom } from '../sim/levels/grey';
 import { Delivery } from './delivery';
 import { now } from './clock';
 import { Game } from './game';
@@ -87,7 +87,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
   const away = `Player ${partner + 1}’s window is closed or hidden. Keep both windows in view.`;
   element('why').textContent = whyWaiting ?? away;
 
-  const scene = await Game.prepare(element('stage'), greyRoom, signal);
+  const scene = await Game.prepare(element('stage'), [greyRoom], signal);
   if (!scene) return;
 
   const link = new LagLink(connect(), now, Math.floor(now()));
@@ -96,7 +96,6 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
 
   const other = new PartnerWindow(new BroadcastChannel('strange-turn-windows'), player, now, {
     lag: (lag) => useLag(lag),
-    won: () => (game.win.reached = true),
     failed: () => {
       element('why').textContent = `Player ${partner + 1}’s window had a problem and stopped. Reload it, or open it again.`;
     },
@@ -115,7 +114,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
 
   const game = new Game({
     scene,
-    room: greyRoom,
+    rooms: [greyRoom],
     link,
     player,
     buttons: () => {
@@ -123,8 +122,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
       return keyboard.read(player) | other.read();
     },
     played: () => delivery.pump(),
-    drawn: (time, foundWin) => {
-      if (foundWin) other.tellWon();
+    drawn: (time) => {
       const waiting = game.session.status === 'waiting';
       if (!waiting && !element('waiting').hidden) element('why').textContent = away;
       element('waiting').hidden = !waiting;

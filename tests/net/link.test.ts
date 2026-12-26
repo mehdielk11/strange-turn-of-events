@@ -17,7 +17,7 @@ function lagging(seed = 1) {
   const sendMany = (count: number) => {
     for (let run = 0; run < count + 1000; run++) {
       clock.ms = run;
-      if (run < count) link.send({ t: 'hello', run });
+      if (run < count) link.send({ t: 'hello', run, room: 0 });
       link.pump();
     }
     return out;
@@ -27,7 +27,7 @@ function lagging(seed = 1) {
 
 test('without lag everything arrives at the next pump, in order', () => {
   const { link, out } = lagging();
-  for (let run = 0; run < 5; run++) link.send({ t: 'hello', run });
+  for (let run = 0; run < 5; run++) link.send({ t: 'hello', run, room: 0 });
   expect(out).toEqual([]);
   link.pump();
   expect(out.map((o) => o.run)).toEqual([0, 1, 2, 3, 4]);
@@ -37,9 +37,9 @@ test('nextDue is the time of the message that comes out first', () => {
   const { link, clock } = lagging();
   expect(link.nextDue).toBeNull();
   link.oneWayMs = 50;
-  link.send({ t: 'hello', run: 1 });
+  link.send({ t: 'hello', run: 1, room: 0 });
   link.oneWayMs = 20;
-  link.send({ t: 'hello', run: 2 });
+  link.send({ t: 'hello', run: 2, room: 0 });
   expect(link.nextDue).toBe(20);
   clock.ms = 20;
   link.pump();
@@ -52,7 +52,7 @@ test('nextDue is the time of the message that comes out first', () => {
 test('messages arrive after the one-way time, not before', () => {
   const { link, clock, out } = lagging();
   link.oneWayMs = 50;
-  link.send({ t: 'hello', run: 1 });
+  link.send({ t: 'hello', run: 1, room: 0 });
   clock.ms = 49;
   link.pump();
   expect(out).toEqual([]);
@@ -95,9 +95,9 @@ test('incoming messages pass straight through; closing drops what is under way',
   const { link, receive, out, isClosed } = lagging();
   const got: Message[] = [];
   link.onMessage((m) => got.push(m));
-  receive({ t: 'hello', run: 3 });
-  expect(got).toEqual([{ t: 'hello', run: 3 }]);
-  link.send({ t: 'hello', run: 4 });
+  receive({ t: 'hello', run: 3, room: 0 });
+  expect(got).toEqual([{ t: 'hello', run: 3, room: 0 }]);
+  link.send({ t: 'hello', run: 4, room: 0 });
   link.close();
   link.pump();
   expect(out).toEqual([]);
@@ -105,7 +105,7 @@ test('incoming messages pass straight through; closing drops what is under way',
 });
 
 test.each<[string, unknown, boolean]>([
-  ['hello', { t: 'hello', run: 1 }, true],
+  ['hello', { t: 'hello', run: 1, room: 0 }, true],
   ['inputs', { t: 'inputs', run: 1, last: 3, buttons: [0, 127], ack: 2 }, true],
   ['inputs with a lead', { t: 'inputs', run: 1, last: 3, buttons: [0], ack: 2, lead: -1.5 }, true],
   ['print', { t: 'print', run: 1, tick: 30, value: 0xffffffff }, true],
@@ -114,10 +114,16 @@ test.each<[string, unknown, boolean]>([
   ['null', null, false],
   ['text', 'hello', false],
   ['an unknown kind', { t: 'bye', run: 1 }, false],
-  ['no run', { t: 'hello' }, false],
-  ['a run that is no number', { t: 'hello', run: NaN }, false],
-  ['a run with no next one', { t: 'hello', run: Number.MAX_SAFE_INTEGER }, false],
-  ['a negative run', { t: 'hello', run: -1 }, false],
+  ['hello from the last room there can be', { t: 'hello', run: 1, room: 255 }, true],
+  ['hello without a room', { t: 'hello', run: 1 }, false],
+  ['a room beyond a byte', { t: 'hello', run: 1, room: 256 }, false],
+  ['a room before the first', { t: 'hello', run: 1, room: -1 }, false],
+  ['half a room', { t: 'hello', run: 1, room: 1.5 }, false],
+  ['a room in words', { t: 'hello', run: 1, room: '1' }, false],
+  ['no run', { t: 'hello', room: 0 }, false],
+  ['a run that is no number', { t: 'hello', run: NaN, room: 0 }, false],
+  ['a run with no next one', { t: 'hello', run: Number.MAX_SAFE_INTEGER, room: 0 }, false],
+  ['a negative run', { t: 'hello', run: -1, room: 0 }, false],
   ['no buttons', { t: 'inputs', run: 1, last: 3, buttons: [], ack: 2 }, false],
   ['more buttons than 20', { t: 'inputs', run: 1, last: 30, buttons: Array(21).fill(0), ack: 2 }, false],
   ['buttons before tick 0', { t: 'inputs', run: 1, last: 1, buttons: [0, 0, 0], ack: 2 }, false],

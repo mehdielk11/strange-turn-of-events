@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { Motion } from '../../src/render/motion';
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import type { Vec } from '../../src/sim/math';
-import { flatRoom, greyRoom, type Box, type Room } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
+import { flatRoom, type Box, type Room } from '../../src/sim/room';
 import { HERO_HALF_HEIGHT, HERO_RADIUS } from '../../src/sim/tuning';
 import { initSim } from '../../src/sim/world';
 import { start } from '../net/helpers';
@@ -11,7 +12,7 @@ import { randomButtons } from '../sim/helpers';
 beforeAll(initSim);
 
 test.each([60, 144, 240])('on a %i Hz screen a hero runs evenly and jumps in a smooth curve', (hz) => {
-  const d = start({}, 1, flatRoom);
+  const d = start({}, 1, [flatRoom]);
   for (const side of d.sides) side.holds(() => 0);
   d.run(500);
   const [a, b] = d.sides;
@@ -44,7 +45,7 @@ type Frame = { shown: Vec; real: Vec; corrected: boolean; tick: number };
 
 /** What player 0 sees with these buttons for each tick, at this ping. */
 function watch(room: Room, ping: number, ms: number, wren: (tick: number) => Buttons, bodkin: (tick: number) => Buttons): Frame[] {
-  const d = start({ oneWayMs: ping / 2 }, 5, room);
+  const d = start({ oneWayMs: ping / 2 }, 5, [room]);
   const [a, b] = d.sides;
   a.holds(wren);
   b.holds(bodkin);

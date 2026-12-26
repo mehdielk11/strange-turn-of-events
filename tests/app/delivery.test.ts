@@ -21,7 +21,7 @@ test.each([0, 50, 100, 150, 200, 300])('the session measures the ping that the s
     };
     const link = new LagLink(wire, now, player + 1);
     link.oneWayMs = ping / 2;
-    const world = new SimWorld(flatRoom);
+    const world = new SimWorld([flatRoom]);
     const session = new Session({ world, link, player, now });
     const delivery = new Delivery(link, now);
     const frame = (): void => {
@@ -55,7 +55,7 @@ test('messages go out when they are due although no frame comes, and none after 
   const from = now();
   const send = (run: number, oneWayMs: number): void => {
     link.oneWayMs = oneWayMs;
-    link.send({ t: 'hello', run });
+    link.send({ t: 'hello', run, room: 0 });
   };
   send(1, 50);
   send(2, 80);

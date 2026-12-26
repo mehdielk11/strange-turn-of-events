@@ -66,7 +66,7 @@ test('a partner that proposes the very number being played still gets a new star
     };
     reloaded.nextFrameAt = d.ms;
     d.run(2000);
-    expect(sent.find((m) => m.t === 'hello')).toEqual({ t: 'hello', run: before });
+    expect(sent.find((m) => m.t === 'hello')).toEqual({ t: 'hello', run: before, room: 0 });
     expect(runs[0]).toBeGreaterThan(before);
     expectInStep(d, 300);
   }
@@ -169,7 +169,7 @@ test('two sides that each believe in another run find each other again', () => {
   d.run(2000);
   // Player 0 is told of a higher run by a hello and buttons left over from before both reloaded.
   const run = 9e6;
-  d.deliver(0, { t: 'hello', run });
+  d.deliver(0, { t: 'hello', run, room: 0 });
   d.deliver(0, { t: 'inputs', run, last: 3, buttons: [0, 0, 0, 0], ack: 1 });
   d.run(3000);
   expect(d.sides.map((s) => s.session.status)).toEqual(['playing', 'playing']);
@@ -180,7 +180,7 @@ test('whoever takes up a higher run passes it on at once', () => {
   const d = start({}, 18);
   d.run(2000);
   const runs = watchRuns(d);
-  d.deliver(0, { t: 'hello', run: 9e6 });
+  d.deliver(0, { t: 'hello', run: 9e6, room: 0 });
   d.run(100);
   expect(runs).toEqual([9e6, 9e6]);
   expectInStep(d, 300);

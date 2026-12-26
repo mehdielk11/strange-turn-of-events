@@ -1,10 +1,12 @@
 import { Keyboard, OWN } from '../input/keyboard';
 import type { Link } from '../net/link';
+import type { Session } from '../net/session';
 import { Btn } from '../sim/buttons';
-import { greyRoom } from '../sim/room';
+import { crookedSteeple } from '../sim/levels';
 import { Overlay, PausedBy, type Notice } from '../ui/overlay';
 import { now } from './clock';
 import { Game, loadPhysics, loadPicture } from './game';
+import { saveRoom, savedRoom } from './progress';
 import { Slow } from './slow';
 
 /** What is over sooner than this, such as a friend's reload, is not worth a word. */
@@ -37,6 +39,8 @@ export class OnlineGame {
   private readonly slow = new Slow();
   private readonly keyboard = new Keyboard(window, OWN);
   private game: Game | undefined;
+  /** The room that both have come to, as the session last had it. */
+  private reached: Session['reached'] | null = null;
   private waitingSince: number | null = null;
   /**
    * Whether the player wants to start again. It holds down the key for that, as both have to. So the worlds begin again
@@ -55,11 +59,13 @@ export class OnlineGame {
   async begin(): Promise<void> {
     const { signal } = this.playing;
     try {
-      const scene = await Game.prepare(this.overlay.stage, greyRoom, signal);
+      const scene = await Game.prepare(this.overlay.stage, crookedSteeple.rooms, signal);
       if (!scene) return;
       this.game = new Game({
         scene,
-        room: greyRoom,
+        rooms: crookedSteeple.rooms,
+        // After a lost connection too: both have saved the room that they were in, or a later one.
+        start: savedRoom(crookedSteeple),
         link: this.link,
         player: this.hero,
         buttons: () => this.keyboard.read(this.hero) | (this.again ? Btn.Reset : 0),
@@ -94,8 +100,16 @@ export class OnlineGame {
   private drawn(time: number): void {
     const { session, win } = this.game!;
     if (!win.reached) this.again = false;
+    this.remember(session.reached);
     this.overlay.show(this.notice());
     this.overlay.showSlow(this.lost === null && this.slow.see(session.status, session.stats.pingMs, time));
+  }
+
+  /** Only what they come to in play is saved: where they begin, one of them may not have been yet. */
+  private remember(reached: Session['reached']): void {
+    if (reached === this.reached) return;
+    this.reached = reached;
+    if (reached.at > 0) saveRoom(crookedSteeple, reached.room);
   }
 
   private notice(): Notice {

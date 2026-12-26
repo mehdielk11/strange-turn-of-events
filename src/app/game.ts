@@ -1,10 +1,12 @@
 import type { Link } from '../net/link';
 import { Session } from '../net/session';
-import { Motion } from '../render/motion';
+import { RoomChange } from '../render/roomChange';
 import { Scene } from '../render/scene';
 import type { Buttons } from '../sim/buttons';
+import { checked } from '../sim/levels/check';
 import type { Room } from '../sim/room';
 import { initSim, SimWorld } from '../sim/world';
+import { bubbles } from '../ui/words';
 import { now } from './clock';
 import { warmUp } from './warmUp';
 import { Win } from './win';
@@ -35,15 +37,17 @@ export function loadPicture(): Promise<void> {
 
 export type GameOptions = {
   scene: Scene;
-  room: Room;
+  rooms: Room[];
+  /** The room that this player would begin in. The game does in that of the partner, if it comes before. */
+  start?: number;
   link: Link;
   player: 0 | 1;
   /** The buttons held now. Asked first of all in each frame. */
   buttons(): Buttons;
   /** The frame's ticks have run, and all that they have to tell the partner was given to the link. */
   played?(): void;
-  /** The frame is drawn. `time` is the browser's for it, and `foundWin` is true once for each time the room is finished. */
-  drawn(time: number, foundWin: boolean): void;
+  /** The frame is drawn. `time` is the browser's for it. */
+  drawn(time: number): void;
   /** Something went wrong in a frame or while taking in a message. The game has stopped, and says nothing itself. */
   failed(): void;
 };
@@ -51,20 +55,21 @@ export type GameOptions = {
 /** One game on a link, from the first frame until it is stopped: the world, the session and the picture. */
 export class Game {
   readonly session: Session;
-  readonly win: Win;
+  readonly win = new Win();
   private readonly opts: GameOptions;
   private readonly world: SimWorld;
-  private readonly motion: Motion;
+  private readonly picture: RoomChange;
   private readonly runFrame: Session['frame'];
   private last = performance.now();
   private request: number;
   private stopped = false;
 
-  /** All that takes time before a game. Null if `signal` was aborted meanwhile. */
-  static async prepare(stage: HTMLElement, room: Room, signal: AbortSignal): Promise<Scene | null> {
+  /** All that takes time before a game with these rooms. Fails if one is damaged. Null if `signal` was aborted meanwhile. */
+  static async prepare(stage: HTMLElement, rooms: Room[], signal: AbortSignal): Promise<Scene | null> {
+    checked(rooms, bubbles);
     await loadPhysics();
     if (signal.aborted) return null;
-    const scene = await Scene.create(stage, room);
+    const scene = await Scene.create(stage, rooms);
     if (!signal.aborted) return scene;
     scene.destroy();
     return null;
@@ -72,16 +77,15 @@ export class Game {
 
   constructor(opts: GameOptions) {
     this.opts = opts;
-    const { scene, room, link, player } = opts;
-    this.world = new SimWorld(room);
-    this.motion = new Motion(room.boxes);
-    this.win = new Win(room.spawns);
+    const { scene, rooms, start, link, player } = opts;
+    this.world = new SimWorld(rooms, start);
+    this.picture = new RoomChange(rooms);
     this.session = new Session({
       world: this.world,
       link: this.guard(link),
       player,
       now,
-      corrected: (was, is) => this.motion.correct(was, is),
+      corrected: (was, is) => this.picture.correct(was, is),
     });
     this.runFrame = testHook?.addTestHook(this.session, this.world, player, scene) ?? this.session.frame.bind(this.session);
     this.request = requestAnimationFrame((time) => this.frame(time));
@@ -105,8 +109,9 @@ export class Game {
       this.runFrame(opts.buttons(), performance.timeOrigin + time);
       opts.played?.();
       const view = world.view();
-      opts.scene.draw(this.motion.draw(view, session.ahead, dt), dt);
-      opts.drawn(time, this.win.see(view, session.status !== 'playing'));
+      this.win.see(view, session.certain);
+      opts.scene.draw(this.picture.draw(view, session.ahead, session.certain, dt), dt);
+      opts.drawn(time);
     });
   }
 

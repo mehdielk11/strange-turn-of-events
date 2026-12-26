@@ -33,7 +33,7 @@ test.each([
 }, 30_000);
 
 test.each([0, 50, 150])('own buttons take effect after exactly 2 ticks at any lag (%i ms)', (oneWayMs) => {
-  const d = start({ oneWayMs, loss: oneWayMs / 1500 }, 2, flatRoom);
+  const d = start({ oneWayMs, loss: oneWayMs / 1500 }, 2, [flatRoom]);
   const pressedAt = [60, 67];
   const speeds: [number[], number[]] = [[], []];
   for (const p of [0, 1] as const) d.sides[p].holds((tick) => (tick >= pressedAt[p] ? Btn.Right : 0));
@@ -83,7 +83,7 @@ test('presses act on time in frames that run no tick or several, and short ones 
 });
 
 test('a short press while stalled acts on the next tick to run; one while the partner is away does not', () => {
-  const d = start({}, 5, flatRoom);
+  const d = start({}, 5, [flatRoom]);
   for (const s of d.sides) s.holds(() => 0);
   d.run(1000);
   const [a, b] = d.sides;
@@ -228,7 +228,7 @@ test.each([0, 1] as const)('a corrupted world is repaired within 60 ticks (playe
 
 
 test('ahead tells how far between two ticks a frame falls, and stays at a full tick while stalled', () => {
-  const d = start({}, 3, flatRoom);
+  const d = start({}, 3, [flatRoom]);
   d.run(500);
   const [a, b] = d.sides;
   const shown = () => a.world.tick + a.session.ahead;
@@ -251,7 +251,7 @@ test('ahead tells how far between two ticks a frame falls, and stays at a full t
 });
 
 test('ticks go by the time a frame is for, however late it comes', () => {
-  const d = start({ oneWayMs: 50 }, 4, flatRoom);
+  const d = start({ oneWayMs: 50 }, 4, [flatRoom]);
   const [a] = d.sides;
   // This side's frames come up to 12 ms late, by a different time each. It is told when they were due.
   let late = 0;
@@ -273,7 +273,7 @@ test('ticks go by the time a frame is for, however late it comes', () => {
 
 test('ping counts from when a message is sent, not from the time its frame is for', () => {
   const pings = [0, 12].map((late) => {
-    const d = start({ oneWayMs: 50 }, 4, flatRoom);
+    const d = start({ oneWayMs: 50 }, 4, [flatRoom]);
     const [a] = d.sides;
     a.frame = () => {
       a.link.pump();

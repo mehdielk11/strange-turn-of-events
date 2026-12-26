@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Camera } from '../../src/render/camera';
-import { greyRoom } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
 import { DT } from '../../src/sim/tuning';
 
 test.each([

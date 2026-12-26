@@ -4,7 +4,8 @@ A game for two. Wren and Bodkin are chained together and have to cross a room ne
 while the other swings, climbs or is hoisted up.
 
 One of you makes a room and sends the other its link. You choose heroes, press Ready, and play, each on your own
-computer. For now there is one plain grey room to play in. The game is not on the internet yet: you start it yourself.
+computer. Its rooms come one after another. For now they are three small placeholders and a plain grey room. The game is
+not on the internet yet: you start it yourself.
 
 ## Start
 
@@ -50,16 +51,20 @@ Each player has the whole keyboard:
 | Brace: stand firm and hold the chain | `S` |
 | Tug the partner; in the air, climb the chain to a braced partner | `E` |
 | Bodkin: be heavy, for as long as you hold it | `F` |
-| Back to the start, when both hold it for half a second | `Backspace` |
+| Back to the start of the room, when both hold it for half a second | `Backspace` |
 
-Wren's skill, Glow, has nothing to light up in this room yet.
+Wren's skill, Glow, has nothing to light up yet.
+
+When both stand by the green flag for half a second, the next room begins. Each browser remembers the furthest room it has
+come to, and the next game begins there: if the two of you are not equally far, in the earlier of the two rooms. After the
+last room, **Play again** begins with the first.
 
 ## When something goes wrong
 
 - **A tab gets hidden:** the game pauses for both and goes on after a 3-2-1 when both are back.
 - **A page is closed or reloaded, or the internet breaks off:** the other one waits for a minute. Whoever reloads, or
-  opens the link again in the same browser, in that tab or a new one, is back in the game. The room then starts from its
-  beginning.
+  opens the link again in the same browser, in that tab or a new one, is back in the game. The room that you were in then
+  starts from its beginning.
 - **Nobody came back in time:** the other one is back in the lobby, with the link, and both can begin again there. The link
   works until ten minutes after both have left.
 - **Hide my address,** under Settings, needs a relay, which there is only once the game is on the internet with a key for
@@ -67,10 +72,12 @@ Wren's skill, Glow, has nothing to light up in this room yet.
 
 ## What to try
 
+The first three are for the last room, the grey one, which is also at `/grey.html` (see below).
+
 - **Swing.** Bodkin braces on the hanging platform. Wren drops off the edge and moves left and right to swing across.
 - **Climb.** One braces on a ledge. The other hangs below and holds tug.
 - **Hoist.** Wren jumps over the beam on the right. Bodkin goes heavy on the other side and sinks, which lifts Wren.
-- **Finish.** Bring both heroes to the green flag and stay there for a moment.
+- **Move on.** Bring both heroes to the green flag and stay there for a moment.
 - **Fall.** Nothing is lost: you both come back where you last stood safely.
 
 ## The grey room without a room server
@@ -163,16 +170,17 @@ Check what cannot be checked on one computer:
 ## Checks
 
 ```
-npm test             rules, connection and drawing, without a browser (under half a minute)
+npm test             rules, connection and drawing, without a browser (about half a minute)
 npm run e2e          checks in real Chrome (about four minutes)
-npm run e2e:speed    speed in real Chrome (half a minute)
+npm run e2e:speed    speed in real Chrome (under a minute)
 ```
 
 The last two open and close Chrome windows by themselves. For the speed checks, unlock the screen, plug the computer in,
 close other programs and leave it alone.
 
-`npm run e2e` checks that two Chrome windows and Node work out exactly the same result from 10,000 recorded steps, that
-two windows finish the room in step at 100 ms ping and 2% loss, and that closing and reopening a window works. It also
+`npm run e2e` checks that two Chrome windows and Node work out exactly the same result from 10,000 recorded steps, and one
+from a chapter played to its end twice, that two windows finish the room in step at 100 ms ping and 2% loss, and that
+closing and reopening a window works. It also
 runs the room server on this computer and checks that two pages find each other through it, play in step over a direct
 connection, and get over a network that goes away. The rest goes through the game as players do: from the first page
 over the link to playing, by keyboard alone, and through everything under "When something goes wrong".
@@ -187,6 +195,7 @@ screen at 60 Hz, Windows 11, Chrome 158, on 26 December 2026.
 |---|---|---|
 | One step of the game (there are 60 a second), usually | 0.04 to 0.05 ms | 2 ms |
 | Working out 10 steps again, 99 times in 100 | under 1.5 to 1.7 ms | 8 ms |
+| The slowest frame while one room gives way to the next, the first time included | 1.9 to 3.5 ms of work | 8 ms |
 | Frames a second that the game plays and draws, in both windows at 100 ms ping and 2% loss | 53.7 to 56.4 | 58/60 of an empty page |
 | Frames a second of an empty page at the same moment | 53.9 to 56.4 | |
 

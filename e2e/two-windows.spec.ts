@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Script } from '../src/app/testHook';
 import { Btn } from '../src/sim/buttons';
-import { greyRoom } from '../src/sim/room';
+import { greyRoom } from '../src/sim/levels/grey';
 import { solutions } from '../tests/sim/solutions';
 import { expectConnected, openGame, press, printsInNode, printsOf, setLag, tickOf, watchErrors, type Windows } from './helpers';
 

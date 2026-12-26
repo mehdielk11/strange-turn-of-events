@@ -2,7 +2,7 @@ import { addTestHook } from '../../src/app/testHook';
 import { RoomClient, type RoomState } from '../../src/net/roomClient';
 import { Session } from '../../src/net/session';
 import type { Scene } from '../../src/render/scene';
-import { greyRoom } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
 import { initSim, SimWorld } from '../../src/sim/world';
 
 /** What the checks use, besides `__grey` for the session that is being played. */
@@ -50,7 +50,7 @@ client.onChange(({ link, ...state }) => {
 function play(link: NonNullable<RoomState['link']>, player: 0 | 1): void {
   links++;
   cancelAnimationFrame(request);
-  const world = new SimWorld(greyRoom);
+  const world = new SimWorld([greyRoom]);
   session = new Session({ world, link, player, now });
   const runFrame = addTestHook(session, world, player, noScene);
   const frame = (time: number): void => {

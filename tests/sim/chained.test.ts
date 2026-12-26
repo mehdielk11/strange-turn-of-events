@@ -2,10 +2,11 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import { pathLength } from '../../src/sim/chainPath';
 import type { Vec } from '../../src/sim/math';
-import { flatRoom, greyRoom, type Box, type Room } from '../../src/sim/room';
-import { CHAIN_LENGTH, HERO_HALF_HEIGHT, HERO_RADIUS } from '../../src/sim/tuning';
+import { greyRoom } from '../../src/sim/levels/grey';
+import { flatRoom, type Box, type Room } from '../../src/sim/room';
+import { CHAIN_LENGTH, EXIT_TICKS, HERO_HALF_HEIGHT, HERO_RADIUS } from '../../src/sim/tuning';
 import { initSim, SimWorld } from '../../src/sim/world';
-import { block, randomButtons } from './helpers';
+import { block, randomButtons, roomOf } from './helpers';
 import { solutions } from './solutions';
 
 const { Left, Right, Jump, Brace, Tug, Skill, Reset } = Btn;
@@ -20,17 +21,12 @@ afterEach(() => {
 });
 
 function make(room: Room): SimWorld {
-  const w = new SimWorld(room);
+  const w = new SimWorld([room]);
   worlds.push(w);
   return w;
 }
 
-const roomWith = (boxes: Box[], wren: Vec, bodkin: Vec): Room => ({
-  boxes,
-  spawns: [wren, bodkin],
-  flag: block(100, 101, 0, 1),
-  fallY: -20,
-});
+const roomWith = (boxes: Box[], wren: Vec, bodkin: Vec): Room => roomOf(boxes, [wren, bodkin]);
 
 function run(w: SimWorld, ticks: number, wren: Buttons = 0, bodkin: Buttons = 0): void {
   for (let i = 0; i < ticks; i++) w.step([wren, bodkin]);
@@ -104,7 +100,7 @@ describe('200 random runs of 600 steps', () => {
 
   beforeAll(() => {
     for (let seed = 1; seed <= 200; seed++) {
-      const w = new SimWorld(startingAt(startingPoints[seed % startingPoints.length]));
+      const w = new SimWorld([startingAt(startingPoints[seed % startingPoints.length])]);
       const buttons = randomButtons(seed);
       let before = w.view().heroes;
       for (let i = 0; i < 600; i++) {
@@ -256,7 +252,7 @@ describe('holding and hanging', () => {
     let mostStretch = 0;
     let braced = 0;
     for (let seed = 1; seed <= 200; seed++) {
-      const w = new SimWorld(startingAt(startingPoints[seed % startingPoints.length]));
+      const w = new SimWorld([startingAt(startingPoints[seed % startingPoints.length])]);
       const buttons = randomButtons(seed);
       const braces = randomButtons(5000 + seed);
       /** How long the chain was when the later of the two braced. */
@@ -551,14 +547,15 @@ describe('the grey room', () => {
       expect(h.grounded).toBe(true);
       expect(h.pos.x).toBeGreaterThan(2.5);
     }
-    expect(w.view().won).toBe(false);
+    expect(w.view().finished).toBe(false);
   });
 
   test('recorded solution finishes the bell lift and wins', () => {
     const w = make(greyRoom);
     play(w, solutions.crossGap);
     play(w, solutions.bellLift);
-    expect(w.view().won).toBe(true);
+    run(w, EXIT_TICKS);
+    expect(w.view().finished).toBe(true);
   });
 
   test('one hero jumping alone, from the floor, the floating step or the platform, cannot cross the gap', () => {
@@ -569,7 +566,7 @@ describe('the grey room', () => {
       for (const together of [false, true]) {
         for (const away of [false, true]) {
           for (let jumpAt = 0; jumpAt <= 40; jumpAt++) {
-            const w = new SimWorld(startingAt(start));
+            const w = new SimWorld([startingAt(start)]);
             run(w, 5);
             for (let i = 0; i < 150; i++) {
               // `away`: first off the left side, then back to the right underneath.

@@ -1,12 +1,26 @@
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import type { Buttons } from '../../src/sim/buttons';
-import type { Box } from '../../src/sim/room';
+import type { Box, Room } from '../../src/sim/room';
 import type { SimWorld } from '../../src/sim/world';
 
 /** A box given by its left edge, right edge, bottom and top. */
 export function block(x0: number, x1: number, y0: number, y1: number): Box {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, hw: (x1 - x0) / 2, hh: (y1 - y0) / 2 };
 }
+
+/** A room of these boxes and nothing else, without a way out unless `more` has one. */
+export const roomOf = (boxes: Box[], spawns: Room['spawns'], more: Partial<Room> = {}): Room => ({
+  name: 'Test',
+  boxes,
+  spawns,
+  exit: block(100, 101, 0, 1),
+  fallY: -20,
+  ghosts: [],
+  cracked: [],
+  bubbles: [],
+  hint: { x: 0, y: 0 },
+  ...more,
+});
 
 /** Seeded generator, so every run of the tests presses the same buttons. */
 export function randomButtons(seed: number): () => [Buttons, Buttons] {
@@ -79,6 +93,17 @@ export function junkSaves(world: SimWorld): { name: string; data: Uint8Array }[]
     { name: 'a corner that does not exist', data: changed((s) => (s.bends = [{ corner: 999, side: 1 }])) },
     { name: 'half a corner', data: changed((s) => (s.bends = [{ corner: 0.5, side: 1 }])) },
     { name: 'more corners than there can be', data: changed((s) => (s.bends = Array(1000).fill({ corner: 0, side: 1 }))) },
+    { name: 'a room that does not exist', data: changed((s) => (s.room = 1)) },
+    { name: 'a room before the first', data: changed((s) => (s.room = -1)) },
+    { name: 'half a room', data: changed((s) => (s.room = 0.5)) },
+    { name: 'a room in words', data: changed((s) => (s.room = 'length')) },
+    { name: 'no room', data: changed((s) => delete s.room) },
+    { name: 'no time in the room', data: changed((s) => delete s.since) },
+    { name: 'an end in words', data: changed((s) => (s.finishedAt = 'soon')) },
+    { name: 'no steps in the exit', data: changed((s) => (s.exitTicks = null)) },
+    { name: 'no word on which corners are active', data: changed((s) => delete s.active) },
+    { name: 'too few corners', data: changed((s) => s.active.pop()) },
+    { name: 'a corner that is active in words', data: changed((s) => (s.active[0] = 'yes')) },
     { name: 'no safe place', data: changed((s) => (s.safe = null)) },
     { name: 'a safe place for one', data: changed((s) => (s.safe.at = [s.safe.at[0]])) },
     { name: 'a safe place with a corner that does not exist', data: changed((s) => (s.safe.bends = [{ corner: -1, side: 1 }])) },

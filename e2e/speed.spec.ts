@@ -1,6 +1,7 @@
 import { chromium, expect, test, type Page } from '@playwright/test';
 import type { Grey } from '../src/app/testHook';
 import { MAX_GUESSED, MAX_TICKS_PER_FRAME } from '../src/net/tuning';
+import { crookedSteeple } from '../src/sim/levels';
 import { DT } from '../src/sim/tuning';
 import { openGame, press, randomPlay, setLag, watchErrors } from './helpers';
 
@@ -146,6 +147,33 @@ test('speed: at least 58 frames per second over 20 s, both windows open', async 
     for (const page of windows) expect(await page.evaluate(() => window.__grey!.stats.replayed)).toBeGreaterThan(0);
   } finally {
     await other.close();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('speed: going from room to room takes no longer than any other frame', async ({ page }) => {
+  const errors = watchErrors(page.context());
+  await page.goto('/e2e/rooms/index.html');
+  const last = crookedSteeple.rooms.length - 1;
+  await page.waitForFunction((last) => window.__seen?.at(-1)?.pictures.every((room) => room === last), last, { timeout: 90_000 });
+  // The light comes back.
+  await page.waitForTimeout(1000);
+  const seen = await page.evaluate(() => window.__seen);
+  expect(await page.evaluate(() => window.__mismatches())).toEqual([0, 0]);
+
+  const works = seen.slice(WARM).map(({ work }) => work);
+  console.log(`frames of the slower of two games in one page: ${inWords(works)}`);
+  for (let to = 1; to <= last; to++) {
+    const first = seen.findIndex(({ worlds }) => worlds.some((room) => room >= to));
+    const done = seen.findIndex(({ pictures }) => pictures.every((room) => room >= to));
+    expect(done).toBeGreaterThan(first);
+    // From the first world that changes to a few frames after the last picture does.
+    const around = seen.slice(first, done + 5);
+    const slowest = Math.max(...around.map(({ work }) => work));
+    const longest = Math.max(...around.slice(1).map(({ at }, i) => at - around[i].at));
+    console.log(`into room ${to}: ${around.length} frames, slowest ${slowest.toFixed(1)} ms of work, longest ${longest.toFixed(1)} ms apart`);
+    // Half of a frame at 60 Hz.
+    expect(slowest, `work in a frame on the way into room ${to}`).toBeLessThan(8);
   }
   expect(errors).toEqual([]);
 });

@@ -2,7 +2,8 @@ import { afterEach, expect } from 'vitest';
 import { LagLink, type Link, type Message } from '../../src/net/link';
 import { Session } from '../../src/net/session';
 import type { Buttons } from '../../src/sim/buttons';
-import { greyRoom, type Room } from '../../src/sim/room';
+import { greyRoom } from '../../src/sim/levels/grey';
+import { type Room } from '../../src/sim/room';
 import { SimWorld, type WorldView } from '../../src/sim/world';
 import { randomButtons } from '../sim/helpers';
 
@@ -35,10 +36,14 @@ export class WatchedWorld extends SimWorld {
     super.restore(data);
     this.tick = this.view().tick;
     this.restoredTo.push(this.tick);
-    if (this.tick === 0) {
-      this.used = [];
-      this.prints.clear();
-    }
+  }
+
+  override startAt(room: number): void {
+    super.startAt(room);
+    this.tick = 0;
+    this.restoredTo.push(0);
+    this.used = [];
+    this.prints.clear();
   }
 }
 
@@ -65,7 +70,7 @@ export class Side {
   private press: (tick: number) => Buttons;
 
   constructor(duel: Duel, player: 0 | 1, wire: Link, now: () => number, seed: number) {
-    this.world = new WatchedWorld(duel.room);
+    this.world = new WatchedWorld(duel.rooms, duel.starts[player]);
     this.link = new LagLink(wire, now, seed);
     Object.assign(this.link, duel.lag);
     this.session = new Session({ world: this.world, link: this.link, player, now, corrected: (was, is) => this.onCorrected(was, is) });
@@ -112,7 +117,9 @@ export class Duel {
   constructor(
     readonly lag: Lag = {},
     seed = 1,
-    readonly room: Room = greyRoom,
+    readonly rooms: Room[] = [greyRoom],
+    /** The room that each player would begin in: the browser remembers it. */
+    readonly starts: [number, number] = [0, 0],
   ) {
     this.seed = seed * 1000;
     this.sides = [this.open(0), this.open(1)];
@@ -182,8 +189,8 @@ export class Duel {
 }
 
 /** The fingerprint that a world which never guessed or went back has after `ticks` of these buttons. */
-export function straightRun(room: Room, used: [Buttons, Buttons][], ticks: number): number {
-  const world = new SimWorld(room);
+export function straightRun(rooms: Room[], used: [Buttons, Buttons][], ticks: number, start = 0): number {
+  const world = new SimWorld(rooms, start);
   for (let i = 0; i < ticks; i++) world.step(used[i]);
   const print = world.fingerprint();
   world.dispose();
@@ -208,7 +215,7 @@ export function expectSame(d: Duel, ticks: number): void {
   const [a, b] = d.sides.map((s) => s.world);
   expect(Math.min(a.tick, b.tick)).toBeGreaterThanOrEqual(ticks + 11);
   expect(a.used.slice(0, ticks)).toEqual(b.used.slice(0, ticks));
-  expect(a.prints.get(ticks)).toBe(straightRun(d.room, a.used, ticks));
+  expect(a.prints.get(ticks)).toBe(straightRun(d.rooms, a.used, ticks, Math.min(...d.starts)));
   expect(b.prints.get(ticks)).toBe(a.prints.get(ticks));
 }
 
