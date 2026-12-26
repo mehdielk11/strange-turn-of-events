@@ -61,7 +61,7 @@ on.
 
 When both stand by the green flag for half a second, the next room begins. Each browser remembers the furthest room it has
 come to, and the next game begins there: if the two of you are not equally far, in the earlier of the two rooms. After the
-last room, **Play again** begins with the first.
+last room, **Play again** and the next game begin with the first.
 
 ## When something goes wrong
 

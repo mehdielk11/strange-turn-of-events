@@ -41,6 +41,8 @@ export class OnlineGame {
   private game: Game | undefined;
   /** The room that both have come to, as the session last had it. */
   private reached: Session['reached'] | null = null;
+  /** Whether the last room was finished, for certain, and no new start was made since. */
+  private finished = false;
   private waitingSince: number | null = null;
   /**
    * Whether the player wants to start again. It holds down the key for that, as both have to. So the worlds begin again
@@ -101,6 +103,9 @@ export class OnlineGame {
     const { session, win } = this.game!;
     if (!win.reached) this.again = false;
     this.remember(session.reached);
+    // A pair that has finished and leaves begins at the start next time.
+    if (win.reached && !this.finished) saveRoom(crookedSteeple, 0);
+    this.finished = win.reached;
     this.overlay.show(this.notice());
     this.overlay.showSlow(this.lost === null && this.slow.see(session.status, session.stats.pingMs, time));
   }

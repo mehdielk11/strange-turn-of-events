@@ -13,7 +13,11 @@ import { walkThrough } from './walk';
 
 beforeAll(initSim);
 
-const said = { hello: 'Hello there!' };
+const said = {
+  hello: 'Hello there!',
+  nine: 'One two three four five six seven eight nine.',
+  ten: 'One two three four five six seven eight nine ten.',
+};
 
 /** Has one of everything, and nothing wrong. */
 const full = (): Room => ({
@@ -139,7 +143,7 @@ describe('checking levels', () => {
     ['Wren in a wall', (r) => (r.spawns[0] = { x: -6, y: 0.5 }), /^Wren starts inside a box$/],
     ['Bodkin in the floor', (r) => (r.spawns[1].y = 0.3), /^Bodkin starts inside a box$/],
     ['Bodkin in a cracked floor', (r) => (r.spawns = [{ x: 1, y: 0.5 }, { x: 3, y: 0.4 }]), /^Bodkin starts inside a box$/],
-    ['a start over a pit', (r) => ((r.cracked = []), (r.spawns[1] = { x: 1, y: 0.5 }), (r.spawns[0] = { x: 3, y: 0.5 })), /^Wren starts with no floor below$/],
+    ['a start over a pit', (r) => ((r.cracked = []), (r.spawns[1] = { x: 0, y: 0.5 }), (r.spawns[0] = { x: 3, y: 0.5 })), /^Wren starts with no floor below$/],
     ['a start below fallY', (r) => ((r.boxes[0] = block(-6, 2, -20, -12)), (r.spawns = [{ x: -4, y: -11.5 }, { x: -3, y: -11.5 }])), /fallY/],
     ['starts too far apart', (r) => (r.spawns[1] = { x: 1.5, y: 0.5 }), /^the heroes start 5\.5 m apart, and the chain is only 5 m long$/],
     ['a box between the starts', (r) => r.boxes.push(block(-3.6, -3.4, 0, 2)), /^there is a box between the heroes where they start, and the chain would run through it$/],
@@ -161,6 +165,19 @@ describe('checking levels', () => {
     ['fallY above a cracked floor', (r) => ((r.cracked[0] = block(2, 4, -3, -2.5)), (r.fallY = -1)), /^fallY is -1, above the lowest floor at -2\.5$/],
     ['a place that is not a number', (r) => (r.boxes[1].x = NaN), /^boxes\.1\.x is not a number$/],
     ['a place without end', (r) => (r.hint.y = Infinity), /^hint\.y is not a number$/],
+    ['Bodkin in the exit', (r) => (r.exit = block(-3.5, -2, 0, 1.5)), /^Bodkin starts in the exit$/],
+    ['a ghost platform over a start', (r) => (r.ghosts[0] = block(-5, -3.5, 0.6, 0.9)), /^Wren starts inside ghost platform 1$/],
+    ['a ghost platform in the floor', (r) => (r.ghosts[0] = block(-2, 1, -0.5, -0.1)), /^ghost platform 1 is buried in box 1$/],
+    ['a cracked floor in the floor', (r) => (r.cracked[0] = block(5, 7, -0.4, 0)), /^cracked floor 1 is buried in box 2$/],
+    ['too many words', (r) => (r.bubbles[0].words = 'ten'), /^bubble 1 has 10 words, and there must be under ten$/],
+    ['a bubble far outside', (r) => (r.bubbles[1].when = { inside: block(40, 41, 0, 2) }), /^the place of bubble 2 is far outside the room$/],
+    ['a hint far outside', (r) => (r.hint.y = 30), /^the hint is far outside the room$/],
+    ['a bell far outside', (r) => (r.bell!.at.y = 60), /^the bell is far outside the room$/],
+    ['a clapper far outside', (r) => (r.bell!.clapper.x = -30), /^the clapper is far outside the room$/],
+    ['a start up in the air', (r) => (r.spawns[0].y = 1.5), /^Wren starts 1 m above the floor$/],
+    ['a start near a pit', (r) => ((r.cracked = []), (r.spawns[1].x = 0.8)), /^Bodkin has only 1\.2 m of floor on the right to start from$/],
+    ['a start near a pit on the left', (r) => ((r.boxes[2] = block(-9, -8, 0, 7.1)), (r.spawns[0].x = -5)), /^Wren has only 1 m of floor on the left to start from$/],
+    ['a start near a deep step down', (r) => ((r.boxes[0] = block(-6, -2, -10, 0)), r.boxes.push(block(-2, 2, -10, -2))), /^Bodkin has only 1 m of floor on the right to start from$/],
     ['a number that is missing', (r) => (r.fallY = undefined!), /^fallY is not a number$/],
   ];
 
@@ -176,6 +193,57 @@ describe('checking levels', () => {
     expect(all).toThrow(name);
     expect(all).toThrow(problems[0]);
     expect(all).not.toThrow(/grey/);
+  });
+
+  test('nothing is wrong with a start between walls, on a floor of several boxes, or near a low step', () => {
+    const fine = (change: (r: Room) => void): void => {
+      const room = full();
+      change(room);
+      expect(checkRoom(room, said)).toEqual([]);
+    };
+    // In a cell of 2 m.
+    fine((r) => r.boxes.push(block(-5, -4.5, 0, 2), block(-2.5, -2, 0, 2)));
+    fine((r) => (r.boxes.splice(0, 1, block(-6, -3.5, -10, 0), block(-3.5, -1, -10, -0.2), block(-1, 2, -10, 0))));
+    fine((r) => (r.boxes[2] = block(-6.3, -6, -10, 7.1)));
+    // Nine words are still allowed.
+    fine((r) => (r.bubbles[0].words = 'nine'));
+    // A little above the floor, as in all rooms with rounded numbers.
+    fine((r) => (r.spawns[0].y = 0.6));
+  });
+
+  const absent: [string, (r: any) => void, RegExp][] = [
+    ['ghosts', (r) => delete r.ghosts, /^ghosts is missing$/],
+    ['cracked', (r) => delete r.cracked, /^cracked is missing$/],
+    ['boxes', (r) => delete r.boxes, /^boxes is missing$/],
+    ['bubbles', (r) => delete r.bubbles, /^bubbles is missing$/],
+    ['spawns', (r) => delete r.spawns, /^spawns is missing$/],
+    ['one spawn', (r) => r.spawns.pop(), /^spawns has 1 entries instead of 2$/],
+    ['exit', (r) => delete r.exit, /^exit is missing$/],
+    ['hint', (r) => delete r.hint, /^hint is missing$/],
+    ['fallY', (r) => delete r.fallY, /^fallY is not a number$/],
+    ['a box', (r) => (r.boxes[1] = null), /^boxes\.1 is missing$/],
+    ['a box without x', (r) => delete r.boxes[1].x, /^boxes\.1\.x is not a number$/],
+    ['a ghost without hh', (r) => delete r.ghosts[0].hh, /^ghosts\.0\.hh is not a number$/],
+    ['a bubble without when', (r) => delete r.bubbles[0].when, /^bubbles\.0\.when is missing$/],
+    ['a bubble without a place', (r) => delete r.bubbles[1].when.inside, /^bubbles\.1\.when\.inside is missing$/],
+    ['a bubble without words', (r) => delete r.bubbles[0].words, /^bubbles\.0\.words is missing$/],
+    ['a bubble of nobody', (r) => delete r.bubbles[0].who, /^bubbles\.0\.who is neither 0 nor 1$/],
+    ['a bell without a clapper', (r) => delete r.bell.clapper, /^bell\.clapper is missing$/],
+    ['a bell without swings', (r) => delete r.bell.swings, /^bell\.swings is not a number$/],
+    ['a list that is none', (r) => (r.ghosts = {}), /^ghosts is not a list$/],
+  ];
+
+  test.each(absent)('what is not there is reported with the name of the room: %s', (_, damage, reason) => {
+    const room = full();
+    damage(room);
+    expect(checkRoom(room, said)).toEqual([expect.stringMatching(reason)]);
+    expect(() => checked([greyRoom, room], said)).toThrow(/^Damaged level\.\nThe full room: /);
+  });
+
+  test('a room without a name, or no room at all, is reported by its number', () => {
+    const { name: _, ...nameless } = full();
+    expect(() => checked([greyRoom, nameless as Room], said)).toThrow(/room 2: name is missing$/);
+    expect(() => checked([greyRoom, undefined!], said)).toThrow(/room 2: the room is missing$/);
   });
 
   test('all that is wrong is told at once, in all rooms', () => {

@@ -18,7 +18,7 @@ export function savedRoom(chapter: Chapter): number {
   return room < chapter.rooms.length ? room : 0;
 }
 
-/** Both have come into this room. An earlier one than before changes nothing, except the first: they have started over. */
+/** Both have come into this room. An earlier one than before changes nothing, except the first: they start over. */
 export function saveRoom(chapter: Chapter, room: number): void {
   if (room !== 0 && room <= savedRoom(chapter)) return;
   reached.set(chapter.id, room);

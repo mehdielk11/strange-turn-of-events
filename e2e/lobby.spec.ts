@@ -614,7 +614,8 @@ test('after the last room both have to ask for another game, and both worlds beg
   await meet(pages);
   await press(pages, throughChapter());
   for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 60_000 });
-  for (const page of pages) expect(await savedBy(page)).toBe(String(crookedSteeple.rooms.length - 1));
+  // Whoever stops here begins at the start next time, and not in the last room.
+  for (const page of pages) await expect.poll(() => savedBy(page)).toBe('0');
   await expectReadable(pages[0], 'won');
   for (const page of pages) await expect(page.getByRole('button', { name: 'Back to start' })).toBeVisible();
   const flag = await xOf(pages[0], 0);
