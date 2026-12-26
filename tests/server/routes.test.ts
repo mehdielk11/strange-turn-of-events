@@ -1,15 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { CLOSE, MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND, isRoomCode, type Seat } from '../../server/protocol';
-import { startServer, type Player, type Server } from './helpers';
+import { BEAT_EVERY_MS, CLOSE, MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND, isRoomCode, type Seat } from '../../server/protocol';
+import { RoomServer, type Player } from './helpers';
 
 const FREE: Seat = { taken: false, online: false, hero: null, ready: false };
 const MINUTE = 60_000;
 
-let server: Server;
-beforeAll(async () => {
-  server = await startServer();
-}, 60_000);
-afterAll(() => server?.close());
+const server = new RoomServer();
+beforeAll(() => server.start(), 60_000);
+afterAll(() => server.close());
 
 /** Two players in a new room, who both know that they are. */
 async function pair() {
@@ -145,9 +143,6 @@ test('unknown code is refused as gone; the room is erased 10 minutes after the l
   }
 
   const { code, a, b } = await pair();
-  const watcher = await server.open(code);
-  // Not heeded, but wrangler's server takes 10 seconds to end a socket that never said anything.
-  watcher.send({ t: 'ready', ready: true });
   a.close(CLOSE.left);
   await b.next('room', (m) => !m.seats[0].taken);
   b.close(CLOSE.left);
@@ -158,12 +153,175 @@ test('unknown code is refused as gone; the room is erased 10 minutes after the l
   expect((await back.next('joined')).seat).toBe(0);
   back.close(CLOSE.left);
   await expect.poll(async () => (await server.stored(code)).entries).toMatchObject([['room', { seats: [null, null] }]]);
+  const watcher = await server.openAndSpeak(code);
   await server.later(code, 10 * MINUTE);
   // Whoever still has the page open hears of it.
   expect(await watcher.next('refused')).toEqual({ t: 'refused', why: 'gone' });
   expect(await watcher.closed).toBe(CLOSE.refused);
-  expect(await server.stored(code)).toEqual({ entries: [], alarm: null });
+  expect(await server.stored(code)).toMatchObject({ entries: [], alarm: null });
   expect(await (await server.join(code)).next('refused')).toEqual({ t: 'refused', why: 'gone' });
+});
+
+/** Both players' hearts beat, and are answered. */
+async function beat(...players: Player[]) {
+  for (const p of players) p.send({ t: 'beat' });
+  await Promise.all(players.map((p) => p.next('beat')));
+}
+
+/** Since when the room takes each player to be away; null for online, undefined for a free seat. */
+async function awaySince(code: string) {
+  const [, state] = (await server.stored(code)).entries[0] as [string, { seats: ({ offlineSince: number | null } | null)[] }];
+  return state.seats.map((p) => p?.offlineSince);
+}
+
+test('players who fall silent without closing are dropped, their seats freed, and the room erased', async () => {
+  const { code, a, b } = await pair();
+  a.send({ t: 'hero', hero: 0 });
+  b.send({ t: 'hero', hero: 1 });
+  await settled(a, b);
+  await settled(b, a);
+  await server.later(code, 2.5 * MINUTE - 5000);
+  expect(await awaySince(code)).toEqual([null, null]);
+  await server.later(code, 5000);
+  // They may be there after all, and are told to come back.
+  expect(await Promise.all([a.closed, b.closed])).toEqual([CLOSE.silent, CLOSE.silent]);
+  expect(await awaySince(code)).toEqual([expect.any(Number), expect.any(Number)]);
+  expect(await (await server.join(code)).next('refused')).toEqual({ t: 'refused', why: 'full' });
+  await server.later(code, MINUTE);
+  expect(await awaySince(code)).toEqual([undefined, undefined]);
+  await server.later(code, 9 * MINUTE);
+  expect(await server.stored(code)).toMatchObject({ entries: [], alarm: null });
+});
+
+test('a room forgotten for a day by two silent players lets a newcomer in', async () => {
+  const { code } = await pair();
+  await server.later(code, 24 * 60 * MINUTE);
+  await server.later(code, MINUTE);
+  expect((await (await server.join(code)).next('joined')).seat).toBe(0);
+});
+
+test('only the silent player is dropped; anything said is a sign of life', async () => {
+  const { code, a, b, tokenB } = await pair();
+  b.send({ t: 'hero', hero: 1 });
+  await a.next('room', (m) => m.seats[1].hero === 1);
+  await server.later(code, 100_000);
+  await settled(a, b);
+  await server.later(code, 100_000);
+  expect((await a.next('room')).seats).toMatchObject([{ online: true }, { taken: true, online: false, hero: 1 }]);
+  expect(await b.closed).toBe(CLOSE.silent);
+  // Late, but within the minute.
+  await beat(a);
+  await server.later(code, 50_000);
+  const back = await server.join(code, tokenB);
+  expect(await back.next('joined')).toEqual({ t: 'joined', seat: 1, token: tokenB });
+  expect((await back.next('room')).seats[1]).toMatchObject({ online: true, hero: 1 });
+  // And too late: like a newcomer.
+  await beat(a);
+  await server.later(code, 2 * MINUTE);
+  await beat(a);
+  await server.later(code, 2 * MINUTE);
+  expect(await back.closed).toBe(CLOSE.silent);
+  await beat(a);
+  await server.later(code, MINUTE);
+  await a.next('room', (m) => !m.seats[1].taken);
+  const again = await (await server.join(code, tokenB)).next('joined');
+  expect(again.seat).toBe(1);
+  expect(again.token).not.toBe(tokenB);
+});
+
+test('players whose hearts beat are kept for hours, and the room seldom wakes', async () => {
+  const { code, a, b } = await pair();
+  await settled(a, b);
+  const [before, heard] = [await server.stored(code), b.heard.length];
+  const HOURS = 2;
+  const beats = (HOURS * 60 * MINUTE) / BEAT_EVERY_MS;
+  for (let i = 0; i < beats; i++) {
+    await server.later(code, BEAT_EVERY_MS);
+    await beat(a, b);
+  }
+  expect(await awaySince(code)).toEqual([null, null]);
+  const after = await server.stored(code);
+  expect(after.messages).toBe(before.messages);
+  // Looking once every two minutes would be enough to notice in time.
+  expect(after.alarms - before.alarms).toBeLessThanOrEqual((HOURS * 60) / 2);
+  expect(after.alarms - before.alarms).toBeGreaterThan(0);
+  // And nobody is told what did not change.
+  expect(b.heard.slice(heard).every((m) => m.t === 'beat')).toBe(true);
+}, 20_000);
+
+test('hearts beat without the room in memory', async () => {
+  const { code, a, b } = await pair();
+  await server.later(code, 100_000);
+  const { messages } = await server.stored(code);
+  await server.forget(code, 'hibernate');
+  await beat(a, b);
+  await expect(server.forget(code, 'hibernate')).rejects.toThrow('not currently running');
+  await server.later(code, 100_000);
+  expect(await awaySince(code)).toEqual([null, null]);
+  expect((await server.stored(code)).messages).toBe(messages);
+  await server.later(code, 50_000);
+  expect(await awaySince(code)).toEqual([expect.any(Number), expect.any(Number)]);
+});
+
+test('a socket that does not join is closed after 2 minutes, whatever it says', async () => {
+  const code = await server.createRoom();
+  const waiting = await server.openAndSpeak(code);
+  await server.later(code, 60_000);
+  const player = await server.join(code);
+  await player.next('joined');
+  await server.later(code, 55_000);
+  await beat(waiting);
+  waiting.send({ t: 'ready', ready: true });
+  await server.later(code, 5000);
+  expect(await waiting.closed).toBe(CLOSE.idle);
+  await server.later(code, 60_000);
+  expect(await awaySince(code)).toEqual([null, undefined]);
+
+  // Also when nothing else happens in the room.
+  const quiet = await server.createRoom();
+  const alone = await server.openAndSpeak(quiet);
+  await server.later(quiet, 2 * MINUTE);
+  expect(await alone.closed).toBe(CLOSE.idle);
+});
+
+test('at most 20 sockets wait for a seat: a new one closes the oldest, and no player', async () => {
+  const code = await server.createRoom();
+  const player = await server.join(code);
+  await player.next('joined');
+  const waiting: Player[] = [];
+  for (let i = 0; i < 20; i++) {
+    waiting.push(await server.openAndSpeak(code));
+    await server.later(code, 10);
+  }
+  const last = await server.join(code);
+  expect(await waiting[0].closed).toBe(CLOSE.idle);
+  expect((await last.next('joined')).seat).toBe(1);
+  // The second oldest is still there to be answered.
+  waiting[1].send({ t: 'join', version: '1' });
+  expect(await waiting[1].next('refused')).toEqual({ t: 'refused', why: 'full' });
+  await settled(last, player);
+});
+
+test('a player is told at most once a minute that another version tried to join', async () => {
+  const code = await server.createRoom();
+  const a = await server.join(code);
+  await a.next('joined');
+  const tryOther = async () => (await server.join(code, undefined, '2')).next('refused');
+  const told = async () => {
+    // Its own next message comes after all that was sent to it before.
+    await beat(a);
+    return a.heard.filter((m) => m.t === 'refused').length;
+  };
+  await tryOther();
+  await tryOther();
+  expect(await told()).toBe(1);
+  await server.later(code, MINUTE - 5000);
+  await tryOther();
+  expect(await told()).toBe(1);
+  await server.later(code, 5000);
+  await tryOther();
+  await tryOther();
+  expect(await told()).toBe(2);
 });
 
 test('different versions are refused, and both players hear of it', async () => {
@@ -283,6 +441,10 @@ test('codes are drawn from the 28 characters; one visitor gets 10 a minute', asy
   expect(new Set(codes).size).toBe(10);
   await expect(server.createRoom('198.51.100.1')).rejects.toThrow('429');
   await server.createRoom('198.51.100.2');
+  // A home has 2^64 IPv6 addresses to choose from.
+  for (let i = 1; i <= 10; i++) await server.createRoom(`2001:db8:0:7::${i}`);
+  await expect(server.createRoom('2001:db8::7:aaaa:bbbb:cccc:dddd')).rejects.toThrow('429');
+  await server.createRoom('2001:db8:0:8::1');
 });
 
 test('the server keeps no address and no signal, and logs nothing', async () => {

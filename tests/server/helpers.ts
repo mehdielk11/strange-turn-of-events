@@ -6,72 +6,120 @@ import { parseToClient, type ToClient, type ToServer } from '../../server/protoc
 // As `npm run online` has it: nothing is sent anywhere.
 process.loadEnvFile(fileURLToPath(new URL('../../server/local.env', import.meta.url).href));
 
-export type Server = Awaited<ReturnType<typeof startServer>>;
 type RoomNamespace = { getByName(name: string): { fetch(url: string): Promise<{ json(): Promise<unknown> }> } };
 
 /** The room server with its own settings, but with a page that needs no build, and rooms whose clock a test can move. */
-export async function startServer() {
-  const file = (path: string) => fileURLToPath(new URL(path, import.meta.url).href);
-  const { rawConfig } = experimental_readRawConfig({ config: file('../../wrangler.jsonc') });
-  const { env: _, ...config } = rawConfig;
-  const harness = createTestHarness({
-    workers: [{ config: { ...config, main: file('worker.ts'), assets: { ...config.assets, directory: file('page') } } }],
-    // Not the project's folder, where .dev.vars may have real keys.
-    root: file('.'),
-  });
-  const { url } = await harness.listen();
-  const rooms = async () => (await harness.getWorker<{ ROOMS: RoomNamespace }>().getEnv()).ROOMS;
-  let visitors = 0;
+export class RoomServer {
+  url!: URL;
+  private readonly harness: ReturnType<typeof createTestHarness>;
+  private visitors = 0;
+  private rooms?: Promise<RoomNamespace>;
 
-  return {
-    url,
-    close: () => harness.close(),
-    logs: () => harness.getLogs(),
-    fetch: (path: string, init?: RequestInit) => fetch(new URL(path, url), init),
-    /** Each call is another visitor, as one alone may not make many rooms. */
-    async createRoom(address = `203.0.113.${++visitors}`): Promise<string> {
-      const answer = await fetch(new URL('/api/rooms', url), {
-        method: 'POST',
-        headers: { Origin: url.origin, 'CF-Connecting-IP': address },
+  constructor(main = 'worker.ts') {
+    const file = (path: string) => fileURLToPath(new URL(path, import.meta.url).href);
+    const { rawConfig } = experimental_readRawConfig({ config: file('../../wrangler.jsonc') });
+    const { env: _, ...config } = rawConfig;
+    this.harness = createTestHarness({
+      workers: [{ config: { ...config, main: file(main), assets: { ...config.assets, directory: file('page') } } }],
+      // Not the project's folder, where .dev.vars may have real keys.
+      root: file('.'),
+    });
+  }
+
+  async start(): Promise<void> {
+    this.url = (await this.harness.listen()).url;
+  }
+
+  /** To be called even if it did not start. */
+  close(): Promise<void> {
+    return this.harness.close();
+  }
+
+  logs() {
+    return this.harness.getLogs();
+  }
+
+  fetch(path: string, init?: RequestInit): Promise<Response> {
+    return fetch(new URL(path, this.url), init);
+  }
+
+  /** Each call is another visitor, as one alone may not make many rooms. */
+  async createRoom(address = `203.0.113.${++this.visitors}`): Promise<string> {
+    const answer = await this.fetch('/api/rooms', {
+      method: 'POST',
+      headers: { Origin: this.url.origin, 'CF-Connecting-IP': address },
+    });
+    if (!answer.ok) throw new Error(`No room: ${answer.status}`);
+    return ((await answer.json()) as { code: string }).code;
+  }
+
+  open(code: string): Promise<Player> {
+    return Player.open(this.url, code);
+  }
+
+  /**
+   * A socket without a seat. What it says is not heeded, but wrangler's server takes 10 seconds to end a socket that
+   * never said anything.
+   */
+  async openAndSpeak(code: string): Promise<Player> {
+    const player = await this.open(code);
+    player.send({ t: 'ready', ready: true });
+    return player;
+  }
+
+  /** Opens the socket and joins. */
+  async join(code: string, token?: string, version = '1'): Promise<Player> {
+    const player = await this.open(code);
+    player.send({ t: 'join', version, token });
+    return player;
+  }
+
+  /** What answers a request to open a socket, by its status. */
+  knock(path: string, headers: Record<string, string>): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const asked = request(new URL(path, this.url).href, {
+        headers: {
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+          'Sec-WebSocket-Version': '13',
+          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          ...headers,
+        },
       });
-      if (!answer.ok) throw new Error(`No room: ${answer.status}`);
-      return ((await answer.json()) as { code: string }).code;
-    },
-    open: (code: string) => Player.open(url, code),
-    /** Opens the socket and joins. */
-    async join(code: string, token?: string, version = '1'): Promise<Player> {
-      const player = await Player.open(url, code);
-      player.send({ t: 'join', version, token });
-      return player;
-    },
-    /** What answers a request to open a socket, by its status. */
-    knock: (path: string, headers: Record<string, string>) =>
-      new Promise<number>((resolve, reject) => {
-        const asked = request(new URL(path, url).href, {
-          headers: {
-            Connection: 'Upgrade',
-            Upgrade: 'websocket',
-            'Sec-WebSocket-Version': '13',
-            'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
-            ...headers,
-          },
-        });
-        asked.on('response', (answer) => (answer.resume(), resolve(answer.statusCode!)));
-        asked.on('upgrade', (answer, socket) => (socket.destroy(), resolve(answer.statusCode!)));
-        asked.on('error', reject);
-        asked.end();
-      }),
-    /** Lets time pass in one room. */
-    later: async (code: string, ms: number) => void (await (await rooms()).getByName(code).fetch(`http://room/test/later?ms=${ms}`)),
-    stored: async (code: string) =>
-      (await (await rooms()).getByName(code).fetch('http://room/test/stored')).json() as Promise<{
-        entries: [string, unknown][];
-        alarm: number | null;
-      }>,
-    /** Takes the room out of memory. Its sockets stay open, or are cut off without the room hearing of it. */
-    forget: (code: string, webSockets: 'hibernate' | 'close') =>
-      harness.getWorker().evictDurableObject('ROOMS', { name: code, webSockets }),
-  };
+      asked.on('response', (answer) => (answer.resume(), resolve(answer.statusCode!)));
+      asked.on('upgrade', (answer, socket) => (socket.destroy(), resolve(answer.statusCode!)));
+      asked.on('error', reject);
+      asked.end();
+    });
+  }
+
+  /** Lets time pass in one room, and the room do what is due. */
+  async later(code: string, ms: number): Promise<void> {
+    await this.test(code, `later?ms=${ms}`);
+  }
+
+  async stored(code: string) {
+    return (await (await this.test(code, 'stored')).json()) as {
+      entries: [string, unknown][];
+      alarm: number | null;
+      /** How often the room was woken for a message, and by its alarm. */
+      messages: number;
+      alarms: number;
+    };
+  }
+
+  /** Takes the room out of memory. Its sockets stay open, or are cut off without the room hearing of it. */
+  forget(code: string, webSockets: 'hibernate' | 'close'): Promise<void> {
+    return this.harness.getWorker().evictDurableObject('ROOMS', { name: code, webSockets });
+  }
+
+  private async test(code: string, what: string) {
+    this.rooms ??= this.harness
+      .getWorker<{ ROOMS: RoomNamespace }>()
+      .getEnv()
+      .then((env) => env.ROOMS);
+    return (await this.rooms).getByName(code).fetch(`http://room/test/${what}`);
+  }
 }
 
 /** A browser's side of the socket. */

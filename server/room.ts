@@ -1,8 +1,10 @@
 import {
+  BEAT,
   CLOSE,
   MAX_MESSAGE_BYTES,
   MAX_MESSAGES_PER_SECOND,
   parseToServer,
+  SILENCE_MS,
   type Seat,
   type ToClient,
 } from './protocol';
@@ -16,6 +18,11 @@ const KEEP_ROOM_MS = 10 * 60_000;
  * come back as a stranger to a seat kept for nobody. There is nothing to lose yet, so that seat is not kept.
  */
 const SETTLE_MS = 5000;
+/** How long a socket may stay open without a seat, and how many may at once. */
+const KEEP_WAITING_MS = 2 * 60_000;
+const MAX_WAITING = 20;
+/** A player is not told more often than this that somebody with another version tried to join. */
+const TELL_VERSION_EVERY_MS = 60_000;
 
 type SeatNumber = 0 | 1;
 type Player = {
@@ -85,12 +92,14 @@ export class Seats {
     this.free(seat);
   }
 
-  /** Returns whether anything changed; a hero that is taken stays with whoever has it. */
-  chooseHero(seat: SeatNumber, hero: 0 | 1): boolean {
+  /** Returns whether anything changed; a hero that is taken stays with whoever has it. Null gives up the player's own. */
+  chooseHero(seat: SeatNumber, hero: 0 | 1 | null): boolean {
     const { seats, started } = this.state;
     const player = seats[seat];
-    if (!player || started || seats.some((p) => p?.hero === hero)) return false;
+    if (!player || started || player.hero === hero) return false;
+    if (hero !== null && seats.some((p) => p?.hero === hero)) return false;
     player.hero = hero;
+    if (hero === null) player.ready = false;
     this.startIfReady();
     return true;
   }
@@ -182,9 +191,23 @@ export function openGone(): Response {
   return new Response(null, { status: 101, webSocket: client });
 }
 
+/** What each socket carries with it. */
+type Carried = {
+  /** The seat it speaks for, if any. */
+  seat: SeatNumber | null;
+  /** When it was opened; once it has a seat, when it last said anything but a heartbeat. */
+  since: number;
+  /** When it was last told about another version. */
+  toldAt?: number;
+};
+
+const carriedBy = (socket: WebSocket) => socket.deserializeAttachment() as Carried;
+const carry = (socket: WebSocket, carried: Carried) => socket.serializeAttachment(carried);
+const seatOf = (socket: WebSocket) => carriedBy(socket).seat;
+
 /**
  * One room, under its code. While nothing happens it is taken out of memory with its sockets open, and made anew at the
- * next message. So the seats are stored, and each socket carries the number of the seat it speaks for, or null.
+ * next message. So the seats are stored, and each socket carries what is to be known about it.
  *
  * It never logs anything, and stores no signals: they hold the players' addresses.
  */
@@ -199,6 +222,7 @@ export class Room implements DurableObject {
     this.ctx = ctx;
     const state = ctx.storage.kv.get<RoomState>('room');
     this.seats = state ? new Seats(state) : null;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(BEAT, BEAT));
     // After a restart of the server the sockets are gone, and nobody said so.
     for (const seat of [0, 1] as const) {
       if (state?.seats[seat]?.offlineSince !== null || this.socketOf(seat)) continue;
@@ -209,6 +233,11 @@ export class Room implements DurableObject {
 
   protected now(): number {
     return Date.now();
+  }
+
+  /** When this socket's last heartbeat was answered, which the room itself does not notice. */
+  protected lastBeat(socket: WebSocket): number {
+    return this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
   }
 
   /** POST creates the room, unless there is one; anything else opens a socket. */
@@ -222,6 +251,10 @@ export class Room implements DurableObject {
     if (!this.seats || this.seats.isOver(this.now())) return openGone();
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
+    carry(server, { seat: null, since: this.now() });
+    const waiting = this.open.filter((s) => seatOf(s) === null).sort((a, b) => carriedBy(a).since - carriedBy(b).since);
+    for (const oldest of waiting.slice(0, -MAX_WAITING)) oldest.close(CLOSE.idle);
+    this.setAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -236,8 +269,9 @@ export class Room implements DurableObject {
     }
     if (m.t === 'join') return this.join(socket, m.version, m.token);
     const seat = seatOf(socket);
-    // Not seated, or no longer.
     if (seat === null || !this.seats) return;
+    carry(socket, { ...carriedBy(socket), since: this.now() });
+    if (m.t === 'beat') return;
     if (m.t === 'signal') this.socketOf((1 - seat) as SeatNumber)?.send(text);
     else if (m.t === 'hero' ? this.seats.chooseHero(seat, m.hero) : this.seats.setReady(seat, m.ready)) this.changed();
   }
@@ -256,28 +290,37 @@ export class Room implements DurableObject {
     if (!this.seats) return;
     if (this.seats.isOver(this.now())) {
       this.seats = null;
-      for (const socket of this.ctx.getWebSockets()) if (socket.readyState === WebSocket.OPEN) refuse(socket, 'gone');
+      for (const socket of this.open) refuse(socket, 'gone');
       // With the alarm.
       await this.ctx.storage.deleteAll();
-    } else {
-      this.seats.expire(this.now());
-      this.changed();
+      return;
     }
+    for (const socket of this.open) {
+      if (this.now() < this.patienceEnds(socket)) continue;
+      const code = seatOf(socket) === null ? CLOSE.idle : CLOSE.silent;
+      this.lose(socket, false);
+      socket.close(code);
+    }
+    if (this.seats.expire(this.now())) this.changed();
+    else this.setAlarm();
   }
 
   private join(socket: WebSocket, version: string, token?: string): void {
     if (seatOf(socket) !== null) return;
     if (!this.seats || this.seats.isOver(this.now())) return refuse(socket, 'gone');
+    if (this.seats.expire(this.now())) this.changed();
     const joined = this.seats.join(this.now(), version, newToken(), token);
     if ('refused' in joined) {
       refuse(socket, joined.refused);
-      if (joined.refused === 'version') this.tellPlayers({ t: 'refused', why: 'version' });
+      if (joined.refused === 'version') this.tellOfVersion();
       return;
     }
     const old = this.socketOf(joined.seat);
-    old?.serializeAttachment(null);
-    old?.close(CLOSE.replaced);
-    socket.serializeAttachment(joined.seat);
+    if (old) {
+      carry(old, { seat: null, since: this.now() });
+      old.close(CLOSE.replaced);
+    }
+    carry(socket, { seat: joined.seat, since: this.now() });
     send(socket, { t: 'joined', ...joined });
     this.changed();
   }
@@ -286,7 +329,7 @@ export class Room implements DurableObject {
   private lose(socket: WebSocket, onPurpose: boolean): void {
     const seat = seatOf(socket);
     if (seat === null || !this.seats) return;
-    socket.serializeAttachment(null);
+    carry(socket, { seat: null, since: this.now() });
     if (onPurpose) this.seats.leave(seat, this.now());
     else this.seats.drop(seat, this.now());
     this.changed();
@@ -295,23 +338,52 @@ export class Room implements DurableObject {
   /** To be called after every change: stores it, sets the alarm and tells the players. */
   private changed(): void {
     if (!this.seats) return;
-    const { storage } = this.ctx;
-    storage.kv.put('room', this.seats.state);
-    const due = this.seats.nextDue;
-    // Neither needs waiting for: nothing is sent before what was stored is safe.
-    void (due === null ? storage.deleteAlarm() : storage.setAlarm(due));
-    this.tellPlayers(this.seats.view());
+    this.ctx.storage.kv.put('room', this.seats.state);
+    this.setAlarm();
+    for (const socket of this.players) send(socket, this.seats.view());
   }
 
-  private tellPlayers(m: ToClient): void {
-    for (const seat of [0, 1] as const) {
-      const socket = this.socketOf(seat);
-      if (socket) send(socket, m);
+  /**
+   * For when time alone may next change something. Heartbeats do not move the alarm, as that would mean waking for each:
+   * it goes off when a player would be gone who had said nothing more, and is then set anew. That is about every other
+   * minute while somebody is there.
+   */
+  private setAlarm(): void {
+    const { storage } = this.ctx;
+    const due = this.open.map((socket) => this.patienceEnds(socket));
+    if (this.seats && this.seats.nextDue !== null) due.push(this.seats.nextDue);
+    // Neither needs waiting for: nothing is sent before what was stored is safe.
+    void (due.length > 0 ? storage.setAlarm(Math.min(...due)) : storage.deleteAlarm());
+  }
+
+  /** When this socket is to be closed if nothing more is heard. */
+  private patienceEnds(socket: WebSocket): number {
+    const { seat, since } = carriedBy(socket);
+    return seat === null ? since + KEEP_WAITING_MS : Math.max(since, this.lastBeat(socket)) + SILENCE_MS;
+  }
+
+  /** It may be the players' page that is out of date. */
+  private tellOfVersion(): void {
+    const now = this.now();
+    for (const socket of this.players) {
+      const carried = carriedBy(socket);
+      if (carried.toldAt !== undefined && now - carried.toldAt < TELL_VERSION_EVERY_MS) continue;
+      send(socket, { t: 'refused', why: 'version' });
+      carry(socket, { ...carried, toldAt: now });
     }
   }
 
+  /** Without the sockets that are being closed. */
+  private get open(): WebSocket[] {
+    return this.ctx.getWebSockets().filter((s) => s.readyState === WebSocket.OPEN);
+  }
+
+  private get players(): WebSocket[] {
+    return this.open.filter((s) => seatOf(s) !== null);
+  }
+
   private socketOf(seat: SeatNumber): WebSocket | undefined {
-    return this.ctx.getWebSockets().find((s) => s.readyState === WebSocket.OPEN && seatOf(s) === seat);
+    return this.open.find((s) => seatOf(s) === seat);
   }
 
   /** Counts a message. */
@@ -323,9 +395,6 @@ export class Room implements DurableObject {
     return times.length > MAX_MESSAGES_PER_SECOND && now - times.shift()! < 1000;
   }
 }
-
-/** The seat this socket speaks for. */
-const seatOf = (socket: WebSocket): SeatNumber | null => socket.deserializeAttachment() as SeatNumber | null;
 
 /** Whether a message is not too large. No letter takes more than 3 bytes, so most need not be counted. */
 const fits = (text: string) =>

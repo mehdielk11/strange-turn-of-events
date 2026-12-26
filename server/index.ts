@@ -1,10 +1,12 @@
 import { CODE_LENGTH, CODE_LETTERS, isRoomCode } from './protocol';
 import { iceServers, type RelayKeys } from './relay';
 import { openGone } from './room';
+import { networkOf } from './visitors';
 
 export { Room } from './room';
+export { Visitors } from './visitors';
 
-type Env = RelayKeys & { ROOMS: DurableObjectNamespace };
+type Env = RelayKeys & { ROOMS: DurableObjectNamespace; VISITORS: DurableObjectNamespace };
 
 /** The page's files are served without coming here: see "assets" in wrangler.jsonc. */
 export default {
@@ -31,7 +33,9 @@ function openSocket(request: Request, env: Env, code: string): Response | Promis
 
 async function createRoom(request: Request, env: Env): Promise<Response> {
   if (!isOwn(request, request.headers.get('Origin'))) return refused(403);
-  if (!mayCreate(request.headers.get('CF-Connecting-IP') ?? '')) return refused(429);
+  const network = networkOf(request.headers.get('CF-Connecting-IP') ?? '');
+  const { status } = await env.VISITORS.getByName('all').fetch('https://visitors/', { method: 'POST', body: network });
+  if (status === 429) return refused(429);
   for (let tries = 0; tries < 5; tries++) {
     const code = newCode();
     const { status } = await env.ROOMS.getByName(code).fetch('https://room/', { method: 'POST' });
@@ -55,23 +59,6 @@ async function relay(request: Request, env: Env): Promise<Response> {
 /** Whether an address, as a browser gives it for where a request comes from, is on this site. */
 function isOwn(request: Request, from: string | null): boolean {
   return from !== null && URL.canParse(from) && new URL(from).host === new URL(request.url).host;
-}
-
-const ROOMS_PER_MINUTE = 10;
-/** Rooms made since `countingSince` by each address. In memory only, and forgotten a minute later. */
-const roomsMade = new Map<string, number>();
-let countingSince = 0;
-
-/** Counts a room, unless this visitor has made too many. */
-function mayCreate(address: string): boolean {
-  if (Date.now() - countingSince >= 60_000) {
-    roomsMade.clear();
-    countingSince = Date.now();
-  }
-  const made = roomsMade.get(address) ?? 0;
-  if (made >= ROOMS_PER_MINUTE) return false;
-  roomsMade.set(address, made + 1);
-  return true;
 }
 
 function newCode(): string {

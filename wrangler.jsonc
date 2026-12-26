@@ -11,8 +11,17 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api", "/api/*"],
   },
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
-  "exports": { "Room": { "type": "durable-object", "storage": "sqlite" } },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "VISITORS", "class_name": "Visitors" },
+    ],
+  },
+  "exports": {
+    "Room": { "type": "durable-object", "storage": "sqlite" },
+    // Stores nothing, but every object must say how it would.
+    "Visitors": { "type": "durable-object", "storage": "sqlite" },
+  },
   // Cloudflare's logs of requests hold the visitors' addresses.
   "observability": { "enabled": false },
 }

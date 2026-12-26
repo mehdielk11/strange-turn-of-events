@@ -141,6 +141,23 @@ test('a hero can be exchanged for the free one', () => {
   expect([r.seat(0).hero, r.seat(1).hero]).toEqual([1, 0]);
 });
 
+test('two players can swap heroes: one lets go first, and is no longer ready', () => {
+  const r = pair();
+  r.seats.setReady(0, true);
+  expect(r.seats.chooseHero(0, null)).toBe(true);
+  expect(r.seat(0)).toEqual({ taken: true, online: true, hero: null, ready: false });
+  expect(r.seats.chooseHero(0, null)).toBe(false);
+  expect(r.seats.chooseHero(1, 0)).toBe(true);
+  expect(r.seats.chooseHero(0, 1)).toBe(true);
+  r.seats.setReady(1, true);
+  expect(r.seats.view().started).toBe(false);
+  r.seats.setReady(0, true);
+  expect(r.seats.view()).toMatchObject({ seats: [{ hero: 1 }, { hero: 0 }], started: true });
+  // Too late now.
+  expect(r.seats.chooseHero(0, null)).toBe(false);
+  expect(r.seat(0)).toMatchObject({ hero: 1, ready: true });
+});
+
 test('the hero of a player who dropped out is kept for as long as the seat', () => {
   const r = pair();
   r.seats.drop(0, 10_000);

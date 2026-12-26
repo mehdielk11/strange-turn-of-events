@@ -9,10 +9,12 @@ export const PROTOCOL = 1;
 export type ToServer =
   /** Asks for a seat. `token` is the one returned earlier, to reclaim that seat. */
   | { t: 'join'; version: string; token?: string }
-  | { t: 'hero'; hero: 0 | 1 }
+  /** Null gives up the hero, and with it being ready: so two players can swap. */
+  | { t: 'hero'; hero: 0 | 1 | null }
   | { t: 'ready'; ready: boolean }
   /** Passed on to the partner as it is; lost if the partner is not online. */
-  | { t: 'signal'; data: unknown };
+  | { t: 'signal'; data: unknown }
+  | { t: 'beat' };
 
 export type ToClient =
   /** `token` is this player's alone, and is never to be shown or sent to the other. */
@@ -23,14 +25,25 @@ export type ToClient =
   /**
    * The server closes the socket right after this, with one exception: a player who has a seat is told 'version' when
    * somebody with another version tried to join, because it may be this player's page that is out of date. That player
-   * keeps the seat and the socket.
+   * keeps the seat and the socket, and is told at most once a minute.
    */
-  | { t: 'refused'; why: 'full' | 'gone' | 'version' };
+  | { t: 'refused'; why: 'full' | 'gone' | 'version' }
+  /** The answer to a `beat`. */
+  | { t: 'beat' };
+
+/**
+ * A `beat` as text. While it has a seat, the browser sends exactly this every BEAT_EVERY_MS and gets the same back,
+ * which does not wake the room. A player from whom nothing at all came for SILENCE_MS counts as gone. That is long, as
+ * browsers let the timers of a hidden tab run only once a minute.
+ */
+export const BEAT = '{"t":"beat"}';
+export const BEAT_EVERY_MS = 25_000;
+export const SILENCE_MS = 150_000;
 
 /** A seat that is taken but not online is being kept for its player. */
 export type Seat = { taken: boolean; online: boolean; hero: 0 | 1 | null; ready: boolean };
 
-/** Why a socket was closed. Any other code means that the connection was lost, and is worth another try. */
+/** Why a socket was closed. Any code not listed means that the connection was lost, and is worth another try. */
 export const CLOSE = {
   /** Sent by the browser: the player leaves on purpose, so the seat need not be kept. */
   left: 4000,
@@ -40,6 +53,10 @@ export const CLOSE = {
   refused: 4002,
   /** Too large, too many or malformed messages. */
   misuse: 4003,
+  /** Nothing was heard for SILENCE_MS. Worth another try, like a lost connection. */
+  silent: 4004,
+  /** The socket was open for long, or among many, without a `join`. Open another when the player wants to join. */
+  idle: 4005,
 } as const;
 
 export const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -70,11 +87,13 @@ export function parseToServer(text: string): ToServer | null {
       if (token === undefined) return { t, version };
       return isWord(token) ? { t, version, token } : null;
     case 'hero':
-      return isHero(hero) ? { t, hero } : null;
+      return isHero(hero) || hero === null ? { t, hero } : null;
     case 'ready':
       return typeof ready === 'boolean' ? { t, ready } : null;
     case 'signal':
       return data === undefined ? null : { t, data };
+    case 'beat':
+      return { t };
     default:
       return null;
   }
@@ -95,6 +114,8 @@ export function parseToClient(text: string): ToClient | null {
       return data === undefined ? null : { t, data };
     case 'refused':
       return why === 'full' || why === 'gone' || why === 'version' ? { t, why } : null;
+    case 'beat':
+      return { t };
     default:
       return null;
   }

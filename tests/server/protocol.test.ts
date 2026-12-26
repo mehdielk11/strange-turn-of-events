@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { isRoomCode, parseToClient, parseToServer } from '../../server/protocol';
+import { BEAT, isRoomCode, parseToClient, parseToServer } from '../../server/protocol';
 
 const seat = { taken: true, online: false, hero: 1, ready: false };
 
@@ -8,6 +8,7 @@ test.each([
   { t: 'join', version: '1', token: 'abc' },
   { t: 'hero', hero: 0 },
   { t: 'hero', hero: 1 },
+  { t: 'hero', hero: null },
   { t: 'ready', ready: false },
   { t: 'signal', data: { sdp: 'x', list: [1, null] } },
   { t: 'signal', data: null },
@@ -30,7 +31,7 @@ test.each([
   '{"t":"join","version":"1","token":null}',
   '{"t":"hero","hero":2}',
   '{"t":"hero","hero":"0"}',
-  '{"t":"hero","hero":null}',
+  '{"t":"hero"}',
   '{"t":"ready"}',
   '{"t":"ready","ready":1}',
   '{"t":"signal"}',
@@ -66,6 +67,13 @@ test.each([
   JSON.stringify({ t: 'room', seats: [seat, seat] }),
 ])('the browser does not accept %s', (text) => {
   expect(parseToClient(text)).toBeNull();
+});
+
+test('the heartbeat is a message to both sides', () => {
+  expect(parseToServer(BEAT)).toEqual({ t: 'beat' });
+  expect(parseToClient(BEAT)).toEqual({ t: 'beat' });
+  // The runtime answers this very text only, and this is how a browser writes it.
+  expect(JSON.stringify({ t: 'beat' })).toBe(BEAT);
 });
 
 test('only what a message is made of is kept', () => {
