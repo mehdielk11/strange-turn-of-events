@@ -1,4 +1,5 @@
 import type { Vec } from './math';
+import { DT, HERO_HALF_HEIGHT, HERO_RADIUS, RESTING_GAP, TOUCH } from './tuning';
 
 /** Centre and half sizes. */
 export type Box = { x: number; y: number; hw: number; hh: number };
@@ -18,17 +19,19 @@ export const greyRoom: Room = {
     box(-4, -3, 2.6 - THIN, 2.6), // floating step
     box(-1, 0, 4 - THIN, 4), // hanging platform
     box(0, 0.4, 3.6, 9), // wall: no simply jumping down to the right
-    box(2.5, 14, -FLOOR_DEPTH, 0), // right floor
-    box(4, 5, 0, 1.2), // step
-    box(5, 7, 0, 2.5), // hoist ledge
-    box(7.8, 8.6, 3.6 - THIN, 3.6), // beam
-    box(9.3, 12, 0, 1.6), // exit ledge
+    box(2.5, 8.2, -FLOOR_DEPTH, 0), // right floor, up to the pit under the beam's far side
+    box(4.9, 6, 0, 1.3), // step
+    box(6, 6.6, 0, 2.6), // hoist ledge
+    box(6.6, 7, 0, 1.3), // step back up to the hoist ledge
+    box(7.8, 8.2, 2.2, 3.9), // beam: too deep to jump to the exit underneath it
+    box(8.95, 14, -FLOOR_DEPTH, 1.8), // exit ledge
+    box(8.8, 9.2, 3.5, 9), // wall, sticking out over the exit ledge: whoever jumps over the beam falls past it
   ],
   spawns: [
     { x: -10, y: 0.5 },
     { x: -9, y: 0.5 },
   ],
-  flag: box(11, 11.5, 1.6, 3.1),
+  flag: box(11, 11.5, 1.8, 3.3),
   fallY: -8,
 };
 
@@ -42,3 +45,44 @@ export const flatRoom: Room = {
   flag: box(400, 401, 0, 1.5),
   fallY: -8,
 };
+
+/** A box near a hero: `normal` points from the box to the hero, `limit` is the slowest speed along it that stays clear. */
+export type Contact = { normal: Vec; limit: number };
+
+/** What a hero centred at `at` could run into within one step. */
+export function contactsAt(boxes: Box[], at: Vec): Contact[] {
+  const contacts: Contact[] = [];
+  for (const b of boxes) {
+    // From the nearest point of the box to the nearest point of the hero's centre line.
+    const x = beyond(at.x - b.x, b.hw);
+    const y = beyond(at.y - b.y, b.hh + HERO_HALF_HEIGHT);
+    const distance = Math.sqrt(x * x + y * y);
+    // Already inside: left to the physics engine.
+    if (distance === 0) continue;
+    const gap = Math.max(0, distance - HERO_RADIUS);
+    contacts.push({ normal: { x: x / distance, y: y / distance }, limit: -gap / DT });
+  }
+  return contacts;
+}
+
+/** `vy`, slowed to come down no further than the first thing below: straight down, so not sliding off a ledge's edge. */
+export function settleSpeed(vy: number, contacts: Contact[]): number {
+  let speed = vy;
+  for (const { normal, limit } of contacts) {
+    if (normal.y > 0) speed = Math.max(speed, -limit * DT < RESTING_GAP ? 0 : limit / normal.y);
+  }
+  return speed;
+}
+
+/** The part of `offset` that lies beyond `half` on either side of zero. */
+const beyond = (offset: number, half: number): number =>
+  offset > half ? offset - half : offset < -half ? offset + half : 0;
+
+/** Whether a hero can move from `a` to `b`, straight along one axis, without entering a box. */
+export function isClear(boxes: Box[], a: Vec, b: Vec): boolean {
+  const x = (a.x + b.x) / 2;
+  const y = (a.y + b.y) / 2;
+  const hw = Math.abs(a.x - b.x) / 2 + HERO_RADIUS - TOUCH;
+  const hh = Math.abs(a.y - b.y) / 2 + HERO_HALF_HEIGHT + HERO_RADIUS - TOUCH;
+  return !boxes.some((o) => Math.abs(x - o.x) < hw + o.hw && Math.abs(y - o.y) < hh + o.hh);
+}

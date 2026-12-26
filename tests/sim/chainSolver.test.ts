@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { gripRatio, solveChain, type End } from '../../src/sim/chainSolver';
+import { gripRatio, pullHeroes, solveChain, type End, type Hanger } from '../../src/sim/chainSolver';
 import { CHAIN_CORRECTION, CHAIN_FRICTION, DT, GRAVITY, HOIST_MAX_SPEED } from '../../src/sim/tuning';
 
 const PI = Math.PI;
@@ -152,5 +152,48 @@ describe('gripRatio', () => {
       expect(Number.isFinite(gripRatio(turn))).toBe(true);
       expect(gripRatio(turn)).toBeGreaterThanOrEqual(gripRatio(FULL_TURN));
     }
+  });
+});
+
+describe('pullHeroes', () => {
+  /** A hero at `x` on a level chain, moving at `vx`; `towards` is where the other one is. */
+  const level = (x: number, towards: number, vx: number, contacts: Hanger['contacts'] = []): Hanger => ({
+    at: { x, y: 0 },
+    toward: { x: towards, y: 0 },
+    vel: { x: vx, y: 0 },
+    invMass: 1,
+    contacts,
+  });
+
+  test('in the open, shares the pull like solveChain', () => {
+    const [a, b] = [level(0, 5, -2), level(5, 0, 0)];
+    pullHeroes(a, b, 0, 0);
+    expect(a.vel.x).toBeCloseTo(-1);
+    expect(b.vel.x).toBeCloseTo(-1);
+  });
+
+  test('a hero pulled against a wall does not move, so the other one takes all of the pull', () => {
+    const wall = { normal: { x: -1, y: 0 }, limit: 0 };
+    const [a, b] = [level(0, 5, 0, [wall]), level(5, 0, 10)];
+    pullHeroes(a, b, 0, 0);
+    expect(a.vel.x).toBeCloseTo(0);
+    expect(b.vel.x).toBeCloseTo(0);
+  });
+
+  test('a hero pulled into a floor slides along it, and no further than the nearest point to the bend', () => {
+    const floor = { normal: { x: 0, y: 1 }, limit: 0 };
+    const a: Hanger = { ...level(0, 0, 0, [floor]), toward: { x: 0.1, y: -0.5 } };
+    const b: Hanger = { ...level(0, 0, 0), at: { x: 0.1, y: -5 }, toward: { x: 0.1, y: -0.5 }, vel: { x: 0, y: -40 } };
+    pullHeroes(a, b, 0, 0);
+    expect(a.vel.y).toBeCloseTo(0);
+    expect(a.vel.x * DT).toBeCloseTo(0.1);
+    // What the hero gives by sliding is all the other one can fall.
+    expect(-b.vel.y * DT).toBeCloseTo(Math.hypot(0.1, 0.5) - 0.5);
+  });
+
+  test('a slack chain runs out to its full length before it pulls', () => {
+    const [a, b] = [level(0, 4.9, 0), level(4.9, 0, 10)];
+    pullHeroes(a, b, -0.1, 0);
+    expect((b.vel.x - a.vel.x) * DT).toBeCloseTo(0.1);
   });
 });

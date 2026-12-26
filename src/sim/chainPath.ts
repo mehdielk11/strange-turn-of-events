@@ -94,7 +94,11 @@ function moveEnd(bends: Bend[], corners: Vec[], partner: Vec, from: Vec, to: Vec
   return path;
 }
 
-/** The bends, from end 0 to end 1, after the two ends move in straight lines. The list passed in is not changed. */
+/**
+ * The bends, from end 0 to end 1, after the two ends move in straight lines. The list passed in is not changed.
+ * Call it once per step: `from` must be the previous call's `to`. When the heroes are put somewhere else, set the
+ * bends along with the positions instead of passing the jump through here.
+ */
 export function updateBends(bends: Bend[], corners: Vec[], from: [Vec, Vec], to: [Vec, Vec]): Bend[] {
   const snapped = corners.map(snap);
   const [from0, from1, to0, to1] = [from[0], from[1], to[0], to[1]].map(snap);

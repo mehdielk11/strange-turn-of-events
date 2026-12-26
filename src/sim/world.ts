@@ -1,7 +1,10 @@
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import { Btn, type Buttons } from './buttons';
+import { cornersOf, pathLength, totalTurn, updateBends, type Bend } from './chainPath';
+import { pullHeroes, stopAtContacts } from './chainSolver';
+import { invMass, liftSpeed, move, newHeroState, pullAlong, takeStance, tugs, type HeroState } from './hero';
 import { fingerprint, type Vec } from './math';
-import type { Room } from './room';
+import { contactsAt, isClear, settleSpeed, type Box, type Room } from './room';
 import * as T from './tuning';
 
 /** Hero 0 = Wren, hero 1 = Bodkin. */
@@ -17,26 +20,57 @@ export async function initSim(): Promise<void> {
   await RAPIER.init();
 }
 
-type HeroState = {
-  /** Steps since last grounded, counted no further than just past the coyote window. */
-  airTicks: number;
-  /** Steps for which the last jump press is still remembered. */
-  jumpBuffer: number;
-  jumpHeld: boolean;
+/** Where both heroes are, and how the chain runs between them. */
+type Place = { at: [Vec, Vec]; bends: Bend[] };
+
+/**
+ * Everything about the simulation that Rapier's snapshot lacks. Plain data, saved as JSON, which keeps every finite
+ * number exactly except -0.
+ */
+type State = {
+  tick: number;
+  heroes: [HeroState, HeroState];
+  bends: Bend[];
+  /** The last place where both heroes stood for a while. */
+  safe: Place;
+  /** Steps for which both have stood, counted no further than SAFE_TICKS. */
+  safeTicks: number;
+  /** Steps for which both have held Reset, counted until they let go. */
+  resetTicks: number;
 };
 
-/** Everything about the simulation that Rapier's snapshot lacks. Plain data, saved as JSON. */
-type State = { tick: number; heroes: [HeroState, HeroState] };
+const minus = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });
+const size = (v: Vec): number => Math.sqrt(v.x * v.x + v.y * v.y);
 
-const newHeroState = (): HeroState => ({ airTicks: T.COYOTE_TICKS + 1, jumpBuffer: 0, jumpHeld: false });
+/** Adding 0 turns -0, which JSON would lose, into 0. */
+const clean = (v: Vec): Vec => ({ x: v.x + 0, y: v.y + 0 });
+
+/** Unit vector from a to b; zero when they are in one spot. */
+function direction(a: Vec, b: Vec): Vec {
+  const d = minus(b, a);
+  const length = size(d);
+  return length === 0 ? { x: 0, y: 0 } : { x: d.x / length, y: d.y / length };
+}
 
 export class SimWorld {
   private physics: RAPIER.World;
   /** Body handles; they stay valid across a restore. */
   private readonly bodies: [number, number];
-  private state: State = { tick: 0, heroes: [newHeroState(), newHeroState()] };
+  private readonly room: Room;
+  private readonly corners: Vec[];
+  private state: State;
 
   constructor(room: Room) {
+    this.room = room;
+    this.corners = cornersOf(room.boxes);
+    this.state = {
+      tick: 0,
+      heroes: [newHeroState(), newHeroState()],
+      bends: [],
+      safe: { at: room.spawns, bends: [] },
+      safeTicks: 0,
+      resetTicks: 0,
+    };
     this.physics = new RAPIER.World({ x: 0, y: 0 });
     this.physics.timestep = T.DT;
     for (const b of room.boxes) {
@@ -61,10 +95,15 @@ export class SimWorld {
   }
 
   step(buttons: [Buttons, Buttons]): void {
-    this.stepHero(0, buttons[0]);
-    this.stepHero(1, buttons[1]);
+    const { state } = this;
+    const from = this.places();
+    const grounded: [boolean, boolean] = [this.grounded(this.body(0)), this.grounded(this.body(1))];
+    const back = this.placeToReturnTo(buttons, from, grounded);
+    if (back) this.putAt(back);
+    else this.setVelocities(buttons, from, grounded);
     this.physics.step();
-    this.state.tick++;
+    if (!back) state.bends = updateBends(state.bends, this.corners, from, this.places());
+    state.tick++;
   }
 
   /** Layout: snapshot length (4 bytes), Rapier snapshot, our state. */
@@ -90,12 +129,14 @@ export class SimWorld {
   }
 
   view(): WorldView {
+    const at = this.places();
+    const { flag } = this.room;
     return {
       tick: this.state.tick,
       heroes: [this.heroView(0), this.heroView(1)],
-      bends: [],
-      taut: false,
-      won: false,
+      bends: this.path(at).slice(1, -1),
+      taut: this.isTaut(at),
+      won: at.every((p) => Math.abs(p.x - flag.x) <= flag.hw && Math.abs(p.y - flag.y) <= flag.hh),
     };
   }
 
@@ -111,7 +152,8 @@ export class SimWorld {
     const body = this.body(i);
     const { x, y } = body.translation();
     const v = body.linvel();
-    return { pos: { x, y }, vel: { x: v.x, y: v.y }, grounded: this.grounded(body), bracing: false, heavy: false };
+    const { bracing, heavy } = this.state.heroes[i];
+    return { pos: { x, y }, vel: { x: v.x, y: v.y }, grounded: this.grounded(body), bracing, heavy };
   }
 
   private grounded(body: RAPIER.RigidBody): boolean {
@@ -123,29 +165,158 @@ export class SimWorld {
     });
   }
 
-  /** Turns one hero's buttons into a velocity, before the physics step. */
-  private stepHero(i: 0 | 1, buttons: Buttons): void {
-    const hero = this.state.heroes[i];
-    const body = this.body(i);
-    const grounded = this.grounded(body);
-    let { x: vx, y: vy } = body.linvel();
+  private places(): [Vec, Vec] {
+    const [a, b] = [this.body(0).translation(), this.body(1).translation()];
+    return [{ x: a.x, y: a.y }, { x: b.x, y: b.y }];
+  }
 
-    const direction = (buttons & Btn.Right ? 1 : 0) - (buttons & Btn.Left ? 1 : 0);
-    const change = (grounded ? T.GROUND_ACCEL : T.AIR_ACCEL) * T.DT;
-    vx += Math.max(-change, Math.min(change, direction * T.RUN_SPEED - vx));
+  /** The points the chain runs through, from Wren to Bodkin. The corners are copies. */
+  private path(at: [Vec, Vec], bends = this.state.bends): Vec[] {
+    return [at[0], ...bends.map((b) => ({ ...this.corners[b.corner] })), at[1]];
+  }
 
-    hero.airTicks = grounded ? 0 : Math.min(hero.airTicks + 1, T.COYOTE_TICKS + 1);
-    const jump = (buttons & Btn.Jump) !== 0;
-    if (jump && !hero.jumpHeld) hero.jumpBuffer = T.JUMP_BUFFER_TICKS + 1;
-    else if (hero.jumpBuffer > 0) hero.jumpBuffer--;
-    hero.jumpHeld = jump;
+  private isTaut(at: [Vec, Vec]): boolean {
+    return pathLength(this.path(at)) >= T.CHAIN_LENGTH - T.TAUT_SLACK;
+  }
 
-    if (hero.jumpBuffer > 0 && hero.airTicks <= T.COYOTE_TICKS) {
-      vy = T.JUMP_SPEED;
-      hero.jumpBuffer = 0;
-      hero.airTicks = T.COYOTE_TICKS + 1;
+  /** Where the heroes must be put this step, if they fell or both asked for a reset. Also keeps the safe place. */
+  private placeToReturnTo(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): Place | null {
+    const { state, room } = this;
+    state.resetTicks = buttons[0] & buttons[1] & Btn.Reset ? Math.min(state.resetTicks + 1, T.RESET_TICKS + 1) : 0;
+    if (state.resetTicks === T.RESET_TICKS) {
+      state.safe = { at: room.spawns, bends: [] };
+      return state.safe;
+    }
+    if (at.some((p) => p.y < room.fallY)) return state.safe;
+
+    state.safeTicks = grounded[0] && grounded[1] ? Math.min(state.safeTicks + 1, T.SAFE_TICKS) : 0;
+    if (state.safeTicks === T.SAFE_TICKS) {
+      state.safe = { at: [clean(at[0]), clean(at[1])], bends: state.bends };
+    }
+    return null;
+  }
+
+  private putAt(place: Place): void {
+    const { state } = this;
+    for (const i of [0, 1] as const) {
+      const { jumpHeld, tugHeld } = state.heroes[i];
+      state.heroes[i] = { ...newHeroState(), jumpHeld, tugHeld };
+      this.body(i).setTranslation(place.at[i], true);
+      this.body(i).setLinvel({ x: 0, y: 0 }, true);
+    }
+    state.bends = place.bends;
+    state.safeTicks = 0;
+  }
+
+  /** Turns the buttons, gravity and the chain into velocities, before the physics step. */
+  private setVelocities(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): void {
+    const { heroes } = this.state;
+    const { boxes } = this.room;
+    const path = this.path(at);
+    const turn = totalTurn(path);
+    const taut = this.isTaut(at);
+    const toward: [Vec, Vec] = [path[1], path[path.length - 2]];
+    const along = [direction(at[0], toward[0]), direction(at[1], toward[1])];
+    const v = ([0, 1] as const).map((i): Vec => {
+      const { x, y } = this.body(i).linvel();
+      return { x, y };
+    });
+
+    // Both stances come first: a tug or a climb depends on whether the partner braces.
+    for (const i of [0, 1] as const) takeStance(heroes[i], buttons[i], i === 1, grounded[i]);
+
+    const footings = ([0, 1] as const).map((i) => {
+      const footing = move(heroes[i], buttons[i], v[i], grounded[i], taut);
+      v[i].y -= T.GRAVITY * T.DT;
+      return footing;
+    });
+
+    for (const i of [0, 1] as const) {
+      const partner = i === 0 ? 1 : 0;
+      if (tugs(heroes[i], buttons[i], grounded[i]) && invMass(heroes[partner]) > 0) {
+        pullAlong(v[partner], along[partner], T.TUG_SPEED);
+        footings[partner] = null;
+      }
+      const hero = heroes[i];
+      hero.climbing =
+        (buttons[i] & Btn.Tug) !== 0 &&
+        !grounded[i] &&
+        heroes[partner].bracing &&
+        along[i].y > 0 &&
+        turn <= T.CLIMB_MAX_TURN &&
+        (taut || hero.climbing);
+      if (hero.climbing) {
+        pullAlong(v[i], along[i], T.CLIMB_SPEED);
+        if (hero.lift.length === 0) hero.lift = this.liftOnto(i, at, toward[i]);
+      }
+      if (hero.lift.length > 0) v[i] = liftSpeed(hero, at[i]);
     }
 
-    body.setLinvel({ x: vx, y: vy - T.GRAVITY * T.DT }, true);
+    const contacts = ([0, 1] as const).map((i) => contactsAt(boxes, at[i]));
+    const hangers = ([0, 1] as const).map((i) => {
+      const mass = invMass(heroes[i]);
+      // Nothing changes how this hero moves, so the chain must see the true speed.
+      if (heroes[i].bracing) v[i] = { x: 0, y: settleSpeed(v[i].y, contacts[i]) };
+      else if (mass === 0) stopAtContacts(v[i], contacts[i]);
+      // While the feet are not fully used they hold against the chain as if pulling away from it.
+      const footing = footings[i];
+      if (footing) v[i].x += along[i].x > 0 ? -footing.spare : along[i].x < 0 ? footing.spare : 0;
+      return { at: at[i], toward: toward[i], vel: v[i], invMass: mass, contacts: contacts[i] };
+    });
+    pullHeroes(hangers[0], hangers[1], pathLength(path) - T.CHAIN_LENGTH, turn);
+
+    for (const i of [0, 1] as const) {
+      const footing = footings[i];
+      if (footing && (footing.speed - v[i].x) * along[i].x > 0) v[i].x = footing.speed;
+      stopAtContacts(v[i], contacts[i]);
+      this.body(i).setLinvel(v[i], true);
+    }
+  }
+
+  /** The way onto the ledge whose edge hero `i` has climbed up to, or nothing if there is none or something is in the way. */
+  private liftOnto(i: 0 | 1, at: [Vec, Vec], toward: Vec): Vec[] {
+    for (const b of this.room.boxes) {
+      for (const side of [-1, 1] as const) {
+        const edge = b.x + side * b.hw;
+        if (!this.leadsOver(b, side, toward)) continue;
+        const ends = [b.y + b.hh, b.y - b.hh].map((y) => size(minus(at[i], { x: edge, y })));
+        if (Math.min(ends[0], ends[1]) > T.LEDGE_REACH) continue;
+
+        const outside = edge + side * (T.HERO_RADIUS + T.LEDGE_CLEARANCE);
+        const top = b.y + b.hh + T.HERO_HALF_HEIGHT + T.HERO_RADIUS + T.LEDGE_CLEARANCE;
+        const lift = [
+          { x: outside, y: at[i].y },
+          { x: outside, y: top },
+          { x: edge - side * T.LEDGE_INSET, y: top },
+        ].map(clean);
+        if (this.canLift(i, at, lift)) return lift;
+      }
+    }
+    return [];
+  }
+
+  /** Whether the chain from a hero to `toward` runs over that side of `b`, or straight to a partner standing on it. */
+  private leadsOver(b: Box, side: -1 | 1, toward: Vec): boolean {
+    if (this.state.bends.length > 0) {
+      const x = b.x + side * (b.hw + T.CHAIN_CLEARANCE);
+      const y = b.hh + T.CHAIN_CLEARANCE;
+      return Math.abs(toward.x - x) < 1e-6 && Math.abs(Math.abs(toward.y - b.y) - y) < 1e-6;
+    }
+    const height = toward.y - T.HERO_HALF_HEIGHT - T.HERO_RADIUS - (b.y + b.hh);
+    return Math.abs(height) < 0.1 && Math.abs(toward.x - b.x) <= b.hw + T.HERO_RADIUS;
+  }
+
+  /** Whether hero `i` can follow `lift` without meeting a box, on the chain there is. */
+  private canLift(i: 0 | 1, at: [Vec, Vec], lift: Vec[]): boolean {
+    let bends = this.state.bends;
+    let from = at;
+    for (const place of lift) {
+      const to: [Vec, Vec] = i === 0 ? [place, at[1]] : [at[0], place];
+      if (!isClear(this.room.boxes, from[i], place)) return false;
+      bends = updateBends(bends, this.corners, from, to);
+      if (pathLength(this.path(to, bends)) > T.CHAIN_LENGTH) return false;
+      from = to;
+    }
+    return true;
   }
 }
