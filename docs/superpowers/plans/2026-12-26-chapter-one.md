@@ -204,6 +204,7 @@ test('ten minutes of random buttons from both players: no crash, nobody outside 
 - **Emotes** (1 to 4): cheer, sorry, laugh, panic, over the hero for 2 seconds.
 - Signals never change the simulation. At most 3 a second are sent.
 - **Help:** after four falls or resets in a room, a ghost-crow points at the room's `hint`.
+- **Grab also on C** in the online game, besides Shift: pressing Shift five times opens the Sticky Keys question of Windows. The key line shows both.
 - **Gamepad:** as in the design's table. Works alongside the keyboard; unplugging releases its buttons.
 - **Controls card:** the keys are shown in the lobby and by holding Tab.
 
