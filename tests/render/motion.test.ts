@@ -12,6 +12,7 @@ const view = (tick: number, wren: HeroView, bodkin: HeroView): WorldView => ({
   heroes: [wren, bodkin],
   bends: [],
   taut: false,
+  chained: true,
   room: 0,
   since: tick,
   finished: false,

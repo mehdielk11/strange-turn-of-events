@@ -134,6 +134,8 @@ export function junkSaves(world: SimWorld): { name: string; data: Uint8Array }[]
     { name: 'an endless number', data: withState(JSON.stringify(state).replace('"tick":', '"tick":1e999,"x":')) },
     { name: 'one hero', data: changed((s) => s.heroes.pop()) },
     { name: 'a hero without lift', data: changed((s) => delete s.heroes[1].lift) },
+    { name: 'no word on whether there is a chain', data: changed((s) => delete s.chained) },
+    { name: 'a safe place without word on the chain', data: changed((s) => delete s.safe.chained) },
     { name: 'a lift to nowhere', data: changed((s) => (s.heroes[0].lift = [null])) },
     { name: 'a corner that does not exist', data: changed((s) => (s.bends = [{ corner: 999, side: 1 }])) },
     { name: 'half a corner', data: changed((s) => (s.bends = [{ corner: 0.5, side: 1 }])) },

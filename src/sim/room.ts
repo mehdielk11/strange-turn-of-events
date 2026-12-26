@@ -29,6 +29,11 @@ export type Room = {
   spawns: [Vec, Vec];
   /** Both heroes must stand with their middles in here to go on to the next room. */
   exit: Box;
+  /**
+   * If a room has this, the chain is not there at first: it snaps on once the middles of both are inside, with nothing
+   * between them and near enough to each other. The exit must be inside as well.
+   */
+  chainFrom?: Box;
   /** Below this a hero has fallen out of the room. */
   fallY: number;
   /** Platforms that are solid only in Wren's light. */
@@ -80,6 +85,7 @@ export function quarterTurn({ turns, ...room }: Room): Room {
     boxes: room.boxes.map(turnedBox),
     spawns: [turned(room.spawns[0]), turned(room.spawns[1])],
     exit: turnedBox(room.exit),
+    ...(room.chainFrom && { chainFrom: turnedBox(room.chainFrom) }),
     ghosts: room.ghosts.map(turnedBox),
     cracked: room.cracked.map(turnedBox),
     ...(room.bell && { bell: { ...room.bell, at: turned(room.bell.at), clapper: turnedBox(room.bell.clapper) } }),

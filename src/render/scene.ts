@@ -39,6 +39,8 @@ export class Scene {
     .stroke({ width: 5, color: COLOR.lamp, alpha: 0.6 });
   private readonly chainLine = new Graphics();
   private readonly links = Array.from({ length: LINKS }, (_, i) => new LinkArt(i % 2 === 0));
+  /** All of the chain, with the cuffs. */
+  private readonly chain = new Container();
   private readonly heroes = [new HeroArt('Wren'), new HeroArt('Bodkin')];
   private readonly exitText = text('Meet here', COLOR.exit);
   /** Over everything, when it is not quite light. */
@@ -72,14 +74,8 @@ export class Scene {
       return { room, picture, props, chain };
     });
     this.place = this.placeIn(0);
-    this.world.addChild(
-      ...this.rooms.map((r) => r.picture),
-      this.glow,
-      ...this.heroes.map((h) => h.figure),
-      this.chainLine,
-      ...this.links.map((l) => l.shape),
-      ...this.heroes.map((h) => h.cuff),
-    );
+    this.chain.addChild(this.chainLine, ...this.links.map((l) => l.shape), ...this.heroes.map((h) => h.cuff));
+    this.world.addChild(...this.rooms.map((r) => r.picture), this.glow, ...this.heroes.map((h) => h.figure), this.chain);
     app.stage.addChild(this.world, this.exitText, ...this.heroes.map((h) => h.name), this.dark);
     // Pixi prepares a shape when it is first drawn: now, and not in the middle of play. It keeps it for as long as the
     // shape is part of the picture, seen or not.
@@ -119,7 +115,11 @@ export class Scene {
     this.glow.position.set(wren.pos.x * PX, -wren.pos.y * PX);
     const solid = solidBoxes(room, solidIn(room, v));
     const { bends, boxes } = room.bell ? swungWith(room.bell, v.bell!.angle, v.bends, solid) : { bends: v.bends, boxes: solid };
-    this.drawChain([wren.pos, ...bends, bodkin.pos], v.taut, dt, boxes);
+    // One that snaps on is tight for a moment.
+    const snapsOn = v.chained && !this.chain.visible && !isNew;
+    if (snapsOn) this.place.chainView = new ChainView();
+    this.chain.visible = v.chained;
+    if (v.chained) this.drawChain([wren.pos, ...bends, bodkin.pos], v.taut || snapsOn, dt, boxes);
     this.heroes.forEach((art, i) => art.pose(v.heroes[i], wallBeside(solid, v.heroes[i].pos)?.side ?? 1, dt));
     this.placeNames(v, onScreen);
     this.dark.visible = light < 1;

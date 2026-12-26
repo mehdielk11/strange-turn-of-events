@@ -27,7 +27,7 @@ export function checkRoom(room: Room, words: Words): string[] {
   // All else is worked out with these.
   const gaps = missing(room);
   if (gaps.length > 0) return gaps;
-  const { boxes, ghosts, cracked, bell, bubbles, spawns, exit, fallY, hint } = room;
+  const { boxes, ghosts, cracked, bell, bubbles, spawns, exit, chainFrom, fallY, hint } = room;
 
   const problems: string[] = [];
   const check = (isFine: boolean, problem: string): void => void (isFine || problems.push(problem));
@@ -39,6 +39,7 @@ export function checkRoom(room: Room, words: Words): string[] {
     ...ghosts.map((b, i): [string, Box] => [`ghost platform ${i + 1}`, b]),
     ...cracked.map((b, i): [string, Box] => [`cracked floor ${i + 1}`, b]),
     ['the exit', exit],
+    ...(chainFrom ? [['chainFrom', chainFrom] satisfies [string, Box]] : []),
     ...bubbles.flatMap(({ when }, i): [string, Box][] => (when === 'start' ? [] : [[`the place of bubble ${i + 1}`, when.inside]])),
     ...(bell ? [['the clapper', bell.clapper] satisfies [string, Box]] : []),
   ];
@@ -86,8 +87,13 @@ export function checkRoom(room: Room, words: Words): string[] {
   const x = bodkin.x - wren.x;
   const y = bodkin.y - wren.y;
   const apart = Math.sqrt(x * x + y * y);
-  check(apart <= CHAIN_LENGTH, `the heroes start ${inTenths(apart)} m apart, and the chain is only ${CHAIN_LENGTH} m long`);
-  check(!solid.some((b) => crosses(wren, bodkin, b)), 'there is a box between the heroes where they start, and the chain would run through it');
+  if (chainFrom) {
+    const holdsExit = Math.abs(exit.x - chainFrom.x) <= chainFrom.hw - exit.hw && Math.abs(exit.y - chainFrom.y) <= chainFrom.hh - exit.hh;
+    check(holdsExit, 'the exit is not inside chainFrom, so they could get there without the chain');
+  } else {
+    check(apart <= CHAIN_LENGTH, `the heroes start ${inTenths(apart)} m apart, and the chain is only ${CHAIN_LENGTH} m long`);
+    check(!solid.some((b) => crosses(wren, bodkin, b)), 'there is a box between the heroes where they start, and the chain would run through it');
+  }
   check([...solid, ...ghosts].some((b) => canStandOn(b, exit, solid)), 'nobody can stand in the exit');
   return problems;
 }
@@ -128,6 +134,7 @@ function missing(room: unknown): string[] {
     ghosts: list(sized),
     cracked: list(sized),
     bell: (value, path) => void (value === undefined || bell(value, path)),
+    chainFrom: (value, path) => void (value === undefined || sized(value, path)),
     spawns: list(place, 2),
     exit: sized,
     fallY: number,

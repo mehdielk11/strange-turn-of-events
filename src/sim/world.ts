@@ -25,6 +25,7 @@ import { BROKEN, crackFurther, isLit, newBell, solidAtFirst, solidBoxes, swingBe
 import {
   contactsAt,
   crosses,
+  distanceTo,
   feetTouch,
   isBelow,
   isClear,
@@ -58,6 +59,8 @@ export type WorldView = {
   heroes: [HeroView, HeroView];
   bends: Vec[];
   taut: boolean;
+  /** Whether the chain is there: in some rooms it only snaps on. */
+  chained: boolean;
   /** Which of the rooms this is. */
   room: number;
   /** Steps in this room. */
@@ -85,8 +88,8 @@ export async function initSim(): Promise<void> {
   await RAPIER.init();
 }
 
-/** Where both heroes are, how the chain runs between them, and which props are solid then. */
-type Place = { at: [Vec, Vec]; bends: Bend[]; solid: boolean[] };
+/** Where both heroes are, whether the chain is there and how it runs between them, and which props are solid then. */
+type Place = { at: [Vec, Vec]; chained: boolean; bends: Bend[]; solid: boolean[] };
 
 /** What a step begins with. Only `v`, the speeds, is changed in the course of it. */
 type Moment = {
@@ -94,7 +97,7 @@ type Moment = {
   at: [Vec, Vec];
   grounded: [boolean, boolean];
   taut: boolean;
-  /** How much too long the chain is; below 0 while it is slack. */
+  /** How much too long the chain is; below 0 while it is slack, and endlessly so if there is none. */
   over: number;
   /** How much it turns in all, in radians. */
   turn: number;
@@ -119,6 +122,8 @@ type State = {
   since: number;
   finishedAt: number | null;
   heroes: [HeroState, HeroState];
+  /** Whether the chain is there. */
+  chained: boolean;
   bends: Bend[];
   /** For each corner of the room, whether the chain can bend round it. */
   active: boolean[];
@@ -145,6 +150,15 @@ const clean = (v: Vec): Vec => ({ x: v.x + 0, y: v.y + 0 });
 
 /** A hero who is put somewhere forgets all but which keys are held, so that those are not taken for new presses. */
 const stillHeld = ({ jumpHeld, tugHeld }: HeroState): HeroState => ({ ...newHeroState(), jumpHeld, tugHeld });
+
+/** Where and how a room begins, and begins again. */
+const startOf = (room: Room): Place => ({ at: room.spawns, chained: !room.chainFrom, bends: [], solid: solidAtFirst(room) });
+
+/** Whether a straight piece of chain from `a` to `b` would run through a box or too close to its corners. */
+const runsInto = (a: Vec, b: Vec, box: Box): boolean => {
+  const margin = T.CHAIN_CLEARANCE + T.GHOST_MARGIN;
+  return crosses(a, b, { ...box, hw: box.hw + margin, hh: box.hh + margin });
+};
 
 /** Unit vector from a to b; zero when they are in one spot. */
 function direction(a: Vec, b: Vec): Vec {
@@ -195,9 +209,9 @@ const isBell = (v: unknown, has: boolean): boolean =>
  * partner, who may send anything.
  */
 function isState(v: unknown, rooms: Room[], cornersIn: number[]): v is State {
-  const { tick, room: n, since, finishedAt, heroes, bends, active, solid, cracks, bell, safe, safeTicks, resetTicks, exitTicks } =
+  const { tick, room: n, since, finishedAt, heroes, chained, bends, active, solid, cracks, bell, safe, safeTicks, resetTicks, exitTicks } =
     Object(v) as Partial<State>;
-  const { at, bends: safeBends, solid: safeSolid } = Object(safe) as Partial<Place>;
+  const { at, chained: safeChained, bends: safeBends, solid: safeSolid } = Object(safe) as Partial<Place>;
   if (!Number.isInteger(n) || !(n! in rooms)) return false;
   const room = rooms[n!];
   const corners = cornersIn[n!];
@@ -210,6 +224,7 @@ function isState(v: unknown, rooms: Room[], cornersIn: number[]): v is State {
     areNumbers(cracks, room.cracked.length) &&
     isBell(bell, room.bell !== undefined) &&
     arePair(heroes, isHeroState) &&
+    areFlags([chained, safeChained], 2) &&
     areBends(bends, corners) &&
     arePair(at, isVec) &&
     areBends(safeBends, corners) &&
@@ -296,7 +311,8 @@ export class SimWorld {
     if (back) this.putAt(back);
     else this.setVelocities(buttons, from, grounded);
     this.physics.step();
-    if (!back) state.bends = this.bend(state.bends, from, this.places());
+    if (!state.chained) this.snapOn(this.places());
+    else if (!back) state.bends = this.bend(state.bends, from, this.places());
     if (state.bell) swingBell(state.bell, this.pushOnBell(buttons), this.room.bell!.swings);
     this.watchExit();
   }
@@ -342,6 +358,7 @@ export class SimWorld {
       heroes: [this.heroView(0), this.heroView(1)],
       bends: this.path(at).slice(1, -1),
       taut: this.isTaut(at),
+      chained: this.state.chained,
       room,
       since,
       finished: finishedAt !== null,
@@ -366,20 +383,22 @@ export class SimWorld {
 
   /** What `State` is when a room begins, at tick 0. */
   private newState(room: number): State {
-    const { spawns, boxes, cracked, bell } = this.rooms[room];
-    const solid = solidAtFirst(this.rooms[room]);
+    const { boxes, cracked, bell } = this.rooms[room];
+    const safe = startOf(this.rooms[room]);
+    const { solid, chained } = safe;
     return {
       tick: 0,
       room,
       since: 0,
       finishedAt: null,
       heroes: [newHeroState(), newHeroState()],
+      chained,
       bends: [],
       active: this.allCorners[room].map(({ box }) => box < boxes.length || solid[box - boxes.length]),
       solid,
       cracks: cracked.map(() => 0),
       bell: bell ? newBell() : null,
-      safe: { at: spawns, bends: [], solid },
+      safe,
       safeTicks: 0,
       resetTicks: 0,
       exitTicks: 0,
@@ -405,7 +424,7 @@ export class SimWorld {
     if (state.finishedAt !== null) return;
     const { exit } = room;
     const isIn = ({ x, y }: Vec): boolean => Math.abs(x - exit.x) <= exit.hw && Math.abs(y - exit.y) <= exit.hh;
-    const both = this.places().every(isIn) && this.grounded(this.body(0)) && this.grounded(this.body(1));
+    const both = state.chained && this.places().every(isIn) && this.grounded(this.body(0)) && this.grounded(this.body(1));
     state.exitTicks = both ? state.exitTicks + 1 : 0;
     if (state.exitTicks < T.EXIT_TICKS) return;
     if (state.room + 1 < this.rooms.length) this.enter(state.room + 1);
@@ -414,6 +433,25 @@ export class SimWorld {
 
   private bend(bends: Bend[], from: [Vec, Vec], to: [Vec, Vec]): Bend[] {
     return updateBends(bends, this.corners, from, to, this.state.active);
+  }
+
+  /** Once nothing keeps them apart in the place where the chain is waiting, it is there, and draws them together. */
+  private snapOn(at: [Vec, Vec]): void {
+    const { state, room } = this;
+    const { chainFrom } = room;
+    if (!chainFrom || !at.every((p) => distanceTo(chainFrom, p) === 0)) return;
+    if (size(minus(at[0], at[1])) > T.CHAIN_LENGTH || this.boxes().some((b) => runsInto(at[0], at[1], b))) return;
+    state.chained = true;
+    for (const i of [0, 1] as const) {
+      const body = this.body(i);
+      const partner = at[i === 0 ? 1 : 0];
+      const { x, y } = body.linvel();
+      const v = { x, y };
+      pullAlong(v, direction(at[i], partner), T.TUG_SPEED);
+      if (this.grounded(body)) slowToStopWithin(v, partner.x - at[i].x);
+      state.heroes[i].slide = T.TUG_SLIDE_TICKS;
+      body.setLinvel(v, true);
+    }
   }
 
   /** The boxes that are solid at the moment. */
@@ -443,10 +481,9 @@ export class SimWorld {
   /** Whether neither a hero nor the chain is where `prop` would be. The chain must be clear of its corners as well. */
   private hasRoom(prop: Box, at: [Vec, Vec]): boolean {
     if (at.some((p) => isInside(prop, p))) return false;
-    const margin = T.CHAIN_CLEARANCE + T.GHOST_MARGIN;
-    const around = { ...prop, hw: prop.hw + margin, hh: prop.hh + margin };
+    if (!this.state.chained) return true;
     const path = this.path(at);
-    return !path.some((p, i) => i > 0 && crosses(path[i - 1], p, around));
+    return !path.some((p, i) => i > 0 && runsInto(path[i - 1], p, prop));
   }
 
   /** For the heroes, the chain and whoever looks. Bends on the corners of what goes are for the caller to release. */
@@ -500,14 +537,14 @@ export class SimWorld {
   }
 
   private isTaut(at: [Vec, Vec]): boolean {
-    return pathLength(this.path(at)) >= T.CHAIN_LENGTH - T.TAUT_SLACK;
+    return this.state.chained && pathLength(this.path(at)) >= T.CHAIN_LENGTH - T.TAUT_SLACK;
   }
 
   /** Where the heroes must be put this step, if they fell or both asked for a reset. Also keeps the safe place. */
   private placeToReturnTo(at: [Vec, Vec], grounded: [boolean, boolean]): Place | null {
     const { state, room } = this;
     if (state.resetTicks === T.RESET_TICKS) {
-      state.safe = { at: room.spawns, bends: [], solid: solidAtFirst(room) };
+      state.safe = startOf(room);
       state.bell &&= newBell();
       return state.safe;
     }
@@ -516,7 +553,8 @@ export class SimWorld {
     const isSafe = grounded[0] && grounded[1] && !this.needsLight(at);
     state.safeTicks = isSafe ? Math.min(state.safeTicks + 1, T.SAFE_TICKS) : 0;
     if (state.safeTicks === T.SAFE_TICKS) {
-      state.safe = { at: [clean(at[0]), clean(at[1])], bends: state.bends, solid: state.solid };
+      const { chained, bends, solid } = state;
+      state.safe = { at: [clean(at[0]), clean(at[1])], chained, bends, solid };
     }
     return null;
   }
@@ -539,6 +577,7 @@ export class SimWorld {
       this.body(i).setTranslation(place.at[i], true);
       this.body(i).setLinvel({ x: 0, y: 0 }, true);
     }
+    state.chained = place.chained;
     state.bends = place.bends;
     state.safeTicks = 0;
     state.cracks = state.cracks.map(() => 0);
@@ -612,7 +651,7 @@ export class SimWorld {
       at,
       grounded,
       taut: this.isTaut(at),
-      over: pathLength(path) - T.CHAIN_LENGTH,
+      over: this.state.chained ? pathLength(path) - T.CHAIN_LENGTH : -Infinity,
       turn: totalTurn(path),
       toward,
       along: [direction(at[0], toward[0]), direction(at[1], toward[1])],
@@ -626,7 +665,7 @@ export class SimWorld {
   private tug(i: 0 | 1, { buttons, at, grounded, toward, along, v }: Moment, footings: (Footing | null)[]): void {
     const { heroes } = this.state;
     const partner = i === 0 ? 1 : 0;
-    if (!tugs(heroes[i], buttons[i], grounded[i]) || invMass(heroes[partner]) === 0) return;
+    if (!tugs(heroes[i], buttons[i], grounded[i]) || !this.state.chained || invMass(heroes[partner]) === 0) return;
     pullAlong(v[partner], along[partner], T.TUG_SPEED);
     heroes[partner].slide = T.TUG_SLIDE_TICKS;
     if (grounded[partner]) slowToStopWithin(v[partner], toward[partner].x - at[partner].x);
@@ -682,6 +721,7 @@ export class SimWorld {
    * somewhere would otherwise be torn out at any speed.
    */
   private keepInReach({ at, v, over }: Moment): void {
+    if (!this.state.chained) return;
     const next: [Vec, Vec] = [at[0], at[1]];
     for (const i of [0, 1] as const) {
       if (!holds(this.state.heroes[i])) continue;
