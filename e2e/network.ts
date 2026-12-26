@@ -15,6 +15,9 @@ export class Network {
   passed = 0;
   dropped = 0;
   private isCut = false;
+  private serverIsDown = false;
+  /** Both ends of each page's socket to the room server. */
+  private readonly rooms = new Map<Page, WebSocketRoute[]>();
   /** By the port of the browser that each stands for. */
   private readonly standIns = new Map<number, Promise<Socket>>();
   private readonly blocked = new Set<number>();
@@ -24,7 +27,9 @@ export class Network {
     await page.routeWebSocket(/\/socket$/, (route) => {
       // Without a network the page's socket gets no answer from anyone.
       if (this.isCut) return;
+      if (this.serverIsDown) return void route.close();
       const server = route.connectToServer();
+      this.rooms.set(page, [route, server]);
       let last = Promise.resolve();
       route.onMessage((text) => {
         last = last.then(async () => {
@@ -44,6 +49,17 @@ export class Network {
 
   mend(): void {
     this.isCut = false;
+  }
+
+  /** Closes the pages' sockets to the room server, and any new ones until it is up again. The way between them stays. */
+  async takeServerDown(): Promise<void> {
+    this.serverIsDown = true;
+    for (const socket of [...this.rooms.values()].flat()) await socket.close();
+    this.rooms.clear();
+  }
+
+  bringServerUp(): void {
+    this.serverIsDown = false;
   }
 
   /** What the browsers know of each other is worth nothing any more, as when a laptop moves to another wifi. */

@@ -9,7 +9,7 @@ import {
   type ToClient,
   type ToServer,
 } from '../../server/protocol';
-import { RtcLink, warmUpRtc, type Signal } from './rtcLink';
+import { makeFirstConnection, RtcLink, warmUpRtc, type Signal } from './rtcLink';
 import * as T from './tuning';
 
 /** Different for every build: see vite.config.ts. */
@@ -21,19 +21,23 @@ type RefusedWhy = Extract<ToClient, { t: 'refused' }>['why'];
 
 export type RoomState = {
   /**
-   * 'connecting' until the first direct connection of a game, 'lost' whenever it is gone later. 'refused' is the room
-   * server's answer; 'failed' is everything else that ends the attempt. After either, `join` tries again.
+   * 'connecting' until the first direct connection of a game, 'lost' whenever it is gone later. While the connection
+   * stands it is 'open', whatever the room server says: a game does not end because the server lost sight of a player.
+   * 'refused' is the server's answer; 'failed' is everything else that ends the attempt. After either, `join` tries
+   * again.
    */
   phase: 'joining' | 'lobby' | 'connecting' | 'open' | 'lost' | 'refused' | 'failed';
   /**
    * With 'refused': the server's reason. With 'failed': 'relay', the address is to be hidden but there is no relay;
-   * 'server', the room server does not answer; 'replaced', the seat is now in another tab; none, the two browsers
+   * 'server', the room server does not answer, or did not while the partner was lost; 'replaced', the seat is now in another tab; none, the two browsers
    * could not reach each other. In any other phase: 'version', a friend with another version tried to join.
    */
   why?: RefusedWhy | 'relay' | 'server' | 'replaced';
+  /** During a game, which player this is. */
   seat?: 0 | 1;
-  /** As last heard from the server. */
+  /** As last heard from the server; during a game that it has given up, as they were in that game. */
   seats?: [Seat, Seat];
+  /** Whether the server takes the game for running. Go by `phase` for whether it is. */
   started: boolean;
   /** Whether the room server is within reach. While it is not, choices are not heard; a game goes on. */
   online: boolean;
@@ -70,7 +74,9 @@ export class RoomClient {
   /** Aborted when this visit to the room ends; null before `join` and after the end. */
   private visit: AbortController | null = null;
   private hasLeft = false;
-  private ending: Pick<RoomState, 'phase' | 'why'> | null = null;
+  private ending: Ending | null = null;
+  /** What the server said while a game was going on, to be told when that is over. */
+  private laterEnding: Ending | null = null;
 
   private socket: WebSocket | null = null;
   /** Whether the socket has our seat. */
@@ -85,6 +91,8 @@ export class RoomClient {
   private seat: 0 | 1 | undefined;
   private seats: [Seat, Seat] | undefined;
   private started = false;
+  /** The seats of the game being played. The server may give a player who comes back late another one. */
+  private game: Required<Pick<RoomState, 'seat' | 'seats'>> | null = null;
   private otherVersion = false;
 
   private page = 0;
@@ -99,7 +107,11 @@ export class RoomClient {
   private servers: { list: IceServer[]; at: number } | null = null;
 
   /** What is being waited for, and until when. */
-  private wait: { for: 'server' | 'partner'; timer: Timer } | null = null;
+  private wait: { for: Wait; timer: Timer } | null = null;
+  private readonly attempts = new Limit(T.MAX_ATTEMPTS, T.ATTEMPTS_MS);
+  private readonly notes = new Limit(T.MAX_NOTES_PER_SECOND, 1000);
+  /** Runs when there were too many attempts, until there may be another. */
+  private greetingLater: Timer;
 
   /** Makes a room and returns its code. The error's `cause` is the status if the server refused; 429: too many rooms. */
   static async create(): Promise<string> {
@@ -111,11 +123,14 @@ export class RoomClient {
   constructor(code: string, opts: { hideAddress: boolean }) {
     this.code = code;
     this.hideAddress = opts.hideAddress;
+    // Whoever makes a client means to join soon.
+    void warmUpRtc();
   }
 
   get state(): RoomState {
     if (this.ending) return { ...this.ending, started: false, online: false };
-    const { seat, seats, started, online, link } = this;
+    const { started, online, link } = this;
+    const { seat, seats } = this.game ?? { seat: this.seat, seats: this.seats };
     const state: RoomState = { phase: this.phase, started, online };
     if (this.otherVersion) state.why = 'version';
     if (seat !== undefined && seats) Object.assign(state, { seat, seats });
@@ -125,9 +140,13 @@ export class RoomClient {
 
   private get phase(): RoomState['phase'] {
     if (!this.seats) return 'joining';
+    if (this.isPlaying) return 'open';
     if (!this.started) return 'lobby';
-    if (this.current?.link.state === 'open') return 'open';
     return this.link ? 'lost' : 'connecting';
+  }
+
+  private get isPlaying(): boolean {
+    return this.current?.link.state === 'open';
   }
 
   /** `cb` is called after every change of `state`, and not after `leave`. */
@@ -138,13 +157,15 @@ export class RoomClient {
   /** Asks for a seat, or for the one this tab had. Also after 'refused' and 'failed', but not after `leave`. */
   join(): void {
     if (this.visit || this.hasLeft) return;
-    this.visit = new AbortController();
+    const visit = new AbortController();
+    this.visit = visit;
     this.ending = null;
     this.page = Math.max(Date.now(), this.page + 1, (this.kept()?.page ?? 0) + 1);
     this.newest = 0;
     this.tries = 0;
     this.update();
-    void this.enter();
+    // Whoever was told may have left already.
+    if (!visit.signal.aborted) void this.enter(visit.signal);
   }
 
   /** Null lets go of the hero. Without effect if the friend has it, or once the game has started. */
@@ -164,15 +185,15 @@ export class RoomClient {
     this.keep(null);
   }
 
-  private async enter(): Promise<void> {
+  private async enter(visit: AbortSignal): Promise<void> {
     try {
       const servers = this.findServers();
       // Without a relay there would be nothing to take a seat for.
       if (this.hideAddress) await servers;
       this.openSocket();
-      // The page gets to say that it is joining first.
-      await pause(0, this.visit!.signal);
-      warmUpRtc();
+      // The page gets to show that it is joining first.
+      await Promise.all([pause(0, visit), warmUpRtc()]);
+      makeFirstConnection();
       await servers;
     } catch {
       // The visit has ended.
@@ -217,8 +238,12 @@ export class RoomClient {
         this.seats = m.seats;
         this.started = m.started;
         if (this.partnerOnline) this.otherVersion = false;
-        if (!m.started) this.endGame();
-        else if (!this.greeted) this.greet();
+        if (m.started) {
+          this.game = { seat: this.seat!, seats: m.seats };
+          if (!this.greeted) this.greet();
+        } else if (!this.isPlaying) {
+          this.endGame();
+        }
         break;
       case 'refused':
         if (!this.online) {
@@ -228,7 +253,7 @@ export class RoomClient {
         this.otherVersion = true;
         break;
       case 'signal':
-        if (this.started) this.takeNote(m.data);
+        this.takeNote(m.data);
         break;
       case 'beat':
         return;
@@ -304,23 +329,27 @@ export class RoomClient {
   private greet(): void {
     if (!this.online) return;
     this.greeted = true;
+    clearTimeout(this.greetingLater);
+    this.greetingLater = undefined;
     const { current } = this;
     this.note({ page: this.page, attempt: current && !current.link.dead ? current.number : 0, newest: this.newest });
   }
 
   private note(note: Note): void {
-    this.say({ t: 'signal', data: note });
+    if (this.notes.allows()) this.say({ t: 'signal', data: note });
   }
 
   private takeNote(data: unknown): void {
     if (!isNote(data) || data.page < this.partner) return;
-    this.partner = data.page;
     const { current } = this;
+    // Also when the server has given up the game, as long as the two play on.
+    if ('signal' in data && data.attempt === current?.number && data.page === current.partner) return current.link.take(data.signal);
+    if (!this.started) return;
+    this.partner = data.page;
     if ('signal' in data) {
-      if (data.attempt === current?.number && data.page === current.partner) return current.link.take(data.signal);
       // Anything else is of an attempt that is over, except the offer that begins the next.
       if (this.seat === 0 || data.attempt <= this.newest || !isOffer(data.signal)) return;
-      this.connect(data.page, data.attempt).take(data.signal);
+      this.connect(data.page, data.attempt)?.take(data.signal);
     } else if (this.seat === 0) {
       const usable = current?.partner === data.page && !current.link.dead;
       // It had our connection, and has it no more. If it does not know of it yet, our offer is under way.
@@ -336,7 +365,13 @@ export class RoomClient {
     }
   }
 
-  private connect(partner: number, number: number): RtcLink {
+  /** Null if there were too many attempts of late. */
+  private connect(partner: number, number: number): RtcLink | null {
+    if (!this.attempts.allows()) {
+      // An honest partner answers this, and so gets another chance.
+      this.greetingLater ??= setTimeout(() => this.greet(), T.ATTEMPTS_MS);
+      return null;
+    }
     this.dropAttempt();
     this.newest = number;
     const link = new RtcLink({
@@ -355,8 +390,11 @@ export class RoomClient {
   private linkChanged(link: RtcLink): void {
     if (link !== this.current?.link) return;
     if (link.state === 'open') this.link = link;
+    else if (this.laterEnding) return this.end(this.laterEnding.phase, this.laterEnding.why);
+    // The server has given up this game already.
+    else if (!this.started) this.endGame();
     // The partner's page is gone. If it is back already, it does not know that we have heard.
-    if (link.dead) this.greet();
+    else if (link.dead) this.greet();
     // Perhaps it is our own network.
     else if (link.state === 'lost') this.beat();
     this.update();
@@ -370,7 +408,11 @@ export class RoomClient {
   private endGame(): void {
     this.dropAttempt();
     this.link = undefined;
+    this.game = null;
     this.partner = 0;
+    this.newest = 0;
+    clearTimeout(this.greetingLater);
+    this.greetingLater = undefined;
     this.greeted = false;
   }
 
@@ -379,14 +421,24 @@ export class RoomClient {
   /** To be called after every change. */
   private update(): void {
     if (!this.visit) return;
-    this.setWait(!this.seats ? 'server' : this.started && !this.link && this.partnerOnline ? 'partner' : null);
+    this.setWait(this.whatToWaitFor);
     this.tellState();
   }
 
-  private setWait(what: 'server' | 'partner' | null): void {
+  private get whatToWaitFor(): Wait | null {
+    if (!this.seats) return 'server';
+    if (this.isPlaying || !this.started) return null;
+    if (this.link) return this.online ? null : 'anyone';
+    // Once begun, it goes on: a partner who has gone away again may have given up.
+    return this.partnerOnline || this.wait?.for === 'partner' ? 'partner' : null;
+  }
+
+  private setWait(what: Wait | null): void {
     if (what === (this.wait?.for ?? null)) return;
     clearTimeout(this.wait?.timer);
-    this.wait = what && { for: what, timer: setTimeout(() => this.end('failed', what === 'server' ? what : undefined), T.GIVE_UP_MS) };
+    const why = what === 'partner' ? undefined : 'server';
+    const ms = what === 'anyone' ? T.SEAT_KEPT_MS : T.GIVE_UP_MS;
+    this.wait = what && { for: what, timer: setTimeout(() => this.end('failed', why), ms) };
   }
 
   private tellState(): void {
@@ -396,9 +448,16 @@ export class RoomClient {
     this.tell(state);
   }
 
+  /** Ends the visit and says why. A game that is going on is played to its end first, unless it goes on in another tab. */
   private end(phase: 'refused' | 'failed', why?: RoomState['why']): void {
+    const ending = why ? { phase, why } : { phase };
+    if (this.isPlaying && why !== 'replaced') {
+      this.laterEnding = ending;
+      this.dropSocket();
+      return this.update();
+    }
     this.stop();
-    this.ending = why ? { phase, why } : { phase };
+    this.ending = ending;
     this.tellState();
   }
 
@@ -413,6 +472,7 @@ export class RoomClient {
     this.seats = undefined;
     this.started = false;
     this.otherVersion = false;
+    this.laterEnding = null;
   }
 
   // What the tab keeps
@@ -436,6 +496,28 @@ export class RoomClient {
     } catch {
       // Storage is blocked or full. Then a reload does not bring the player back to the seat.
     }
+  }
+}
+
+type Ending = Pick<RoomState, 'phase' | 'why'> & { phase: 'refused' | 'failed' };
+/** 'anyone': partner and server are both out of reach. */
+type Wait = 'server' | 'partner' | 'anyone';
+
+/** Allows something at most `most` times in any `ms`. */
+class Limit {
+  private times: number[] = [];
+
+  constructor(
+    private readonly most: number,
+    private readonly ms: number,
+  ) {}
+
+  allows(): boolean {
+    const now = performance.now();
+    this.times = this.times.filter((at) => now - at < this.ms);
+    if (this.times.length >= this.most) return false;
+    this.times.push(now);
+    return true;
   }
 }
 
@@ -478,7 +560,9 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+/** Page and attempt numbers. One far ahead would leave no room for later ones. */
+const isCount = (n: unknown): n is number =>
+  Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) < Date.now() + T.FAR_AHEAD_MS;
 
 /** The partner's page wrote it, so it may be anything. */
 function isNote(data: unknown): data is Note {

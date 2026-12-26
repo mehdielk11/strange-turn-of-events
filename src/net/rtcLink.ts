@@ -4,12 +4,35 @@ import { decode, encode, Joiner, split } from './wire';
 
 export { decode, encode } from './wire';
 
+/** The question whose answer `warmUpRtc` waits for, once it was asked. */
+let asked: Promise<void> | undefined;
+
 /**
- * Chrome needs seconds for the first connection of a page, during which the page stands still (3 to 4 on the laptop this
- * was measured on), and hardly any time for those after it. So this makes one that nobody uses, at a moment when the
- * player is waiting anyway.
+ * With the first connection after it was started, Chrome asks the graphics drivers what video they can encode. That
+ * takes 3 to 4 seconds on the laptop this was measured on, and the page that makes the connection stands still until
+ * then. Asking for the same beforehand does not stop the page. So call this as soon as a page may lead to a game. It is
+ * done when connecting takes no time any more, or when there is no use in waiting; it never fails.
  */
-export function warmUpRtc(): void {
+export function warmUpRtc(): Promise<void> {
+  return (asked ??= askForEncoders());
+}
+
+async function askForEncoders(): Promise<void> {
+  // Not there in every browser, nor on a page that came over plain http from another computer.
+  if (typeof VideoEncoder === 'undefined') return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const patience = new Promise((resolve) => (timer = setTimeout(resolve, T.WARM_UP_MS)));
+  try {
+    await Promise.race([VideoEncoder.isConfigSupported({ codec: 'vp8', width: 640, height: 480 }), patience]);
+  } catch {
+    // Then the first connection takes as long as it takes.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Makes a connection that nobody uses, so that if one stands the page still, it is not the one that is needed. */
+export function makeFirstConnection(): void {
   try {
     new RTCPeerConnection().close();
   } catch {
@@ -119,6 +142,7 @@ export class RtcLink implements Link {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.phase = 'lost';
     clearInterval(this.timer);
     this.pc?.close();
   }
@@ -152,6 +176,8 @@ export class RtcLink implements Link {
   }
 
   private async connect(): Promise<void> {
+    await warmUpRtc();
+    if (this.closed) return;
     const config = await this.servers();
     if (this.closed) return;
     const pc = new RTCPeerConnection(config);

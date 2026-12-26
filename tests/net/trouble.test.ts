@@ -1,7 +1,9 @@
 import { beforeAll, expect, test } from 'vitest';
 import type { Message } from '../../src/net/link';
 import { Btn } from '../../src/sim/buttons';
+import { fingerprint } from '../../src/sim/math';
 import { initSim } from '../../src/sim/world';
+import { junkSaves } from '../sim/helpers';
 import { Duel, expectSame, start, type Side } from './helpers';
 
 beforeAll(initSim);
@@ -117,6 +119,68 @@ test('malformed and out-of-range messages are ignored', () => {
   expect(d.sides.map((s) => s.session.stats.mismatches)).toEqual([0, 0]);
   for (const s of d.sides) expect(s.world.restoredTo).not.toContain(0);
   expectSame(d, 600);
+});
+
+/** Player 0 claims at its next comparison that this is the world, and sends it. */
+function claim(d: Duel, data: Uint8Array): void {
+  let done = false;
+  d.tap = (m): Message[] => {
+    if (done || m.t !== 'print' || m.tick <= d.sides[0].world.tick - 60 || d.sides[1].world.tick <= m.tick) return [m];
+    done = true;
+    return [{ ...m, value: fingerprint(data) }, { t: 'state', run: m.run, tick: m.tick, data }];
+  };
+  d.run(1500);
+  expect(done).toBe(true);
+  d.tap = (m) => [m];
+}
+
+test('a partner who sends junk for a world, with the print that belongs to it, does not stop the game', () => {
+  const d = start({ oneWayMs: 50 }, 27);
+  d.run(3000);
+  const { session, world } = d.sides[1];
+  const all = junkSaves(world);
+  for (const [i, { name, data }] of all.entries()) {
+    expect(() => claim(d, data), name).not.toThrow();
+    expect(session.stats.mismatches, name).toBe(i + 1);
+    expect(session.status, name).toBe('playing');
+  }
+  expectSame(d, 2100);
+}, 30_000);
+
+test('a world that breaks only when it is played on is given back as well', () => {
+  const d = start({ oneWayMs: 50 }, 28);
+  d.run(3000);
+  const { session, world } = d.sides[1];
+  const other = start();
+  for (let i = 0; i < world.tick; i++) other.sides[0].world.step([Btn.Right, Btn.Right]);
+  const data = other.sides[0].world.save();
+  const { restore, step } = world;
+  let breaksAt = Infinity;
+  let broke = 0;
+  let used = world.used;
+  world.restore = (save) => {
+    // In the last tick, when all before it, guesses too, have been run in the wrong world.
+    breaksAt = fingerprint(save) === fingerprint(data) ? session['run'].tick - 1 : Infinity;
+    used = [...world.used];
+    restore.call(world, save);
+  };
+  world.step = (buttons) => {
+    if (session['run'].tick === breaksAt) {
+      broke++;
+      breaksAt = Infinity;
+      // Ticks run in the world that is thrown away do not count, and may have been guessed otherwise.
+      world.used = used;
+      throw new WebAssembly.RuntimeError('unreachable');
+    }
+    step.call(world, buttons);
+  };
+  for (let i = 1; i <= 10; i++) {
+    claim(d, data);
+    expect(broke).toBe(i);
+    expect(session.status).toBe('playing');
+    expect(session.stats.mismatches).toBe(i);
+  }
+  expectSame(d, 1500);
 });
 
 test('a state that was damaged on its way is not used', () => {

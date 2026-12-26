@@ -25,6 +25,7 @@ const test = base.extend<Fixtures>({
 });
 
 const phaseOf = (page: Page): Promise<RoomState['phase']> => page.evaluate(() => window.__online.client.state.phase);
+const isOnline = (page: Page): Promise<boolean> => page.evaluate(() => window.__online.client.state.online);
 const linksOf = (page: Page): Promise<number> => page.evaluate(() => window.__online.links);
 const mismatchesOf = (page: Page): Promise<number> => page.evaluate(() => window.__grey!.stats.mismatches);
 
@@ -131,6 +132,33 @@ test('when the way between them changes for good, they find another and the game
     expect(await tickOf(windows[0])).toBe(stoppedAt);
     await expect.poll(() => tickOf(windows[0]), { timeout: 20_000, intervals: [50] }).toBeGreaterThan(stoppedAt);
     console.log(`playing again ${Date.now() - movedAt} ms after the old way was gone`);
+  });
+  for (const page of windows) expect(await linksOf(page)).toBe(1);
+});
+
+test('the game goes on without the room server, and both find back to it', async ({ pages: windows, network }) => {
+  for (const page of windows) await network.join(page);
+  await meet(windows);
+  await playAndCompare(windows, 900, async (from) => {
+    await expect.poll(() => tickOf(windows[0])).toBeGreaterThan(from + 100);
+    await network.takeServerDown();
+    for (const page of windows) await expect.poll(() => isOnline(page), { intervals: [50] }).toBe(false);
+    const before = await Promise.all(windows.map(tickOf));
+    await windows[0].waitForTimeout(3000);
+    for (const [i, page] of windows.entries()) {
+      expect(await isOnline(page)).toBe(false);
+      expect(await tickOf(page), 'three seconds of play, or nearly').toBeGreaterThan(before[i] + 150);
+    }
+    network.bringServerUp();
+    for (const page of windows) await expect.poll(() => isOnline(page), { intervals: [50] }).toBe(true);
+    for (const page of windows) {
+      expect(new Set(await page.evaluate(() => window.__online.states.slice(-3).map((s) => s.phase)))).toEqual(new Set(['open']));
+    }
+    // Only by way of the room server can they find another way to each other.
+    network.moveOn();
+    await windows[0].waitForTimeout(1000);
+    const stoppedAt = await tickOf(windows[0]);
+    await expect.poll(() => tickOf(windows[0]), { timeout: 20_000, intervals: [50] }).toBeGreaterThan(stoppedAt + 30);
   });
   for (const page of windows) expect(await linksOf(page)).toBe(1);
 });

@@ -52,6 +52,46 @@ function direction(a: Vec, b: Vec): Vec {
   return length === 0 ? { x: 0, y: 0 } : { x: d.x / length, y: d.y / length };
 }
 
+const isVec = (v: unknown): boolean => {
+  const { x, y } = Object(v) as Partial<Vec>;
+  return Number.isFinite(x) && Number.isFinite(y);
+};
+
+const areBends = (v: unknown, corners: number): boolean =>
+  Array.isArray(v) &&
+  v.length <= T.MAX_BENDS &&
+  v.every((b: unknown) => {
+    const { corner, side } = Object(b) as Partial<Bend>;
+    return Number.isInteger(corner) && corner! >= 0 && corner! < corners && (side === 1 || side === -1);
+  });
+
+const arePair = (v: unknown, is: (one: unknown) => boolean): boolean => Array.isArray(v) && v.length === 2 && v.every(is);
+
+function isHeroState(v: unknown): boolean {
+  const hero = Object(v) as Record<string, unknown>;
+  return Object.entries(newHeroState()).every(([key, usual]) => {
+    const value = hero[key];
+    if (Array.isArray(usual)) return Array.isArray(value) && value.every(isVec);
+    return typeof usual === 'number' ? Number.isFinite(value) : typeof value === typeof usual;
+  });
+}
+
+/** Whether the simulation can go on from `v`. A save may come from the partner, who may send anything. */
+function isState(v: unknown, corners: number): v is State {
+  const { tick, heroes, bends, safe, safeTicks, resetTicks } = Object(v) as Partial<State>;
+  const { at, bends: safeBends } = Object(safe) as Partial<Place>;
+  return (
+    [tick, safeTicks, resetTicks].every(Number.isFinite) &&
+    arePair(heroes, isHeroState) &&
+    areBends(bends, corners) &&
+    arePair(at, isVec) &&
+    areBends(safeBends, corners)
+  );
+}
+
+/** Whether a restored body is there and somewhere. */
+const isSound = (body: RAPIER.RigidBody | null): boolean => body !== null && isVec(body.translation()) && isVec(body.linvel());
+
 export class SimWorld {
   private physics: RAPIER.World;
   /** Body handles; they stay valid across a restore. */
@@ -117,11 +157,26 @@ export class SimWorld {
     return data;
   }
 
+  /** Throws if `data` is not a save of such a world, and then changes nothing. */
   restore(data: Uint8Array): void {
-    const end = 4 + new DataView(data.buffer, data.byteOffset).getUint32(0);
-    this.physics.free();
-    this.physics = RAPIER.World.restoreSnapshot(data.slice(4, end));
-    this.state = JSON.parse(new TextDecoder().decode(data.subarray(end)));
+    const end = 4 + new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(0);
+    const state: unknown = JSON.parse(new TextDecoder().decode(data.subarray(end)));
+    if (!isState(state, this.corners.length)) throw new Error('not a saved state');
+    // Null if it cannot be read, whatever its type says.
+    const physics = RAPIER.World.restoreSnapshot(data.slice(4, end)) as RAPIER.World | null;
+    if (!physics) throw new Error('not a saved world');
+    if (!this.bodies.every((handle) => isSound(physics.getRigidBody(handle)))) {
+      physics.free();
+      throw new Error('a world without its heroes');
+    }
+    const old = this.physics;
+    this.physics = physics;
+    this.state = state;
+    try {
+      old.free();
+    } catch {
+      // Rapier does not let go of a world that broke in the middle of a step. Only its memory is lost.
+    }
   }
 
   fingerprint(): number {

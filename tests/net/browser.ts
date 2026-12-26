@@ -25,6 +25,8 @@ export class World {
   }
   /** What a signal, on its way from a seat, turns into: usually just itself. */
   tap: (data: unknown, from: 0 | 1) => unknown[] = (data) => [data];
+  /** The player with this token does not get through to the server; the other does. */
+  cutOff: string | null = null;
   /** Why the next to join is refused. */
   refuseNext: 'full' | 'gone' | 'version' | null = null;
   seats: ({ token: string; socket: FakeSocket | null; hero: 0 | 1 | null; ready: boolean } | null)[] = [null, null];
@@ -94,6 +96,7 @@ export class World {
   }
 
   private join(socket: FakeSocket, token?: string): void {
+    if (token !== undefined && token === this.cutOff) return socket.end(1006);
     let seat = this.seats.findIndex((s) => token !== undefined && s?.token === token);
     if (seat < 0) seat = this.seats.indexOf(null);
     const why = this.refuseNext ?? (seat < 0 ? 'full' : null);

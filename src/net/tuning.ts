@@ -51,11 +51,28 @@ export const HELLO_EVERY_MS = 100;
  */
 export const MAX_WAITING_BYTES = 2000;
 
+/**
+ * Longest wait for Chrome to be ready for the first connection. Mostly it takes 3 to 4 seconds, but 6 were seen, and
+ * giving up too early freezes the page for the rest.
+ */
+export const WARM_UP_MS = 10_000;
+
 /** Waits between tries to reach the room server again; the last one repeats. */
 export const RECONNECT_MS = [500, 1000, 2000, 4000];
 /** No answer from the room server for this long means that the line is dead. */
 export const ANSWER_MS = 10_000;
 /** After this long without a first connection, to the server or to the partner, the player is told. */
 export const GIVE_UP_MS = 20_000;
+/** After this long without partner and room server the game is over: the server keeps a seat no longer. */
+export const SEAT_KEPT_MS = 60_000;
+/**
+ * No more new connections with the partner than this many in that time, and no more notes to it in a second. A player who
+ * reloads the page again and again stays below. The server closes a socket on which more than 100 messages a second come.
+ */
+export const MAX_ATTEMPTS = 5;
+export const ATTEMPTS_MS = 10_000;
+export const MAX_NOTES_PER_SECOND = 60;
+/** The partner's numbers begin with its clock. That may be wrong, but not by a hundred years. */
+export const FAR_AHEAD_MS = 100 * 365 * 24 * 60 * 60_000;
 /** For how long the list of helping servers is used. Its passwords last for 4 hours. */
 export const SERVERS_LAST_MS = 60 * 60_000;

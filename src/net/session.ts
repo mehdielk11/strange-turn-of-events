@@ -196,29 +196,51 @@ export class Session {
 
   /** Runs again what ran on a wrong guess, or on a world that had gone wrong. */
   private correct(): void {
-    const { run } = this;
-    const { repair } = run;
+    const { run, world } = this;
+    const { repair, wrongFrom } = run;
     run.repair = null;
-    if (repair) {
-      run.prints.set(repair.tick, run.theirPrints.get(repair.tick)!);
-      // Later prints were of the wrong world: they are taken again.
-      run.nextPrint = repair.tick + T.PRINT_EVERY;
-      this.replay(repair.tick, repair.data);
-    } else if (run.wrongFrom < run.tick) {
-      this.replay(run.wrongFrom, run.saves.get(run.wrongFrom)!);
-    }
     run.wrongFrom = Infinity;
+    if (!repair && wrongFrom >= run.tick) return;
+    const was = world.view();
+    let from = wrongFrom;
+    if (repair && this.tryRepair(repair)) from = repair.tick;
+    else if (wrongFrom < run.tick) this.replay(wrongFrom, run.saves.get(wrongFrom)!);
+    else return;
+    this.stats.replayed += run.tick - from;
+    this.corrected?.(was, world.view());
   }
 
+  /**
+   * Puts the partner's world in the place of ours. That it matches its print does not mean that it is a world, or one
+   * that can be played on. If it is not, all stays as it was, and false is returned. Only guesses may have changed, and
+   * where they have, `wrongFrom` says so already.
+   */
+  private tryRepair({ tick, data }: StateMessage): boolean {
+    const { run, world } = this;
+    const present = run.tick;
+    const before = world.save();
+    const saves = new Map(run.saves);
+    try {
+      this.replay(tick, data);
+    } catch {
+      world.restore(before);
+      run.tick = present;
+      for (const [t, save] of saves) run.saves.set(t, save);
+      return false;
+    }
+    run.prints.set(tick, run.theirPrints.get(tick)!);
+    // Later prints were of the wrong world: they are taken again.
+    run.nextPrint = tick + T.PRINT_EVERY;
+    return true;
+  }
+
+  /** Runs again from the world `save`, which was before tick `from`, to where we are. */
   private replay(from: number, save: Uint8Array): void {
     const { run } = this;
     const present = run.tick;
-    const was = this.world.view();
     this.world.restore(save);
     run.tick = from;
     while (run.tick < present) this.runTick();
-    this.stats.replayed += present - from;
-    this.corrected?.(was, this.world.view());
   }
 
   /**

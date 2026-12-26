@@ -1,5 +1,7 @@
+import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import type { Buttons } from '../../src/sim/buttons';
 import type { Box } from '../../src/sim/room';
+import type { SimWorld } from '../../src/sim/world';
 
 /** A box given by its left edge, right edge, bottom and top. */
 export function block(x0: number, x1: number, y0: number, y1: number): Box {
@@ -20,4 +22,61 @@ export function randomButtons(seed: number): () => [Buttons, Buttons] {
     }
     return [held[0], held[1]];
   };
+}
+
+/** Things that are not a save of `world`, though some look like one. */
+export function junkSaves(world: SimWorld): { name: string; data: Uint8Array }[] {
+  const good = world.save();
+  const end = 4 + new DataView(good.buffer).getUint32(0);
+  const state = JSON.parse(new TextDecoder().decode(good.subarray(end)));
+  const withState = (json: string): Uint8Array => new Uint8Array([...good.subarray(0, end), ...new TextEncoder().encode(json)]);
+  const changed = (change: (s: any) => void): Uint8Array => {
+    const copy = structuredClone(state);
+    change(copy);
+    return withState(JSON.stringify(copy));
+  };
+  const longer = good.slice();
+  new DataView(longer.buffer).setUint32(0, 2 ** 32 - 1);
+  const moved = (change: (physics: RAPIER.World) => void): Uint8Array => {
+    const physics = RAPIER.World.restoreSnapshot(good.slice(4, end));
+    change(physics);
+    const snapshot = physics.takeSnapshot();
+    physics.free();
+    const length = new Uint8Array(4);
+    new DataView(length.buffer).setUint32(0, snapshot.length);
+    return new Uint8Array([...length, ...snapshot, ...good.subarray(end)]);
+  };
+  // A room without heroes.
+  const empty = new RAPIER.World({ x: 0, y: 0 });
+  const nobody = empty.takeSnapshot();
+  empty.free();
+  const head = new Uint8Array(4);
+  new DataView(head.buffer).setUint32(0, nobody.length);
+  return [
+    { name: 'nothing', data: new Uint8Array() },
+    { name: 'three bytes', data: new Uint8Array(3) },
+    { name: 'zeros', data: new Uint8Array(500) },
+    { name: 'noise', data: new Uint8Array(5000).map((_, i) => i * 37) },
+    { name: 'cut short', data: good.slice(0, 1000) },
+    { name: 'a length beyond the end', data: longer },
+    { name: 'no heroes', data: new Uint8Array([...head, ...nobody, ...good.subarray(end)]) },
+    { name: 'a hero who is nowhere', data: moved((w) => w.bodies.getAll()[1].setTranslation({ x: NaN, y: 0 }, true)) },
+    { name: 'an endless speed', data: moved((w) => w.bodies.getAll()[0].setLinvel({ x: 0, y: Infinity }, true)) },
+    { name: 'no state', data: good.slice(0, end) },
+    { name: 'half a state', data: good.slice(0, end + 50) },
+    { name: 'null', data: withState('null') },
+    { name: 'a list', data: withState('[]') },
+    { name: 'no tick', data: changed((s) => delete s.tick) },
+    { name: 'a tick in words', data: changed((s) => (s.tick = 'x')) },
+    { name: 'an endless number', data: withState(JSON.stringify(state).replace('"tick":', '"tick":1e999,"x":')) },
+    { name: 'one hero', data: changed((s) => s.heroes.pop()) },
+    { name: 'a hero without lift', data: changed((s) => delete s.heroes[1].lift) },
+    { name: 'a lift to nowhere', data: changed((s) => (s.heroes[0].lift = [null])) },
+    { name: 'a corner that does not exist', data: changed((s) => (s.bends = [{ corner: 999, side: 1 }])) },
+    { name: 'half a corner', data: changed((s) => (s.bends = [{ corner: 0.5, side: 1 }])) },
+    { name: 'more corners than there can be', data: changed((s) => (s.bends = Array(1000).fill({ corner: 0, side: 1 }))) },
+    { name: 'no safe place', data: changed((s) => (s.safe = null)) },
+    { name: 'a safe place for one', data: changed((s) => (s.safe.at = [s.safe.at[0]])) },
+    { name: 'a safe place with a corner that does not exist', data: changed((s) => (s.safe.bends = [{ corner: -1, side: 1 }])) },
+  ];
 }

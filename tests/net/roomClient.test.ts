@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { BEAT, BEAT_EVERY_MS, CLOSE, PROTOCOL } from '../../server/protocol';
 import type { Message } from '../../src/net/link';
 import { RoomClient, type RoomState } from '../../src/net/roomClient';
+import { FAR_AHEAD_MS } from '../../src/net/tuning';
 import { FakePeer, Tab, World } from './browser';
 
 const CODE = 'BCDFGH';
@@ -134,6 +135,28 @@ test('nothing happens before join, and calls in the wrong phase are harmless', a
   expect(world.sockets).toHaveLength(1);
 });
 
+test.each(['joining', 'lobby', 'connecting', 'open'] as const)('leaving as soon as told of "%s" leaves nothing behind', async (phase) => {
+  const pages: [Page, Page] = [new Page(), new Page()];
+  const [, b] = pages;
+  const told: string[] = [];
+  b.client.onChange((s) => {
+    told.push(s.phase);
+    if (s.phase === phase) b.client.leave();
+  });
+  for (const p of pages) p.client.join();
+  await pass(100);
+  await begin(pages);
+  await pass(3000);
+  expect(told.at(-1)).toBe(phase);
+  expect(world.seats.filter((s) => s !== null)).toHaveLength(1);
+  expect(world.sockets).toHaveLength(phase === 'joining' ? 1 : 2);
+  expect(world.used.every((p) => p.signalingState === 'closed')).toBe(true);
+  pages[0].client.leave();
+  for (const p of pages) clearInterval(p['game']);
+  await pass(200);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 test('a hero can be let go', async () => {
   const [a] = await pair();
   a.client.chooseHero(1);
@@ -214,6 +237,97 @@ test('nonsense from the partner changes nothing', async () => {
   for (const seat of world.seats) for (const data of [null, 1, 'x', [], {}, ...damaged, ...nested]) seat!.socket!.hear({ t: 'signal', data });
   await pass(10_000);
   await expectTalking(pages);
+});
+
+/** The notes and signals of a partner who is out for trouble: 90 a second, for 5 seconds. */
+async function flood(to: 0 | 1, note: (i: number) => unknown): Promise<void> {
+  for (let i = 0; i < 450; i++) {
+    world.seats[to]!.socket!.hear({ t: 'signal', data: note(i) });
+    await pass(11);
+  }
+}
+
+test.each([
+  ['forged offers', 1, (i: number) => ({ page: Date.now(), attempt: Date.now() + i, signal: { offer: 1, sdp: '{"peer":0,"ice":1}' } })],
+  ['ever new pages', 0, () => ({ page: Date.now(), attempt: 0, newest: 0 })],
+  ['greetings', 1, () => ({ page: Date.now(), attempt: 0, newest: 0 })],
+] as const)('a flood of %s makes few connections and few messages, and an honest partner gets through after it', async (_, to, note) => {
+  const pages = await playing();
+  const made = world.peers.length;
+  const { said } = world.seats[to]!.socket!;
+  const before = said.length;
+  await flood(to, note);
+  // Five for each of the two: where an offer goes out, the other page answers it.
+  expect(world.peers.length - made).toBeLessThanOrEqual(10);
+  // The server closes a socket at 100 a second, and there is more to say than this.
+  expect(said.length - before).toBeLessThan(5 * 65);
+  pages[1 - to] = pages[1 - to].reload();
+  await pass(15_000);
+  await expectTalking(pages);
+});
+
+test('numbers far ahead are no numbers: the partner’s own ones still count', async () => {
+  const pages = await playing();
+  for (const seat of [0, 1] as const) {
+    const huge = Number.MAX_SAFE_INTEGER;
+    world.seats[seat]!.socket!.hear({ t: 'signal', data: { page: huge, attempt: huge, newest: huge } });
+    world.seats[seat]!.socket!.hear({ t: 'signal', data: { page: huge, attempt: huge, signal: { offer: 1, sdp: '{"peer":0,"ice":1}' } } });
+    pages[1 - seat] = pages[1 - seat].reload();
+    await pass(3000);
+    await expectTalking(pages);
+  }
+});
+
+test('nothing goes on after leaving a flood', async () => {
+  const pages = await playing();
+  await flood(1, (i) => ({ page: Date.now(), attempt: Date.now() + i, signal: { offer: 1, sdp: '{"peer":0,"ice":1}' } }));
+  for (const p of pages) p.client.leave();
+  for (const p of pages) clearInterval(p['game']);
+  await pass(200);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each<[string, () => number]>([
+  ['the end', () => Number.MAX_SAFE_INTEGER],
+  ['the last number that is let through', () => Date.now() + FAR_AHEAD_MS - 1],
+])('a partner who counts to %s does not keep the next one out', async (_, count) => {
+  for (const seat of [0, 1] as const) {
+    const pages = await playing();
+    const victim = pages[seat];
+    const { socket } = world.seats[seat]!;
+    const huge = count();
+    socket!.hear({ t: 'signal', data: { page: huge, attempt: huge, newest: huge } });
+    socket!.hear({ t: 'signal', data: { page: huge, attempt: huge, signal: { offer: 1, sdp: '{"peer":0,"ice":1}' } } });
+    await pass(1000);
+    pages[1 - seat].client.leave();
+    await pass(6000);
+    expect(victim.state.phase).toBe('lobby');
+    const next = new Page();
+    next.client.join();
+    await pass(100);
+    victim.client.setReady(true);
+    next.client.chooseHero(seat === 0 ? 1 : 0);
+    next.client.setReady(true);
+    await pass(2000);
+    await expectTalking([victim, next]);
+    // Counting began anew with the new game.
+    expect(victim.client['current']!.number).toBeLessThanOrEqual(Date.now());
+    for (const p of [victim, next]) p.client.leave();
+    await pass(200);
+  }
+});
+
+test('a link says that it is lost once it is closed', async () => {
+  const [a, b] = await playing();
+  const old = b.state.link!;
+  expect(old.state).toBe('open');
+  a.reload();
+  await pass(2000);
+  expect(b.state.link).not.toBe(old);
+  expect(old.state).toBe('lost');
+  const last = b.state.link!;
+  b.client.leave();
+  expect(last.state).toBe('lost');
 });
 
 test('a signal that gets lost does not keep them apart', async () => {
@@ -386,14 +500,7 @@ test('two hidden pages, whose timers run once a second, keep each other', async 
   expect(pages.map((p) => p.state.phase)).toEqual(['lost', 'lost']);
 });
 
-test('the first connection is made ready for while joining, not when the game starts', async () => {
-  const p = new Page();
-  p.client.join();
-  expect(p.state.phase).toBe('joining');
-  await pass(1);
-  expect(world.peers).toHaveLength(1);
-  expect(world.peers[0].signalingState).toBe('closed');
-});
+
 
 test('a page that stood still does not take its partner for lost when it goes on', async () => {
   const pages = await playing();
@@ -429,7 +536,23 @@ test('failed after 20 seconds without a first connection, and joining again trie
   await expectTalking(pages);
 });
 
-test('the 20 seconds count only while the partner is there', async () => {
+test('the 20 seconds go on when the partner gives up first', async () => {
+  world.directUp = false;
+  let [a, b] = await pair();
+  await begin([a, b]);
+  await pass(5000);
+  // The other begins to wait later.
+  b = b.reload();
+  await pass(100);
+  await pass(15_000);
+  expect([a.state.phase, b.state.phase]).toEqual(['failed', 'connecting']);
+  await pass(4000);
+  expect(b.state.phase).toBe('connecting');
+  await pass(1500);
+  expect(b.state.phase).toBe('failed');
+});
+
+test('the 20 seconds begin only when the partner is there', async () => {
   let [a, b] = await playing();
   b.vanish();
   await pass(100);
@@ -515,6 +638,164 @@ test('the heart beats every 25 seconds, also after coming back, and an unanswere
   world.serverUp = true;
   await pass(15_000);
   expect(a.state).toMatchObject({ phase: 'lobby', online: true, seat: 0 });
+});
+
+/** The server has not heard from this player for 60 seconds, and frees the seat. The direct connection works. */
+async function loseSeat(...gone: (0 | 1)[]): Promise<void> {
+  for (const seat of gone) {
+    world.cutOff = world.seats[seat]!.token;
+    world.seats[seat]!.socket!.end(1006);
+  }
+  await pass(60_000);
+  for (const seat of gone) world.free(seat);
+  await pass(100);
+}
+
+test('a game goes on when the server frees a seat, also after the player is back in the room', async () => {
+  const pages = await playing();
+  const { link } = pages[1].state;
+  await loseSeat(0);
+  expect(pages[1].state.started).toBe(false);
+  await expectTalking(pages);
+  // What the game knows of the players stays.
+  expect(world.view().seats[0].hero).toBeNull();
+  expect(pages[1].state).toMatchObject({ seat: 1, seats: [{ hero: 0 }, { hero: 1 }] });
+  world.cutOff = null;
+  await pass(5000);
+  for (const p of pages) expect(p.state).toMatchObject({ phase: 'open', online: true, started: false, seats: [{ hero: 0 }, { hero: 1 }] });
+  // The line between them can still be mended.
+  for (const peer of world.used) peer.loseWay();
+  await pass(4500);
+  await expectTalking(pages);
+  expect(pages[1].state.link).toBe(link);
+  for (const p of pages) expect(p.phases).toEqual(['joining', 'lobby', 'connecting', 'open']);
+});
+
+test('when such a game loses its line, both are in the lobby and can begin again', async () => {
+  const pages = await playing();
+  await loseSeat(0);
+  world.cutOff = null;
+  await pass(5000);
+  world.directUp = false;
+  await pass(5500);
+  for (const p of pages) {
+    expect(p.state).toMatchObject({ phase: 'lobby', started: false, online: true });
+    expect(p.state.link).toBeUndefined();
+    expect(p.state.seats).toEqual(world.view().seats);
+  }
+  world.directUp = true;
+  await begin(pages);
+  await pass(1000);
+  await expectTalking(pages);
+});
+
+test('when the partner leaves such a game, it is over at once', async () => {
+  const [a, b] = await playing();
+  await loseSeat(0);
+  a.client.leave();
+  await pass(200);
+  expect(b.state).toMatchObject({ phase: 'lobby', started: false });
+  expect(b.state.link).toBeUndefined();
+});
+
+test('two players who both lost their seats keep their numbers, though they get each other’s seats', async () => {
+  const pages = await playing();
+  const tokens = world.seats.map((s) => s!.token);
+  world.serverUp = false;
+  await pass(70_000);
+  world.seats = [null, null];
+  world.started = false;
+  world.cutOff = tokens[0];
+  world.serverUp = true;
+  await pass(15_000);
+  world.cutOff = null;
+  await pass(15_000);
+  expect(world.seats.map((s) => s?.socket !== null)).toEqual([true, true]);
+  expect(pages.map((p) => p.state.seat)).toEqual([0, 1]);
+  for (const peer of world.used) peer.loseWay();
+  await pass(4500);
+  await expectTalking(pages);
+  world.directUp = false;
+  await pass(6000);
+  expect(pages.map((p) => [p.state.phase, p.state.seat])).toEqual([['lobby', 1], ['lobby', 0]]);
+});
+
+test.each(['gone', 'full', 'version'] as const)('a player told "%s" on coming back plays on, and hears of it when the game ends', async (why) => {
+  const [a, b] = await playing();
+  world.seats[0]!.socket!.end(1006);
+  world.refuseNext = why;
+  await pass(1000);
+  const sockets = world.sockets.length;
+  await pass(60_000);
+  world.free(0);
+  await expectTalking([a, b]);
+  expect(a.state).toMatchObject({ phase: 'open', online: false });
+  expect(world.sockets).toHaveLength(sockets);
+  world.directUp = false;
+  await pass(5500);
+  expect(a.state).toMatchObject({ phase: 'refused', why });
+  expect(b.state).toMatchObject({ phase: 'lobby' });
+  // Another room, or this one again.
+  a.client.join();
+  await pass(100);
+  expect(a.state.phase).toBe('lobby');
+  world.directUp = true;
+  await begin([a, b]);
+  await pass(1000);
+  // What was said about the game before does not end this one.
+  world.directUp = false;
+  await pass(5500);
+  world.directUp = true;
+  await pass(5000);
+  expect(a.phases.slice(-3)).toEqual(['open', 'lost', 'open']);
+  await expectTalking([a, b]);
+});
+
+test('a player whose seat is now in another tab stops at once', async () => {
+  const [a] = await playing();
+  world.seats[0]!.socket!.end(CLOSE.replaced);
+  await pass(100);
+  expect(a.state).toMatchObject({ phase: 'failed', why: 'replaced' });
+  expect(world.used[0].signalingState).toBe('closed');
+});
+
+test('while both reach the server but not each other, a game stays lost', async () => {
+  const pages = await playing();
+  world.directUp = false;
+  await pass(100_000);
+  for (const p of pages) expect(p.state).toMatchObject({ phase: 'lost', started: true, online: true });
+});
+
+test('notes of the partner count only when the server has started the game', async () => {
+  const greeting = { page: Date.now(), attempt: 0, newest: 0 };
+  const offer = { page: Date.now(), attempt: Date.now(), signal: { offer: 1, sdp: '{"peer":0,"ice":1}' } };
+  const waiting = await pair();
+  world.seats[0]!.socket!.hear({ t: 'signal', data: greeting });
+  world.seats[1]!.socket!.hear({ t: 'signal', data: offer });
+  await pass(1000);
+  expect(world.used).toHaveLength(0);
+  for (const p of waiting) p.client.leave();
+  await pass(100);
+  // Nor when it has given up a game that goes on.
+  const pages = await playing();
+  await loseSeat(0);
+  const made = world.peers.length;
+  world.seats[1]!.socket!.hear({ t: 'signal', data: { ...offer, page: Date.now(), attempt: Date.now() } });
+  await expectTalking(pages);
+  expect(world.peers).toHaveLength(made);
+});
+
+test('a player who loses the partner and the server ends after a minute, and can join again', async () => {
+  const pages = await playing();
+  world.directUp = world.serverUp = false;
+  await pass(60_000);
+  expect(pages.map((p) => p.state.phase)).toEqual(['lost', 'lost']);
+  await pass(25_000);
+  for (const p of pages) expect(p.state).toMatchObject({ phase: 'failed', why: 'server' });
+  world.directUp = world.serverUp = true;
+  for (const p of pages) p.client.join();
+  await pass(3000);
+  await expectTalking(pages);
 });
 
 test('a page replaced by a copy of itself never comes back', async () => {

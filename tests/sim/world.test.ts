@@ -3,7 +3,7 @@ import { Btn, type Buttons } from '../../src/sim/buttons';
 import { fingerprint } from '../../src/sim/math';
 import { flatRoom, greyRoom, type Box, type Room } from '../../src/sim/room';
 import { initSim, SimWorld } from '../../src/sim/world';
-import { block, randomButtons } from './helpers';
+import { block, junkSaves, randomButtons } from './helpers';
 
 beforeAll(initSim);
 
@@ -225,6 +225,38 @@ describe('determinism', () => {
     run(fresh, 1, Btn.Right | Btn.Jump);
     run(restored, 1, Btn.Right | Btn.Jump);
     expect(restored.fingerprint()).toBe(fresh.fingerprint());
+  });
+
+  test('a save that is junk is refused, and the world goes on as if nothing had happened', () => {
+    const steady = make(greyRoom);
+    const troubled = make(greyRoom);
+    const buttons = randomButtons(3);
+    for (const bad of junkSaves(steady)) {
+      expect(() => troubled.restore(bad.data), bad.name).toThrow();
+      for (let i = 0; i < 20; i++) {
+        const b = buttons();
+        steady.step(b);
+        troubled.step(b);
+      }
+      expect(troubled.fingerprint(), bad.name).toBe(steady.fingerprint());
+    }
+  });
+
+  test('a world that broke in the middle of a step can still be put back', () => {
+    const w = settled();
+    const good = w.save();
+    const before = w.fingerprint();
+    // One changed byte of Rapier's own data, which it reads without complaint.
+    const bad = good.slice();
+    bad[139] ^= 0xff;
+    w.restore(bad);
+    expect(() => run(w, 1)).toThrow('unreachable');
+    w.restore(good);
+    expect(w.fingerprint()).toBe(before);
+    run(w, 60, Btn.Right);
+    const steady = settled();
+    run(steady, 60, Btn.Right);
+    expect(w.fingerprint()).toBe(steady.fingerprint());
   });
 
   test('a press held across a save is not a new press after restore', () => {
