@@ -612,8 +612,10 @@ test.describe(() => {
 test('after the last room both have to ask for another game, and both worlds begin again in the first', async ({ pages }) => {
   await initSim();
   await meet(pages);
+  test.setTimeout(180_000);
   await press(pages, throughChapter());
-  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 60_000 });
+  // The chapter alone takes 65 s.
+  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 100_000 });
   // Whoever stops here begins at the start next time, and not in the last room.
   for (const page of pages) await expect.poll(() => savedBy(page)).toBe('0');
   await expectReadable(pages[0], 'won');
@@ -650,7 +652,8 @@ test('a pair begins in the lower of the two saved rooms, and after a reload in t
   expect(await savedBy(wren), 'a friend who is not so far takes nothing away').toBe('3');
 
   await press(pages, throughRoom(1));
-  for (const page of pages) await expect.poll(() => roomOf(page), { timeout: 20_000 }).toBe(2);
+  // The room alone takes 21 s.
+  for (const page of pages) await expect.poll(() => roomOf(page), { timeout: 40_000 }).toBe(2);
   await expect.poll(() => savedBy(bodkin)).toBe('2');
   await wren.keyboard.down('d');
   await expect.poll(() => xOf(bodkin, 0)).toBeGreaterThan(crookedSteeple.rooms[2].spawns[0].x + 1);
