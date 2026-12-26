@@ -65,20 +65,15 @@ export function contactsAt(boxes: Box[], at: Vec): Contact[] {
   return contacts;
 }
 
-/** Whether a hero's feet are on something. Like the ground rays, not on what is only beside them. */
-export const feetTouch = (contacts: Contact[]): boolean =>
-  contacts.some(
-    ({ normal, limit }) =>
-      normal.y > 0 && Math.abs(normal.x) * HERO_RADIUS <= GROUND_RAY_SIDE && -limit * DT < RESTING_GAP,
-  );
+/** Whether this is below a hero's feet. Like the ground rays, that leaves out what is only beside them. */
+const isBelow = ({ normal }: Contact): boolean => normal.y > 0 && Math.abs(normal.x) * HERO_RADIUS <= GROUND_RAY_SIDE;
+
+/** Whether a hero's feet are on something. */
+export const feetTouch = (contacts: Contact[]): boolean => contacts.some((c) => isBelow(c) && -c.limit * DT < RESTING_GAP);
 
 /** `vy`, slowed to come down no further than the first thing below: straight down, so not sliding off a ledge's edge. */
 export function settleSpeed(vy: number, contacts: Contact[]): number {
-  let speed = vy;
-  for (const { normal, limit } of contacts) {
-    if (normal.y > 0) speed = Math.max(speed, limit / normal.y);
-  }
-  return speed;
+  return contacts.filter(isBelow).reduce((speed, { normal, limit }) => Math.max(speed, limit / normal.y), vy);
 }
 
 /** The part of `offset` that lies beyond `half` on either side of zero. */

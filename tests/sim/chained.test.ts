@@ -215,6 +215,21 @@ describe('holding and hanging', () => {
     }
   });
 
+  test('a hero who comes down holding Brace beside a low step does not hang in the air at its corner', () => {
+    // At 20 cm the corner meets the round of the feet while they are 2 cm above the floor.
+    for (const height of [0.18, 0.2, 0.25]) {
+      for (let beside = 0.225; beside < 0.25; beside += 0.0025) {
+        for (const y of [0.53, 0.55, 0.8]) {
+          const w = make(roomWith([block(-5, 5, -1, 0), block(-5, 0, 0, height)], { x: beside, y }, { x: 3, y: 0.5 }));
+          runUntil(w, () => w.view().heroes[WREN].grounded, () => [Brace, 0]);
+          const from = w.view().tick;
+          runUntil(w, () => w.view().heroes[WREN].bracing, () => [Brace, 0]);
+          expect(w.view().tick - from, `step of ${height} m, ${beside.toFixed(4)} m beside it, from ${y} m`).toBeLessThan(8);
+        }
+      }
+    }
+  });
+
   test('bracing on the ground stops a hero in the same step, wherever and whenever', () => {
     for (const start of startingPoints) {
       for (const way of [0, Left, Right]) {
