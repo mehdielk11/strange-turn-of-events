@@ -7,7 +7,7 @@ import type { HeroView, WorldView } from '../sim/world';
 import { Camera } from './camera';
 import { ChainView, LINKS, layLinks } from './chainView';
 import { approach, COLOR, PX } from './look';
-import { PropsArt } from './propsArt';
+import { PropsArt } from './props';
 import type { Picture } from './roomChange';
 
 const LINK_LENGTH = (CHAIN_LENGTH / LINKS) * PX;

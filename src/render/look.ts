@@ -1,32 +1,18 @@
 import type { Graphics } from 'pixi.js';
 import type { Vec } from '../sim/math';
 
+export { COLOR } from './palette';
+
 /** Shapes are drawn at this many pixels per metre and scaled to the camera's zoom. On the screen, y points down. */
 export const PX = 100;
 
-export const COLOR = {
-  back: 0x232831,
-  grid: 0x2e3541,
-  box: 0x687182,
-  boxEdge: 0xa9b3c2,
-  ink: 0x12151a,
-  wren: 0xff8c32,
-  bodkin: 0x4a9cf5,
-  iron: 0x3a4456,
-  light: 0xf6f3ea,
-  chain: 0xaab4c3,
-  tight: 0xffe3a0,
-  exit: 0x7bd88f,
-  ghost: 0xb9a5ff,
-  lamp: 0xffe08a,
-  cracked: 0x9a7650,
-  crackedEdge: 0xd3ae7f,
-  bronze: 0xd9a441,
-  danger: 0xff6b5e,
-};
-
 export const approach = (from: number, to: number, step: number): number =>
   from < to ? Math.min(to, from + step) : Math.max(to, from - step);
+
+/** Goes most of the way to `to` in `time` seconds, fast at first. */
+export const ease = (from: number, to: number, dt: number, time: number): number => to + (from - to) * Math.exp(-dt / time);
+
+export const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));
 
 /** Adds dashes along a closed line to `g`; places are in pixels. */
 export function dashes(g: Graphics, corners: Vec[], dash: number, gap: number): Graphics {
