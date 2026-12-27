@@ -17,8 +17,8 @@ export const rubble = (x: number, lowest: number, way: 1 | -1, steps: number, bo
   Array.from({ length: steps }, (_, i) => {
     const near = round(x + way * i * STEP_WIDTH);
     const far = round(near + way * STEP_WIDTH);
-    return box(Math.min(near, far), Math.max(near, far), bottom, round(lowest + i * STEP_HEIGHT));
+    return box(way === 1 ? near : far, way === 1 ? far : near, bottom, round(lowest + i * STEP_HEIGHT));
   });
 
 /** To the centimetre, so that steps meet exactly. */
-const round = (n: number): number => Math.round(n * 100) / 100;
+const round = (n: number): number => Math.floor(n * 100 + 0.5) / 100;

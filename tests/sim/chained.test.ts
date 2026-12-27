@@ -483,7 +483,8 @@ describe('falling and starting again', () => {
     let lowest = 0;
     for (let i = 0; i < 600 && pos(w, BODKIN).y < lowest + 5; i++) {
       const { heroes } = w.view();
-      if (heroes.every((h) => h.grounded)) safe = w.view();
+      // With the middle of each over the floor: Wren's ends at 0, his at 2.
+      if (heroes.every((h, i) => h.grounded && h.pos.x < 2 * i)) safe = w.view();
       if (heroes.every((h) => !h.grounded)) falling++;
       lowest = Math.min(lowest, heroes[BODKIN].pos.y);
       run(w, 1, 0, Right);
@@ -501,6 +502,23 @@ describe('falling and starting again', () => {
     expect(chainLength(w)).toBeLessThan(5.1);
     run(w, 1);
     expect(w.view().heroes.every((h) => h.grounded)).toBe(true);
+  });
+
+  test('nobody is brought back to an edge that they would only slide off again', () => {
+    // Bodkin stands back, so she hangs over the edge with half a foot before the chain has a say.
+    for (const stop of [-0.02, 0, 0.02, 0.05, 0.1]) {
+      const w = make({ ...roomWith([block(-10, 0, -1, 0)], { x: -2, y: 0.5 }, { x: -3, y: 0.5 }), fallY: -4 });
+      runUntil(w, () => pos(w, WREN).x > stop - 0.1, () => [Right, 0]);
+      runUntil(w, () => pos(w, WREN).x > stop, () => [w.view().heroes[WREN].vel.x < 0.5 ? Right : 0, 0]);
+      let falls = 0;
+      for (let i = 0; i < 900; i++) {
+        const before = pos(w, WREN).y;
+        run(w, 1);
+        if (pos(w, WREN).y > before + 2) falls++;
+      }
+      expect(falls, `she stopped at ${stop}`).toBeLessThanOrEqual(1);
+      expect(w.view().heroes.every((h) => h.grounded), `she stopped at ${stop}`).toBe(true);
+    }
   });
 
   test('both holding Reset for 30 ticks return to the spawns; one alone does not', () => {

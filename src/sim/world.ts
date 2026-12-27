@@ -519,11 +519,14 @@ export class SimWorld {
 
   private grounded(body: RAPIER.RigidBody): boolean {
     if (body.linvel().y > T.GROUNDED_MAX_VY) return false;
+    return [-T.GROUND_RAY_SIDE, 0, T.GROUND_RAY_SIDE].some((dx) => this.hasFloor(body, dx));
+  }
+
+  /** Whether there is a floor right below a place `dx` beside a hero's middle. */
+  private hasFloor(body: RAPIER.RigidBody, dx: number): boolean {
     const { x, y } = body.translation();
-    return [-T.GROUND_RAY_SIDE, 0, T.GROUND_RAY_SIDE].some((dx) => {
-      const ray = new RAPIER.Ray({ x: x + dx, y }, { x: 0, y: -1 });
-      return this.physics.castRay(ray, T.GROUND_RAY_LENGTH, true, undefined, HERO_GROUPS) !== null;
-    });
+    const ray = new RAPIER.Ray({ x: x + dx, y }, { x: 0, y: -1 });
+    return this.physics.castRay(ray, T.GROUND_RAY_LENGTH, true, undefined, HERO_GROUPS) !== null;
   }
 
   private places(): [Vec, Vec] {
@@ -550,7 +553,9 @@ export class SimWorld {
     }
     if (at.some((p) => p.y < room.fallY)) return state.safe;
 
-    const isSafe = grounded[0] && grounded[1] && !this.needsLight(at);
+    // With the middle beyond the edge, a hero slides off it: brought back there, they would only fall again.
+    const isFirm = ([0, 1] as const).every((i) => grounded[i] && this.hasFloor(this.body(i), 0));
+    const isSafe = isFirm && !this.needsLight(at);
     state.safeTicks = isSafe ? Math.min(state.safeTicks + 1, T.SAFE_TICKS) : 0;
     if (state.safeTicks === T.SAFE_TICKS) {
       const { chained, bends, solid } = state;
