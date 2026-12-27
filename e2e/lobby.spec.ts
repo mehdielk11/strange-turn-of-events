@@ -534,6 +534,26 @@ test.describe(() => {
   });
 });
 
+test.describe(() => {
+  test.use({ allowed: [['The picture cannot start', 'WebGL', 'WebGPU'], { scope: 'test' }] });
+
+  test('with the graphics turned off, the player is told that, and not that the server is gone', async ({ pages }) => {
+    const [wren, bodkin] = pages;
+    await wren.addInitScript(() => {
+      HTMLCanvasElement.prototype.getContext = () => null;
+      Object.defineProperty(navigator, 'gpu', { value: undefined });
+    });
+    const link = await makeRoom(wren);
+    await bodkin.goto(link);
+    await click(bodkin, 'Join');
+    await click(wren, 'Wren');
+    await click(bodkin, 'Bodkin');
+    for (const page of pages) await click(page, 'Ready');
+    await expect(title(wren)).toHaveText('The picture can’t start');
+    await expectReadable(wren, 'no picture');
+  });
+});
+
 test('when copying is refused, the link can still be selected', async ({ pages, baseURL }) => {
   const [page, friend] = pages;
   // Over plain http from another computer the page may not touch the clipboard.

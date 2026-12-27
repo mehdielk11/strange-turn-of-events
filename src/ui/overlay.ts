@@ -1,5 +1,5 @@
 import type { Pause } from '../net/session';
-import { announce, button, el, setText } from './dom';
+import { announce, button as makeButton, el, setText } from './dom';
 import * as words from './words';
 
 /** What stands over the picture. Only one thing at a time, the first of these that is true. */
@@ -44,6 +44,8 @@ export class Overlay {
   private readonly slow = el('span', { className: 'slow', hidden: true });
   private readonly card = el('div', { className: 'card', hidden: true });
   private readonly big = el('p', { className: 'count' });
+  /** Those made for the card, which may not have all of them. */
+  private buttons: HTMLButtonElement[] = [];
   private shown = '';
 
   constructor(
@@ -78,16 +80,23 @@ export class Overlay {
   private fill(notice: Notice): void {
     const { card } = this;
     // Not on none: whoever plays by keyboard would have to look for it.
-    const hadFocus = card.contains(document.activeElement);
+    const focused = card.contains(document.activeElement) ? document.activeElement!.textContent : null;
     card.hidden = notice === null;
     card.className = `card ${notice?.kind ?? ''}`;
     card.replaceChildren(...this.contents(notice));
-    if (hadFocus) (card.querySelector('button') ?? this.stage).focus();
+    // Nor on another button, which the next Space would press.
+    if (focused !== null) (this.buttons.find((b) => card.contains(b) && b.textContent === focused) ?? this.stage).focus();
   }
 
   private contents(notice: Notice): (Node | string)[] {
     const text = words.game;
     const strong = (line: string): HTMLElement => el('strong', {}, line);
+    this.buttons = [];
+    const button = (...args: Parameters<typeof makeButton>): HTMLButtonElement => {
+      const made = makeButton(...args);
+      this.buttons.push(made);
+      return made;
+    };
     const toStart = button(words.back, this.act.leave);
     switch (notice?.kind) {
       case undefined:

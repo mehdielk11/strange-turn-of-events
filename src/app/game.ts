@@ -26,12 +26,18 @@ export function loadPhysics(): Promise<void> {
 
 let picture: Promise<void> | undefined;
 
-/** Loads all that drawing takes: its library fetches the greater part only when the first picture is made. */
+/** What browsers say of a part of the page that did not come over the line. */
+const NOT_LOADED = /dynamically imported module|module script/i;
+
+/**
+ * Loads all that drawing takes: its library fetches the greater part only when the first picture is made. If that is
+ * there but does not work, as when the browser's graphics are turned off, the error's `cause` is 'picture'.
+ */
 export function loadPicture(): Promise<void> {
   // One that failed can be tried again.
   return (picture ??= Scene.warmUp().catch((error: unknown) => {
     picture = undefined;
-    throw error;
+    throw NOT_LOADED.test(String(error)) ? error : new Error(`The picture cannot start. ${error}`, { cause: 'picture' });
   }));
 }
 

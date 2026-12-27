@@ -340,10 +340,23 @@ export class Room implements DurableObject {
   /** Lets somebody join who offers a player's token, once it is known whether that player is there. */
   private ask(player: WebSocket, newcomer: WebSocket, m: Extract<ToServer, { t: 'join' }>): void {
     if (this.offers.some((offer) => offer.newcomer === newcomer)) return;
-    // No timer keeps going once the room is put away, but one that is due soon keeps it here.
-    const timer = setTimeout(() => this.settle(player, false), ANSWER_MS);
-    this.offers.push({ player, newcomer, timer, version: m.version, token: m.token! });
+    this.offers.push({ player, newcomer, timer: this.awaitAnswer(player), version: m.version, token: m.token! });
     send(player, { t: 'there' });
+  }
+
+  /** No timer keeps going once the room is put away, but one that is due soon keeps it here. */
+  private awaitAnswer(player: WebSocket): ReturnType<typeof setTimeout> {
+    return setTimeout(() => this.settle(player, false), ANSWER_MS);
+  }
+
+  /** The player has come back with another socket. If there is a question open, it is asked again there. */
+  private askThere(old: WebSocket, player: WebSocket): void {
+    const open = this.offers.filter((offer) => offer.player === old);
+    for (const offer of open) {
+      clearTimeout(offer.timer);
+      Object.assign(offer, { player, timer: this.awaitAnswer(player) });
+    }
+    if (open.length > 0) send(player, { t: 'there' });
   }
 
   private settle(player: WebSocket, isThere: boolean): void {
@@ -404,6 +417,7 @@ export class Room implements DurableObject {
     }
     carry(socket, { seat: joined.seat, since: this.now() });
     send(socket, { t: 'joined', ...joined });
+    if (old) this.askThere(old, socket);
     this.changed();
   }
 

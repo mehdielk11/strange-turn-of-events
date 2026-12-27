@@ -16,6 +16,8 @@ const GRACE_MS = 5000;
  * once, while we notice only after a time of silence.
  */
 const ABOUT_MS = LOST_AFTER_MS + 5000;
+/** A friend's page answers at once when it is asked. After this long without a word nobody is there, whatever the server says. */
+const SILENT_MS = 3000;
 
 /** What a visit does to the page around it. */
 export type Page = {
@@ -41,6 +43,8 @@ export class Visit {
   private playing: { link: RoomState['link']; game: OnlineGame | null } | null = null;
   private lost: Lost | null = null;
   private patience: ReturnType<typeof setTimeout> | undefined;
+  /** Runs in the lobby while the friend should be there but has not said anything. */
+  private silence: ReturnType<typeof setTimeout> | undefined;
   private parting: Parting = null;
   private over = false;
 
@@ -68,6 +72,7 @@ export class Visit {
   /** Gives up the seat. */
   leave(): void {
     this.over = true;
+    this.watchSilence(false);
     this.endGame();
     this.lobby.stop();
     this.client.leave();
@@ -77,6 +82,7 @@ export class Visit {
     if (this.over) return;
     const { phase, link, seat, seats } = state;
     if (phase !== 'lobby') this.lobby.stop();
+    this.watchSilence(phase === 'lobby' && state.online && seats![1 - seat!].online && !state.heard);
     // Behind what is shown first, so that it is there by the time that both players are ready.
     if (phase !== 'joining') loadGame().catch(() => {});
     if (phase === 'open' || phase === 'lost') {
@@ -105,6 +111,18 @@ export class Visit {
     }
   }
 
+  private watchSilence(isSilent: boolean): void {
+    if (!isSilent) {
+      clearTimeout(this.silence);
+      this.silence = undefined;
+      return;
+    }
+    this.silence ??= setTimeout(() => {
+      this.parting = 'lost';
+      this.update(this.client.state);
+    }, SILENT_MS);
+  }
+
   /** A connection that was never there before: a page was loaded, and the game begins at its start. */
   private async play(link: NonNullable<RoomState['link']>, hero: 0 | 1): Promise<void> {
     this.endGame();
@@ -125,7 +143,8 @@ export class Visit {
     } catch (error) {
       if (isOver()) return;
       console.error(error);
-      this.end(messageScreen(words.endings.server, { words: words.refresh, press: () => location.reload() }, this.toStart));
+      const message = (error as Error).cause === 'picture' ? words.endings.picture : words.endings.server;
+      this.end(messageScreen(message, { words: words.refresh, press: () => location.reload() }, this.toStart));
     } finally {
       clearTimeout(late);
     }

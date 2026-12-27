@@ -7,7 +7,8 @@ let loading: Promise<typeof OnlineGame> | undefined;
 
 /**
  * Loads the game with its physics and its drawing, which are large: the lobby is there long before. Fails if that does
- * not work after a few tries; the next call begins anew.
+ * not work after a few tries; the next call begins anew. If all is there but the picture can't start, the error's `cause`
+ * is 'picture'.
  */
 export function loadGame(): Promise<typeof OnlineGame> {
   return (loading ??= load().catch((error: unknown) => {
@@ -23,7 +24,7 @@ async function load(): Promise<typeof OnlineGame> {
       await loadParts();
       return OnlineGame;
     } catch (error) {
-      if (tries === AGAIN_MS.length) throw error;
+      if (tries === AGAIN_MS.length || (error as Error).cause === 'picture') throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, AGAIN_MS[tries]));
   }

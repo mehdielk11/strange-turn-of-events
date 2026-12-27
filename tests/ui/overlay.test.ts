@@ -51,3 +51,26 @@ test('a slow connection is told in words that can be seen', () => {
   expect(fake(overlay.root).seen).toContain('Slow connection');
   expect(told).toEqual(['Slow connection']);
 });
+
+/** The words of the button that has the focus; null if the picture has it. */
+function focused(overlay: Overlay): string | null {
+  const { activeElement } = document;
+  return activeElement === overlay.stage ? null : fake(activeElement).seen;
+}
+
+test('when the card changes, the focus stays on the same button or goes to the picture, never to another button', () => {
+  const overlay = new Overlay(0, { again: () => {}, leave: () => {} });
+  const focus = (words: string): void => fake(overlay.stage).buttons.get(words)!.focus();
+  overlay.show({ kind: 'won', again: false });
+  focus('Play again');
+  overlay.show({ kind: 'won', again: true });
+  expect(focused(overlay)).toBe('Play again');
+  // The next Space would leave the room.
+  overlay.show({ kind: 'paused', who: 'friend', left: null });
+  expect(focused(overlay)).toBeNull();
+  focus('Back to start');
+  overlay.show(lost);
+  expect(focused(overlay)).toBe('Back to start');
+  overlay.show(null);
+  expect(focused(overlay)).toBeNull();
+});

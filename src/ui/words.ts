@@ -76,6 +76,10 @@ export const endings = {
     without: 'Play without hiding it',
   },
   server: { title: 'The game’s server can’t be reached', about: 'Check your internet connection, then try again.' },
+  picture: {
+    title: 'The picture can’t start',
+    about: 'Your browser’s graphics seem to be turned off. In its settings, turn on graphics acceleration, start the browser again, and open this link once more.',
+  },
   replaced: { title: 'You are playing in another tab', about: 'You can close this one.', here: 'Play here instead' },
   noWay: {
     title: 'Could not connect to your friend',

@@ -132,6 +132,22 @@ test('a player who does not answer does not count as there for one who offers th
   expect((await again.next('joined')).seat).toBe(0);
 }, 10_000);
 
+test('the question whether a player is there goes on to the socket with which that player comes back', async () => {
+  const { code, a, tokenA } = await pair();
+  a.isAsleep = true;
+  const other = await server.join(code, tokenA, '1', true);
+  await a.next('there');
+  // The page was loaded again, or its line broke for a moment.
+  const back = await server.join(code, tokenA);
+  await back.next('joined');
+  expect(await a.closed).toBe(CLOSE.replaced);
+  await back.next('there');
+  expect((await other.next('refused')).why).toBe('full');
+  const partner = await server.join(code, tokenA, '1', true);
+  expect((await partner.next('refused')).why).toBe('full');
+  expect(back.heard.filter((m) => m.t === 'there')).toHaveLength(2);
+});
+
 test('whoever is gone before that is settled gets no seat', async () => {
   const { code, a, b, tokenA } = await pair();
   a.isAsleep = true;
