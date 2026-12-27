@@ -184,7 +184,8 @@ Check what cannot be checked on one computer:
 ## Checks
 
 ```
-npm test             rules, connection and drawing, without a browser (about half a minute)
+npm test             rules, connection and drawing, without a browser (one to two and a half minutes)
+npm run test:rooms   all searches for dead ends and short cuts in the rooms (about two minutes); run it after changing a room
 npm run e2e          checks in real Chrome (about four minutes)
 npm run e2e:speed    speed in real Chrome (under a minute)
 ```
