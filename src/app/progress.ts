@@ -19,7 +19,9 @@ export function savedRoom(chapter: Chapter): number {
 }
 
 /** Both have come into this room. An earlier one than before changes nothing, except the first: they start over. */
-export function saveRoom(chapter: Chapter, room: number): void {
+export function saveRoom(chapter: Chapter, into: number): void {
+  // Nobody can begin in the middle of a fall: that is for who has just rung the bell.
+  const room = chapter.rooms[into - 1]?.topples ? into - 1 : into;
   if (room !== 0 && room <= savedRoom(chapter)) return;
   reached.set(chapter.id, room);
   try {

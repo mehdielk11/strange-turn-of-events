@@ -1,5 +1,5 @@
 import type { Vec } from '../sim/math';
-import type { Box } from '../sim/room';
+import { turned, type Box } from '../sim/room';
 import { CHAIN_LENGTH, GRAVITY } from '../sim/tuning';
 
 export const LINKS = 25;
@@ -62,6 +62,15 @@ export class ChainView {
     copy.drawn = this.drawn.map((p) => ({ ...p }));
     copy.pins = this.pins.map((p) => ({ ...p }));
     return copy;
+  }
+
+  /** All of it goes along with a quarter turn of the room. */
+  turn(): void {
+    for (const p of [...this.drawn, ...this.pins]) Object.assign(p, turned(p));
+    for (const j of this.joints) {
+      const { x: vx, y: vy } = turned({ x: j.vx, y: j.vy });
+      Object.assign(j, turned(j), { vx, vy });
+    }
   }
 
   /**

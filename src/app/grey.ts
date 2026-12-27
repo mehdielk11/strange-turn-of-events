@@ -19,6 +19,8 @@ const asked = new URLSearchParams(location.search);
 /** `?room=2` is the second room of the chapter, to try out a room by itself. Without it, this is the grey room. */
 const number = asked.get('room');
 const room = crookedSteeple.rooms[Number(number) - 1] ?? greyRoom;
+/** One that topples goes on in the next. */
+const rooms = room.topples ? crookedSteeple.rooms.slice(Number(number) - 1, Number(number) + 1) : [room];
 /** The address of a player's window. */
 const addressOf = (player: Player): string => `?p=${player + 1}${room === greyRoom ? '' : `&room=${number}`}`;
 
@@ -97,7 +99,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
   const away = `Player ${partner + 1}’s window is closed or hidden. Keep both windows in view.`;
   element('why').textContent = whyWaiting ?? away;
 
-  const scene = await Game.prepare(element('stage'), [room], signal);
+  const scene = await Game.prepare(element('stage'), rooms, signal);
   if (!scene) return;
 
   const link = new LagLink(connect(), now, Math.floor(now()));
@@ -124,7 +126,7 @@ async function startGame(player: Player, whyWaiting?: string): Promise<void> {
 
   const game = new Game({
     scene,
-    rooms: [room],
+    rooms,
     link,
     player,
     buttons: () => {

@@ -27,7 +27,13 @@ export type Stair = [x: number, y: number][];
  * A part of a solution. It works from wherever both stand in `from`, so it can be tried again after a fall. Of all that
  * could begin, the last in the list does: it is the furthest on.
  */
-export type Leg = { name: string; from: [wren: Spot, bodkin: Spot]; steps: Step[] };
+export type Leg = {
+  name: string;
+  from: [wren: Spot, bodkin: Spot];
+  /** If there is this, it alone says whether the part can begin, and not `from`. */
+  when?: (view: WorldView) => boolean;
+  steps: Step[];
+};
 
 /** The same with the heroes in each other's place, for where it does not matter who is who. */
 export const swapped = ({ name, from, steps }: Leg): Leg => ({
@@ -129,7 +135,8 @@ const isIn = ({ grounded, pos, vel }: HeroView, { left, right, y, top, hangs }: 
   (hangs ? !grounded && Math.hypot(vel.x, vel.y) < 1 : grounded) &&
   pos.x > left && pos.x < right && pos.y - 0.5 > y - 0.1 && pos.y - 0.5 < top + 0.1;
 /** Whether this part can begin. Whoever hangs does so on a taut chain: otherwise it is a fall. */
-export const canBegin = ({ heroes, taut }: WorldView, { from }: Leg): boolean =>
+export const canBegin = (view: WorldView, { from, when }: Leg): boolean => (when ? when(view) : isFrom(view, from));
+const isFrom = ({ heroes, taut }: WorldView, from: Leg['from']): boolean =>
   heroes.every((h, i) => isIn(h, from[i])) && (taut || from.every((spot) => !spot.hangs));
 
 /** Longest that a step may take, and that two who have fallen are left to come to rest. */

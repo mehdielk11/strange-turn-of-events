@@ -12,6 +12,9 @@ const FADE_TIME = 0.15;
  */
 export type Picture = { view: WorldView; light: number; isNew: boolean };
 
+/** Whether the heroes tumbled into the room as the tower fell, and did not walk in. */
+const fellInto = ({ turned, since }: WorldView): boolean => turned === since;
+
 /** One stay in a room: which, and the tick at which it began. */
 type Stay = { room: number; from: number };
 const stayOf = ({ room, tick, since }: WorldView): Stay => ({ room, from: tick - since });
@@ -20,6 +23,8 @@ const stayOf = ({ room, tick, since }: WorldView): Stay => ({ room, from: tick -
  * Leads the picture from room to room. The world may change rooms on a wrong guess and be back a moment later. So the
  * picture stands still until the change is certain, for 10 ticks at most, while the heroes stand in the exit anyway. Only
  * then it goes dark, and the room changes in the dark. A change that was wrong is never seen.
+ *
+ * When the tower falls, the picture goes on without a break: that is settled two seconds before, and the camera hides it.
  */
 export class RoomChange {
   private readonly rooms: Room[];
@@ -45,12 +50,13 @@ export class RoomChange {
   /** `ahead` is the time since the world's tick, in ticks. No guess can change the world of tick `certain` any more. */
   draw(world: WorldView, ahead: number, certain: number, dt: number): Picture {
     const isHere = this.isShown(world);
-    const isLeaving = !isHere && stayOf(world).from <= certain;
+    const falls = !isHere && this.shown?.room === world.room - 1 && fellInto(world);
+    const isLeaving = !isHere && !falls && stayOf(world).from <= certain;
     const step = dt / FADE_TIME;
     this.light = this.shown && !isLeaving ? Math.min(1, this.light + step) : Math.max(0, this.light - step);
 
-    const isNew = !this.last || (isLeaving && this.light === 0);
-    if (isLeaving && this.light === 0) {
+    const isNew = !this.last || falls || (isLeaving && this.light === 0);
+    if (falls || (isLeaving && this.light === 0)) {
       this.shown = stayOf(world);
       const room = this.rooms[world.room];
       this.motion = new Motion((view) => solidBoxes(room, solidIn(room, view)));

@@ -5,6 +5,7 @@ import { topple } from '../../../src/sim/levels/topple';
 import { rottenFloors } from '../../../src/sim/levels/rottenFloors';
 import { snap } from '../../../src/sim/levels/snap';
 import type { Room } from '../../../src/sim/room';
+import type { HeroView, WorldView } from '../../../src/sim/world';
 import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair, type Step } from '../steps';
 
 /** How each room of the chapter is solved, in words. `record` makes of it what is pressed. */
@@ -225,28 +226,33 @@ const ghosts = (): Leg[] => [
   },
 ];
 
-const belfry = on(-6.6, -1, 3.6);
-const underTheBell = on(-8.4, 5.4, 0, 2.4);
-/** From the floor to the ledge. If that is where they are, they stay there. */
-const backUp = (x: number): Act => upStairs([[-5.8, 1.2], [-7.4, 2.4], [-5.7, 3.6], [x, 3.6]]);
+const belfry = on(-6.6, -1, 4.1);
+const underTheBell = on(-9, 5.3, 0, 3);
+const anywhere = on(-9, 5.3, 0, 6);
+/** From the floor to the ledge, up the stairs beside the wall. */
+const backUp = (x: number): Act => upStairs([[-5.9, 1], [-7.1, 2], [-8.4, 3], [-5.5, 4.1], [x, 4.1]]);
+/** Whether the chain hangs over the clapper with both on it, however uneven that is. */
+const onTheBell = ({ heroes, bends, taut }: WorldView): boolean =>
+  taut && heroes.every((h) => !h.grounded) && bends.some((b) => Math.abs(b.x) < 0.3 && b.y > 4.4);
+const isOnClapper = ({ pos, grounded }: HeroView): boolean => grounded && Math.abs(pos.x) < 0.45 && pos.y > 5.4;
+const offTheClapper: Act = (me, t, view) => (isOnClapper(me) ? runOff(me.pos.x < 0 ? -1 : 1) : letGo)(me, t, view);
 const theBell = (): Leg[] => [
   { name: 'back up', from: [underTheBell, underTheBell], steps: [[backUp(-3), backUp(-4)]] },
-  ...eitherWay({ name: 'back up to the other', from: [belfry, underTheBell], steps: [[walk(-4), backUp(-3)]] }),
-  // Whoever has not fallen off comes down as well: that is quicker than being pulled up.
-  ...eitherWay({ name: 'down to who hangs', from: [belfry, hanging(-6, 5, 3.5)], steps: [[runOff(1), letGo], [wait, wait]] }),
-  ...eitherWay({ name: 'down from the chain', from: [underTheBell, hanging(-6, 5, 3.5)], steps: [[walk(-1), letGo], [wait, wait]] }),
+  // Whoever has not fallen off comes down as well.
+  ...eitherWay({ name: 'down to the other', from: [belfry, underTheBell], steps: [[runOff(1), wait]] }),
+  ...eitherWay({ name: 'down to who hangs', from: [belfry, hanging(-6, 5, 4)], steps: [[runOff(1), letGo]] }),
+  ...eitherWay({ name: 'under who hangs', from: [underTheBell, hanging(-6, 5, 4)], steps: [[walk(-1), letGo], [wait, wait]] }),
   {
     name: 'over the clapper, and ring',
     from: [belfry, belfry],
     steps: [
-      [walk(-2.6), walk(-1.9)],
       [until(jump(1.2, -1.5), (me) => me.pos.x > 0.3), wait],
       [letGo, runOff(1)],
       [ring, ring],
     ],
   },
-  { name: 'ring', from: [hanging(0.1, 2, 3), hanging(-2, -0.1, 3)], steps: [[ring, ring]] },
-  { name: 'ring, the other way round', from: [hanging(-2, -0.1, 3), hanging(0.1, 2, 3)], steps: [[ring, ring]] },
+  { name: 'off the clapper', from: [anywhere, anywhere], when: ({ heroes }) => heroes.some(isOnClapper), steps: [[offTheClapper, offTheClapper]] },
+  { name: 'ring', from: [anywhere, anywhere], when: onTheBell, steps: [[ring, ring]] },
 ];
 
 const [lowest] = [topple.exit.y - topple.exit.hh];
