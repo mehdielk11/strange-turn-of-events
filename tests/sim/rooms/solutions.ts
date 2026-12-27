@@ -1,3 +1,4 @@
+import { bellLift } from '../../../src/sim/levels/bellLift';
 import { firstSteps } from '../../../src/sim/levels/firstSteps';
 import { ghostStairs } from '../../../src/sim/levels/ghostStairs';
 import { greatBell } from '../../../src/sim/levels/greatBell';
@@ -6,7 +7,7 @@ import { rottenFloors } from '../../../src/sim/levels/rottenFloors';
 import { snap } from '../../../src/sim/levels/snap';
 import type { Room } from '../../../src/sim/room';
 import type { HeroView, WorldView } from '../../../src/sim/world';
-import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair, type Step, zigzag } from '../steps';
+import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, pause, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair, type Step, zigzag } from '../steps';
 
 /** How each room of the chapter is solved, in words. `record` makes of it what is pressed. */
 
@@ -226,6 +227,90 @@ const ghosts = (): Leg[] => [
   },
 ];
 
+/** A wall with a cell on either side: its middle, its top, and how far down one stands beside it once the floor is gone. */
+type Lift = { x: number; top: number; low: number; left: number; right: number };
+const lifts: Lift[] = [
+  { x: 0, top: 2.5, low: -2.05, left: -3.2, right: 2.2 },
+  { x: 8.9, top: 2.8, low: -1.75, left: 6.9, right: 14.1 },
+];
+/** Beside the wall in the left (-1) or right (1) cell, or under it. */
+const inCell = ({ x, top, left, right }: Lift, side: -1 | 1, { pos }: HeroView): boolean =>
+  (pos.x - x) * side > 0.4 && pos.x > left && pos.x < right && pos.y < top + 0.3;
+const onWall = ({ x, top }: Lift): Spot => on(x - 0.55, x + 0.55, top);
+/** Breaks what he stands on and sinks beside the wall, as deep as he can. */
+const sink = ({ x, low }: Lift, side: -1 | 1): Act => until(heavy(walk(x + side * 0.65)), (me) => me.grounded && me.pos.y < low + 0.7);
+/** Onto the wall from the side, and no further. */
+const getOnto = ({ x, top }: Lift, side: -1 | 1): Act => {
+  const up = clamber(side === 1 ? -1 : 1, top);
+  return (me, t, view) => (me.pos.y - 0.5 > top - 0.05 ? walk(x)(me, t, view) : { ...up(me, t, view), done: false });
+};
+const hoist = (name: string, lift: Lift): Leg[] => [
+  ...([1, -1] as const).map((side): Leg => ({
+    name: `${name}: she goes up on the ${side === 1 ? 'right' : 'left'}`,
+    from: [onWall(lift), onWall(lift)],
+    when: ({ heroes: [wren, bodkin], bends }) =>
+      inCell(lift, side, wren) && inCell(lift, side === 1 ? -1 : 1, bodkin) && bends.some((b) => Math.abs(b.x - lift.x) < 0.4 && b.y > lift.top),
+    steps: [
+      [letGo, sink(lift, side === 1 ? -1 : 1)],
+      [getOnto(lift, side), heavy()],
+    ],
+  })),
+  // Too close together to be of use to each other: down with both, and once more from above.
+  ...([1, -1] as const).map((side): Leg => ({
+    name: `${name}: both in one cell`,
+    from: [onWall(lift), onWall(lift)],
+    when: ({ heroes }) => heroes.every((h) => inCell(lift, side, h)),
+    steps: [[walk(lift.x + side * 1.45), until(heavy(walk(lift.x + side * 1.45)), (me) => me.pos.y < -1)], [pause(60), pause(60)]],
+  })),
+];
+/** One stands on something with the feet at `top`, the other is anywhere below on the chain. */
+const comeUp = (name: string, stands: Spot, x: number, top: number, below: (me: HeroView) => boolean): Leg[] =>
+  ([0, 1] as const).map((i): Leg => {
+    const steps: Step[] = [[walk(x), letGo], [brace, letGo], [brace, climb(top)]];
+    return {
+      name: `${name}: ${i === 0 ? 'he' : 'she'} comes up the chain`,
+      from: [stands, stands],
+      when: ({ heroes }) => {
+        const { grounded, pos } = heroes[i];
+        return grounded && pos.x > stands.left && pos.x < stands.right && Math.abs(pos.y - 0.5 - stands.y) < 0.1 && below(heroes[1 - i]);
+      },
+      steps: i === 0 ? steps : steps.map(([a, b]): Step => [b, a]),
+    };
+  });
+const [firstLift, secondLift] = lifts;
+const upstairs = on(2, 10.1, 2.3, 4.8);
+const theLift = (): Leg[] => [
+  ...hoist('the first lift', firstLift),
+  ...comeUp('the first landing', on(2, 4.9, 2.3), 2.6, 2.3, ({ pos }) => pos.x < 2.3 && pos.y < 2.8),
+  ...comeUp('the first wall', onWall(firstLift), 0, 2.5, ({ pos }) => pos.x < 2.3 && pos.y < 2.8),
+  { name: 'over to the landing', from: [on(-0.6, 4.9, 2.3, 2.5), on(-0.6, 4.9, 2.3, 2.5)], steps: [[wait, jump(3.6)], [jump(3.1), wait]] },
+  ...eitherWay({ name: 'after the other', from: [upstairs, on(6.7, 14, -1.75, 2.8)], steps: [[until(walk(8.1), (me) => me.pos.y < 4), letGo]] }),
+  {
+    name: 'down through the floor',
+    from: [upstairs, upstairs],
+    steps: [
+      [upStairs([[5.4, 3.6], [6.6, 4.8], [9.6, 4.8]]), upStairs([[5.4, 3.6], [6.6, 4.8], [8.2, 4.8]])],
+      [letGo, until(heavy(walk(8.2)), (me) => me.pos.y < 4)],
+      [pause(60), pause(60)],
+    ],
+  },
+  ...hoist('the second lift', secondLift),
+  ...comeUp('the second wall', onWall(secondLift), 8.9, 2.8, ({ pos }) => pos.y < 2.9 && pos.x > 6.8 && pos.x < 14.1),
+  {
+    name: 'over in her light',
+    from: [on(8.3, 13.1, 2.6, 2.8), on(8.3, 13.1, 2.6, 2.8)],
+    steps: [
+      [glow(wait), jump(12.3)],
+      [glow(jump(11.9)), wait],
+      [glow(wait), jump(15.2)],
+      [glow(jump(14.9)), wait],
+    ],
+  },
+  { name: 'she comes after him', from: [on(8.3, 13.1, 2.6, 2.8), on(13.9, 17, 2.6)], steps: [[glow(jump(11.9)), walk(14.6)], [glow(jump(14.9)), walk(15.4)]] },
+  ...comeUp('the way out', on(13.9, 17, 2.6), 14.5, 2.6, ({ pos }) => pos.y < 2.9 && pos.x < 14.1),
+  { name: 'to the way out', from: [on(13.9, 17, 2.6), on(13.9, 17, 2.6)], steps: [[walk(15.4), walk(16)], [stay, stay]] },
+];
+
 const belfry = on(-6.6, -1, 4.1);
 const underTheBell = on(-9, 5.3, 0, 3);
 const anywhere = on(-9, 5.3, 0, 6);
@@ -272,6 +357,7 @@ export const solved = {
   firstSteps: { room: firstSteps, legs: steps },
   rottenFloors: { room: rottenFloors, legs: floors },
   ghostStairs: { room: ghostStairs, legs: ghosts },
+  bellLift: { room: bellLift, legs: theLift },
   greatBell: { room: greatBell, legs: theBell },
   topple: { room: topple, legs: outOfTheTower },
 } satisfies Record<string, Solution>;

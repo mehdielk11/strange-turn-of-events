@@ -1,3 +1,4 @@
+import { chainAtFirst, pathLength } from '../chainPath';
 import type { Vec } from '../math';
 import { crosses, isClear, isInside, toppled, type Box, type Room } from '../room';
 import { CHAIN_LENGTH, HERO_HALF_HEIGHT, HERO_RADIUS } from '../tuning';
@@ -90,16 +91,14 @@ export function checkRoom(room: Room, words: Words): string[] {
     ghosts.forEach((b, g) => check(!isInside(b, at), `${HEROES[i]} starts inside ghost platform ${g + 1}`));
     check(Math.abs(at.x - exit.x) > exit.hw || Math.abs(at.y - exit.y) > exit.hh, `${HEROES[i]} starts in the exit`);
   });
-  const [wren, bodkin] = spawns;
-  const x = bodkin.x - wren.x;
-  const y = bodkin.y - wren.y;
-  const apart = Math.sqrt(x * x + y * y);
+  const chain = chainAtFirst(room);
+  const apart = pathLength(chain);
   if (chainFrom) {
     const holdsExit = Math.abs(exit.x - chainFrom.x) <= chainFrom.hw - exit.hw && Math.abs(exit.y - chainFrom.y) <= chainFrom.hh - exit.hh;
     check(holdsExit, 'the exit is not inside chainFrom, so they could get there without the chain');
   } else {
     check(apart <= CHAIN_LENGTH, `the heroes start ${inTenths(apart)} m apart, and the chain is only ${CHAIN_LENGTH} m long`);
-    check(!solid.some((b) => crosses(wren, bodkin, b)), 'there is a box between the heroes where they start, and the chain would run through it');
+    check(!chain.some((p, i) => i > 0 && solid.some((b) => crosses(chain[i - 1], p, b))), 'there is a box between the heroes where they start, and the chain would run through it');
   }
   // It ends when the bell has rung.
   if (room.topples) check(bell !== undefined, 'it topples when its bell rings, and has none');
@@ -153,6 +152,7 @@ function missing(room: unknown): string[] {
     cracked: list(sized),
     bell: (value, path) => void (value === undefined || bell(value, path)),
     chainFrom: (value, path) => void (value === undefined || sized(value, path)),
+    chainOver: (value, path) => void (value === undefined || place(value, path)),
     spawns: list(place, 2),
     exit: sized,
     fallY: number,

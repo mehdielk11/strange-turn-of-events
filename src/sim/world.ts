@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-deterministic-compat';
 import { Btn, type Buttons } from './buttons';
-import { cornersOf, pathLength, releaseBends, totalTurn, updateBends, type Bend, type Corner } from './chainPath';
+import { bendsAtFirst, cornersOf, pathLength, releaseBends, totalTurn, updateBends, type Bend, type Corner } from './chainPath';
 import { pullHeroes, stopAtContacts } from './chainSolver';
 import {
   hangOn,
@@ -190,7 +190,12 @@ const clean = (v: Vec): Vec => ({ x: v.x + 0, y: v.y + 0 });
 const stillHeld = ({ jumpHeld, tugHeld }: HeroState): HeroState => ({ ...newHeroState(), jumpHeld, tugHeld });
 
 /** Where and how a room begins, and begins again. */
-const startOf = (room: Room): Place => ({ at: room.spawns, chained: !room.chainFrom, bends: [], solid: solidAtFirst(room) });
+const startOf = (room: Room, corners: Corner[]): Place => ({
+  at: room.spawns,
+  chained: !room.chainFrom,
+  bends: bendsAtFirst(room, corners),
+  solid: solidAtFirst(room),
+});
 
 /** Whether a straight piece of chain from `a` to `b` would run through a box or too close to its corners. */
 const runsInto = (a: Vec, b: Vec, box: Box): boolean => {
@@ -426,8 +431,8 @@ export class SimWorld {
   /** What `State` is when a room begins, at tick 0. */
   private newState(room: number): State {
     const { boxes, cracked, bell } = this.rooms[room];
-    const safe = startOf(this.rooms[room]);
-    const { solid, chained } = safe;
+    const safe = startOf(this.rooms[room], this.allCorners[room]);
+    const { solid, chained, bends } = safe;
     return {
       tick: 0,
       room,
@@ -435,7 +440,7 @@ export class SimWorld {
       finishedAt: null,
       heroes: [newHeroState(), newHeroState()],
       chained,
-      bends: [],
+      bends,
       active: this.allCorners[room].map(({ box }) => box < boxes.length || solid[box - boxes.length]),
       solid,
       cracks: cracked.map(() => 0),
@@ -628,7 +633,7 @@ export class SimWorld {
   private placeToReturnTo(at: [Vec, Vec], grounded: [boolean, boolean]): Place | null {
     const { state, room } = this;
     if (state.resetTicks === T.RESET_TICKS) {
-      state.safe = startOf(room);
+      state.safe = startOf(room, this.corners);
       state.bell &&= newBell();
       return state.safe;
     }

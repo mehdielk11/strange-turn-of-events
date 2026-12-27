@@ -37,6 +37,11 @@ export type Room = {
    * between them and near enough to each other. The exit must be inside as well.
    */
   chainFrom?: Box;
+  /**
+   * If a room has this, the chain does not lie straight between the heroes when it begins, but as if both had come from here:
+   * so it can hang over a wall between them. Both must be in sight from there.
+   */
+  chainOver?: Vec;
   /** Below this a hero has fallen out of the room. */
   fallY: number;
   /** Platforms that are solid only in Wren's light. */
@@ -94,6 +99,7 @@ export function quarterTurn({ turns, ...room }: Room): Room {
     spawns: [turned(room.spawns[0]), turned(room.spawns[1])],
     exit: turnedBox(room.exit),
     ...(room.chainFrom && { chainFrom: turnedBox(room.chainFrom) }),
+    ...(room.chainOver && { chainOver: turned(room.chainOver) }),
     ghosts: room.ghosts.map(turnedBox),
     cracked: room.cracked.map(turnedBox),
     ...(room.bell && { bell: { ...room.bell, at: turned(room.bell.at), clapper: turnedBox(room.bell.clapper) } }),

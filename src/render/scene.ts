@@ -1,4 +1,5 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
+import { chainAtFirst } from '../sim/chainPath';
 import type { Vec } from '../sim/math';
 import { solidBoxes, solidIn } from '../sim/props';
 import { distanceTo, wallBeside, type Bell, type Box, type Room } from '../sim/room';
@@ -70,7 +71,7 @@ export class Scene {
       const props = new PropsArt(room);
       picture.addChild(drawGrid(room), ...(room.topples ? [] : [drawExit(room.exit)]), drawBoxes(room.boxes), props.shape);
       const chain = new ChainView(room.boxes);
-      chain.update(room.spawns, false, 0);
+      chain.update(chainAtFirst(room), false, 0);
       return { room, picture, props, chain };
     });
     this.place = this.placeIn(0);
