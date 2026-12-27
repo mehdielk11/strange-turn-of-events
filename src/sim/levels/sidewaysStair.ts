@@ -1,0 +1,58 @@
+import { box, type Room } from '../room';
+import { rubble } from './shapes';
+
+const DEEP = -14;
+/** The other side of the stairwell: what were steps hang down from it. */
+const CEILING = 7;
+
+/**
+ * The stairwell after the fall, lying on its side. The steps are a row of teeth, below and above, and the windows are pits.
+ * Over a broad one the chandelier hangs sideways: a bridge, as long as Wren lights its candles. At the last window the other
+ * side is there only in her light, so this time it is she who swings.
+ */
+export const sidewaysStair: Room = {
+  name: 'The Sideways Stair',
+  boxes: [
+    box(-10, -9, DEEP, CEILING), // left wall
+    box(-9, -3.5, DEEP, 0), // the wall that is a floor now
+    box(-3.5, -1.5, -0.5, 0), // the same, with room to swing under it
+    // Steps on their side.
+    box(-9, -7.6, 5.8, CEILING),
+    box(-6.2, -4.8, 5, CEILING),
+    box(-3.4, -2, 4.2, CEILING),
+    box(-1.5, 0, 0.7, 1.2), // block at the first window
+    box(1, 1.4, 0.4, CEILING), // hanging step
+    ...rubble(2, -4, 1, 9, DEEP),
+    box(3.8, 5.9, DEEP, 0.5), // between the windows
+    box(4.6, 5.8, 4.4, CEILING),
+    box(5.9, 6.7, DEEP, -0.75), // the broad window, which has a floor, and steps back up
+    box(6.7, 14.8, DEEP, -2),
+    box(9.4, 11.2, 0, 0.5), // chandelier
+    box(7.4, 8.6, 4.9, CEILING),
+    box(12.2, 13.4, 4.9, CEILING),
+    box(14.8, 17, DEEP, 0.5), // after it
+    box(17, 19, 0, 0.5), // the same, with room to swing under it
+    box(19, 20.5, 1.2, 1.7), // block at the last window
+    box(21.5, 21.9, 0.9, CEILING), // hanging step
+    box(25.4, 26.8, DEEP, 1), // stairs to the way out
+    box(26.8, 28.2, DEEP, 2.1),
+    box(28.2, 31.8, DEEP, 3.2),
+    box(31.8, 32.8, DEEP, CEILING), // right wall
+  ],
+  ghosts: [
+    box(6.6, 8.7, 0.2, 0.5), // candles on both sides of the chandelier
+    box(11.9, 14.1, 0.2, 0.5),
+    // The slope beyond the last window.
+    ...rubble(22.5, -3.5, 1, 9, -5),
+    box(24.3, 25.4, 0, 0.5),
+  ],
+  cracked: [],
+  spawns: [
+    { x: -6.4, y: 0.5 },
+    { x: -5.4, y: 0.5 },
+  ],
+  exit: box(29.4, 31.4, 3.2, 4.7),
+  fallY: -10,
+  bubbles: [],
+  hint: { x: 10.3, y: 0.5 },
+};
