@@ -17,6 +17,8 @@ const view = (tick: number, wren: HeroView, bodkin: HeroView): WorldView => ({
   since: tick,
   finished: false,
   finishedAt: null,
+  fails: 0,
+  failedAt: null,
   ghosts: [],
   cracked: [],
   bell: null,

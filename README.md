@@ -43,18 +43,29 @@ The first time after Chrome was started, connecting may take a few seconds.
 
 ## Keys
 
-Each player has the whole keyboard:
+Each player has the whole keyboard. A gamepad works too, beside it: plug it in and press any button on it. Hold `Tab` in the
+game to see all of this.
 
-| | |
-|---|---|
-| Move | `A` `D` or `←` `→` |
-| Jump | `Space`, `W` or `↑` |
-| Brace: stand firm and hold the chain | `S` |
-| Tug the partner; in the air, climb the chain to a partner who braces or holds on to a wall | `E` |
-| Hold on to a wall or a ledge, for three seconds at most; jump to hop off | `Shift` |
-| Wren: hold up the lantern, which makes ghost platforms near her solid | `F` |
-| Bodkin: be heavy, for as long as you hold it | `F` |
-| Back to the start of the room, when both hold it for half a second | `Backspace` |
+| | Keyboard | Gamepad |
+|---|---|---|
+| Move | `A` `D` or `←` `→` | left stick |
+| Jump | `Space`, `W` or `↑` | `A` |
+| Brace: stand firm and hold the chain | `S` | left trigger |
+| Tug the partner; in the air, climb the chain to a partner who braces or holds on to a wall | `E` | `X` |
+| Hold on to a wall or a ledge, for three seconds at most; jump to hop off | `C` or `Shift` | right trigger |
+| Wren: hold up the lantern, which makes ghost platforms near her solid | `F` | `B` |
+| Bodkin: be heavy, for as long as you hold it | `F` | `B` |
+| Back to the start of the room, when both hold it for half a second | `Backspace` | |
+
+To tell your partner something without a microphone:
+
+| | Keyboard | Gamepad |
+|---|---|---|
+| Point: a marker where your hero is, or at the mouse if you have just moved it | `Q` | `Y` |
+| Count "3, 2, 1, GO!" for both at the same time | `R` | up on the D-pad |
+| Cheer, say sorry, laugh, panic | `1` `2` `3` `4` | |
+
+After four falls or restarts in one room a ghostly crow shows where to look next.
 
 The ring beside a hero's head is the grip that is left. It fills up again on the ground. Heavy or glowing hands can't hold
 on.
@@ -199,7 +210,7 @@ closing and reopening a window works. It also
 runs the room server on this computer and checks that two pages find each other through it, play in step over a direct
 connection, and get over a network that goes away. The rest goes through the game as players do: from the first page
 over the link to playing, by keyboard alone, and through everything under "When something goes wrong".
-`npx playwright test rtc` and `npx playwright test lobby` run only those.
+`npx playwright test rtc`, `npx playwright test lobby` and `npx playwright test signals` run only those.
 
 ## Measured
 
@@ -222,6 +233,7 @@ the frame rate shows that the game keeps up with an empty page, but not yet how 
 
 ## Not tested
 
+- A real gamepad: the checks imitate one
 - Apple computers, and any browser other than Chrome on Windows
 - A real internet connection, and the relay: the slow line is imitated on one computer
 - Two different computers giving the same result: so far it was always the same computer

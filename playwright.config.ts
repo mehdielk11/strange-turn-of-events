@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-const PORT = 47391;
-const ONLINE_PORT = 47392;
+/** Another one lets two copies of the project run their checks at the same time. */
+const PORT = Number(process.env.E2E_PORT ?? 47391);
+const ONLINE_PORT = PORT + 1;
 
 /** The checks in real Chrome. They start their own server and stop it when they are done. */
 export default defineConfig({
@@ -19,10 +20,10 @@ export default defineConfig({
   },
   // The speed checks must have the computer to themselves: when all are run, they wait until the others are done.
   projects: [
-    { name: 'checks', testIgnore: ['**/speed.spec.ts', '**/rtc.spec.ts', '**/lobby.spec.ts'] },
+    { name: 'checks', testIgnore: ['**/speed.spec.ts', '**/rtc.spec.ts', '**/lobby.spec.ts', '**/signals.spec.ts'] },
     {
       name: 'online',
-      testMatch: ['**/rtc.spec.ts', '**/lobby.spec.ts'],
+      testMatch: ['**/rtc.spec.ts', '**/lobby.spec.ts', '**/signals.spec.ts'],
       use: {
         baseURL: `http://127.0.0.1:${ONLINE_PORT}`,
         // Lets the browsers meet at 127.0.0.1, where e2e/network.ts can come between them.

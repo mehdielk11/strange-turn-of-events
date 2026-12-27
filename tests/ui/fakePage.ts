@@ -55,7 +55,9 @@ export class FakeElement {
 
   setAttribute(): void {}
   addEventListener(): void {}
-  focus(): void {}
+  focus(): void {
+    (document as unknown as { activeElement: unknown }).activeElement = this;
+  }
 }
 
 /** Puts a page in place for this check. Returns what screen readers are told, each time that they are. */

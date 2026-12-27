@@ -1,14 +1,19 @@
-import { isMessage, type Message } from './link';
+import { EMOTES, isMessage, type Message } from './link';
 import { MAX_BUTTONS, MAX_STATE_BYTES, PART_BYTES } from './tuning';
 
 /** The first byte of everything that is sent. */
-const TYPE = { inputs: 1, print: 2, hello: 3, state: 4, part: 5, pause: 6 } as const;
+const TYPE = { inputs: 1, print: 2, hello: 3, state: 4, part: 5, pause: 6, signal: 7 } as const;
 
 /** Type and run, which every message begins with. */
 const HEAD_BYTES = 7;
 const HELLO_BYTES = HEAD_BYTES + 1;
 const PRINT_BYTES = HEAD_BYTES + 8;
 const PAUSE_BYTES = HEAD_BYTES + 9;
+/** With the kind of signal, by its place in `KINDS`. */
+const SIGNAL_BYTES = HEAD_BYTES + 1;
+const COUNT_BYTES = SIGNAL_BYTES + 4;
+const POINT_BYTES = SIGNAL_BYTES + 9;
+const KINDS = ['point', 'count', ...EMOTES] as const;
 /** Without its buttons, of one byte each. All eight bits are in use. */
 const INPUTS_BYTES = HEAD_BYTES + 11;
 /** Without the world. */
@@ -59,6 +64,17 @@ export function encode(m: Message): Uint8Array<ArrayBuffer> {
       view.setUint8(15, Number(m.known));
       return bytes;
     }
+    case 'signal': {
+      const { bytes, view } = start(m, m.kind === 'point' ? POINT_BYTES : m.kind === 'count' ? COUNT_BYTES : SIGNAL_BYTES);
+      view.setUint8(7, KINDS.indexOf(m.kind));
+      if (m.kind === 'count') view.setUint32(8, m.at);
+      if (m.kind === 'point') {
+        view.setUint8(8, m.at.room);
+        view.setFloat32(9, m.at.x);
+        view.setFloat32(13, m.at.y);
+      }
+      return bytes;
+    }
   }
 }
 
@@ -101,6 +117,14 @@ function read(view: DataView<ArrayBuffer>, run: number): Message | null {
     case TYPE.pause:
       if (length !== PAUSE_BYTES || view.getUint8(15) > 1) return null;
       return { t: 'pause', run, turn: view.getUint32(7), heard: view.getUint32(11), known: view.getUint8(15) === 1 };
+    case TYPE.signal: {
+      if (length < SIGNAL_BYTES) return null;
+      const kind = KINDS[view.getUint8(7)];
+      if (kind === 'count') return length === COUNT_BYTES ? { t: 'signal', run, kind, at: view.getUint32(8) } : null;
+      if (kind !== 'point') return length === SIGNAL_BYTES ? { t: 'signal', run, kind } : null;
+      if (length !== POINT_BYTES) return null;
+      return { t: 'signal', run, kind, at: { room: view.getUint8(8), x: view.getFloat32(9), y: view.getFloat32(13) } };
+    }
     default:
       return null;
   }

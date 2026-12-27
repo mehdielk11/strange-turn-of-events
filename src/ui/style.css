@@ -337,6 +337,44 @@ kbd {
   font: inherit;
   text-align: center;
 }
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 40px;
+  font-size: 14px;
+  text-align: left;
+}
+/* Side by side, where there is room for it: wider than all else, and still in the middle. */
+.lobby {
+  grid-template-columns: 100%;
+}
+.lobby > section {
+  width: max-content;
+  max-width: calc(100vw - 48px);
+}
+.controls table {
+  align-self: start;
+  border-collapse: collapse;
+}
+.controls th,
+.controls td {
+  padding: 2px 14px 2px 0;
+  font-weight: 400;
+}
+.controls thead th {
+  padding-bottom: 5px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.controls thead th:first-child {
+  color: var(--text);
+  font-weight: 600;
+}
+.controls .pad {
+  border-radius: 99px;
+  padding: 0 0.7em;
+}
 .card {
   position: absolute;
   z-index: 1;
@@ -373,6 +411,12 @@ kbd {
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+.card.help {
+  z-index: 2;
+}
+.card.help kbd {
+  background: var(--stage);
 }
 .card.notFocused {
   top: auto;

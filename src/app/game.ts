@@ -4,10 +4,12 @@ import { RoomChange } from '../render/roomChange';
 import { Scene } from '../render/scene';
 import type { Buttons } from '../sim/buttons';
 import { checked } from '../sim/levels/check';
+import type { Vec } from '../sim/math';
 import type { Room } from '../sim/room';
 import { initSim, SimWorld } from '../sim/world';
 import { bubbles } from '../ui/words';
 import { now } from './clock';
+import { Signals, type SignalKind } from './signals';
 import { warmUp } from './warmUp';
 import { Win } from './win';
 
@@ -26,12 +28,18 @@ export function loadPhysics(): Promise<void> {
 
 let picture: Promise<void> | undefined;
 
-/** Loads all that drawing takes: its library fetches the greater part only when the first picture is made. */
+/** What browsers say of a part of the page that did not come over the line. */
+const NOT_LOADED = /dynamically imported module|module script/i;
+
+/**
+ * Loads all that drawing takes: its library fetches the greater part only when the first picture is made. If that is
+ * there but does not work, as when the browser's graphics are turned off, the error's `cause` is 'picture'.
+ */
 export function loadPicture(): Promise<void> {
   // One that failed can be tried again.
   return (picture ??= Scene.warmUp().catch((error: unknown) => {
     picture = undefined;
-    throw error;
+    throw NOT_LOADED.test(String(error)) ? error : new Error(`The picture cannot start. ${error}`, { cause: 'picture' });
   }));
 }
 
@@ -59,6 +67,7 @@ export class Game {
   private readonly opts: GameOptions;
   private readonly world: SimWorld;
   private readonly picture: RoomChange;
+  private readonly signals: Signals;
   private readonly runFrame: Session['frame'];
   private last = performance.now();
   private request: number;
@@ -86,9 +95,19 @@ export class Game {
       player,
       now,
       corrected: (was, is) => this.picture.correct(was, is),
+      signalled: (s) => this.signals.take(s),
     });
+    this.signals = new Signals(player, rooms, (s) => this.session.say(s), now, bubbles);
     this.runFrame = testHook?.addTestHook(this.session, this.world, player, scene) ?? this.session.frame.bind(this.session);
     this.request = requestAnimationFrame((time) => this.frame(time));
+  }
+
+  /** This player tells the other something. `mouse` is what to point at, as a point of the window. */
+  signal(kind: SignalKind, mouse?: Vec): void {
+    const { status } = this.session;
+    // Nobody would see it.
+    if (this.stopped || status === 'waiting' || status === 'paused') return;
+    this.attempt(() => this.signals.press(kind, mouse && this.opts.scene.placeAt(mouse)));
   }
 
   /** Ends it for good. The link stays as it is. */
@@ -110,7 +129,8 @@ export class Game {
       opts.played?.();
       const view = world.view();
       this.win.see(view, session.certain);
-      opts.scene.draw(this.picture.draw(view, session.ahead, session.certain, dt), dt);
+      const picture = this.picture.draw(view, session.ahead, session.certain, dt);
+      opts.scene.draw(picture, dt, this.signals.see(view, picture.view, session.certain));
       opts.drawn(time);
     });
   }

@@ -1123,6 +1123,37 @@ test('a partner who closes the tab is lost sooner, as the server hears of that a
   expect(a.state.phase).toBe('lost');
 });
 
+test('once the server has given up the game, being out of its sight is no sign that the partner is gone', async () => {
+  const pages = await playing();
+  await loseSeat(1);
+  expect(pages[0].state).toMatchObject({ phase: 'open', started: false });
+  world.directUp = false;
+  await pass(4000);
+  expect(pages[0].state.phase).toBe('open');
+  world.directUp = true;
+  await pass(1000);
+  await expectTalking(pages);
+});
+
+test('whoever reloads while the friend sleeps is back in the lobby after a while, and not told that connecting failed', async () => {
+  let [a, b] = await playing();
+  // The server does not notice.
+  world.tap = (data, from) => (from === 1 ? [] : [data]);
+  world.directUp = false;
+  await pass(6000);
+  a = a.reload();
+  await pass(25_000);
+  expect(a.state).toMatchObject({ phase: 'lobby', started: false, heard: false });
+  world.tap = (data) => [data];
+  world.directUp = true;
+  b = b.reload();
+  await pass(200);
+  expect(a.state.heard).toBe(true);
+  await begin([a, b]);
+  await pass(1000);
+  await expectTalking([a, b]);
+});
+
 test('a partner who is only cut off from the server is not taken for lost', async () => {
   const pages = await playing();
   world.cutOff = world.seats[1]!.token;

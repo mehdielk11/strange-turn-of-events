@@ -76,6 +76,10 @@ export const endings = {
     without: 'Play without hiding it',
   },
   server: { title: 'The game’s server can’t be reached', about: 'Check your internet connection, then try again.' },
+  picture: {
+    title: 'The picture can’t start',
+    about: 'Your browser’s graphics seem to be turned off. In its settings, turn on graphics acceleration, start the browser again, and open this link once more.',
+  },
   replaced: { title: 'You are playing in another tab', about: 'You can close this one.', here: 'Play here instead' },
   noWay: {
     title: 'Could not connect to your friend',
@@ -121,15 +125,37 @@ export const bubbles: Readonly<Record<string, string>> = {
   ghostsDoor: 'Haunted door. Very shy. Bless it.',
 };
 
-/** What each key does. `game` has them all; a player is shown the own ones only. */
-export function keysOf(hero: Hero): { keys: string[]; does: string }[] {
+/** `pad` is what does the same on a gamepad, if there is anything. */
+export type Control = { keys: string[]; pad?: string; does: string };
+
+/** What each key does in play. Without a hero, for both. */
+export function keysOf(hero: Hero | null): Control[] {
   return [
-    { keys: ['A', 'D', '←', '→'], does: 'move' },
-    { keys: ['Space', 'W', '↑'], does: 'jump' },
-    { keys: ['S'], does: 'hold to brace' },
-    { keys: ['E'], does: 'tug, or hold to climb' },
-    { keys: ['Shift'], does: 'hold on to a wall' },
-    { keys: ['F'], does: hero === 0 ? 'hold to glow' : 'hold to be heavy' },
+    { keys: ['A', 'D', '←', '→'], pad: 'Left stick', does: 'move' },
+    { keys: ['Space', 'W', '↑'], pad: 'A', does: 'jump' },
+    { keys: ['S'], pad: 'Left trigger', does: 'hold to brace' },
+    { keys: ['E'], pad: 'X', does: 'tug, or hold to climb' },
+    { keys: ['C', 'Shift'], pad: 'Right trigger', does: 'hold on to a wall' },
+    { keys: ['F'], pad: 'B', does: hero === null ? 'hold to glow, or be heavy' : hero === 0 ? 'hold to glow' : 'hold to be heavy' },
     { keys: ['Backspace'], does: 'both hold to start again' },
   ];
 }
+
+/** What tells the friend something without a microphone. */
+export const signalKeys: Control[] = [
+  { keys: ['Q'], pad: 'Y', does: 'point, also with the mouse' },
+  { keys: ['R'], pad: 'D-pad up', does: 'count: 3, 2, 1, GO!' },
+  { keys: ['1'], does: 'cheer' },
+  { keys: ['2'], does: 'sorry' },
+  { keys: ['3'], does: 'laugh' },
+  { keys: ['4'], does: 'panic' },
+];
+export const moreKeys: Control = { keys: ['Tab'], does: 'hold to see all keys' };
+
+export const controls = {
+  title: 'Controls',
+  keyboard: 'Keyboard',
+  gamepad: 'Gamepad',
+  play: 'Move together',
+  talk: 'Talk without a microphone',
+};

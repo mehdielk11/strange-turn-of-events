@@ -1,5 +1,4 @@
 import { vi } from 'vitest';
-import type { RoomClient } from '../../src/net/roomClient';
 import { BEAT, CLOSE, parseSeatProof, parseToClient, parseToServer, type IceServer, type Seat, type ToClient, type ToServer } from '../../server/protocol';
 
 /**
@@ -337,7 +336,7 @@ export class Tab {
   constructor(readonly browser = new Map<string, string>()) {}
 
   /** Runs `make` as a script of this tab. */
-  open(make: () => RoomClient): RoomClient {
+  open<T>(make: () => T): T {
     vi.stubGlobal('sessionStorage', this.storage);
     vi.stubGlobal('localStorage', storageOf(this.browser));
     return make();

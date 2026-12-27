@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { Keyboard, OWN } from '../../src/input/keyboard';
 import { Btn } from '../../src/sim/buttons';
 
@@ -127,6 +127,7 @@ test('a player alone at the keyboard has all of it, whichever the hero', () => {
     ['KeyE', Btn.Tug],
     ['KeyF', Btn.Skill],
     ['ShiftLeft', Btn.Grab],
+    ['KeyC', Btn.Grab],
     ['ShiftRight', Btn.Grab],
     ['Backspace', Btn.Reset],
     // Bodkin's in the grey room.
@@ -186,4 +187,24 @@ test('Shift lets go although Windows says nothing when the first of both Shift k
   send('keydown', 'ShiftLeft', { shiftKey: true });
   send('keydown', 'KeyW', { shiftKey: true });
   expect(read()).toEqual([Btn.Right | Btn.Jump | Btn.Grab, Btn.Right | Btn.Jump | Btn.Grab]);
+});
+
+test('keys that do something else do it once for each press, and leave the browser its own', () => {
+  const target = new EventTarget() as Window;
+  const count = vi.fn();
+  const keyboard = new Keyboard(target, OWN, { KeyR: count });
+  const send = (more: object): Event => {
+    const e = Object.assign(new Event('keydown', { cancelable: true }), { code: 'KeyR', ...more });
+    target.dispatchEvent(e);
+    return e;
+  };
+  expect(send({}).defaultPrevented).toBe(true);
+  send({ repeat: true });
+  // Holding on to a wall meanwhile.
+  send({ shiftKey: true });
+  expect(count).toHaveBeenCalledTimes(2);
+  // Loads the page again.
+  expect(send({ ctrlKey: true }).defaultPrevented).toBe(false);
+  expect(count).toHaveBeenCalledTimes(2);
+  expect(keyboard.read(0)).toBe(0);
 });

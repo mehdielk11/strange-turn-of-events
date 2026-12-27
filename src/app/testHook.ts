@@ -2,6 +2,7 @@ import type { RoomClient } from '../net/roomClient';
 import type { Session } from '../net/session';
 import { INPUT_DELAY } from '../net/tuning';
 import type { Scene } from '../render/scene';
+import type { Signs } from '../render/signalsArt';
 import type { Buttons } from '../sim/buttons';
 import { crookedSteeple } from '../sim/levels';
 import { greyRoom } from '../sim/levels/grey';
@@ -21,6 +22,8 @@ export type Grey = {
   readonly session: Session;
   readonly stats: Session['stats'];
   readonly view: WorldView;
+  /** The signals, speech and help in the last picture. */
+  readonly signs: Signs | null;
   /** Fingerprints of this run by tick, each taken when nothing before that tick could change any more. */
   readonly prints: ReadonlyMap<number, number>;
   /** Every frame that was both played and drawn: the time it was for, in ms since 1970, and the tick it got to. */
@@ -55,8 +58,10 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
   /** The frame that was played but not drawn yet. */
   let undrawn: Grey['frames'][number] | null = null;
   const draw = scene.draw.bind(scene);
+  let signs: Signs | null = null;
   scene.draw = (...args) => {
     draw(...args);
+    signs = args[2] ?? null;
     if (undrawn) frames.push(undrawn);
     undrawn = null;
   };
@@ -70,6 +75,9 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
     frames,
     get view() {
       return world.view();
+    },
+    get signs() {
+      return signs;
     },
     press: (script, from) => {
       playing = { script, from };

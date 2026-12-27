@@ -9,6 +9,7 @@ import { ChainView, LINKS, layLinks } from './chainView';
 import { approach, COLOR, PX } from './look';
 import { PropsArt } from './propsArt';
 import type { Picture } from './roomChange';
+import { SignalsArt, type Signs } from './signalsArt';
 
 const LINK_LENGTH = (CHAIN_LENGTH / LINKS) * PX;
 /** How far each link reaches over the next, in pixels. */
@@ -43,6 +44,9 @@ export class Scene {
   private readonly chain = new Container();
   private readonly heroes = [new HeroArt('Wren'), new HeroArt('Bodkin')];
   private readonly exitText = text('Meet here', COLOR.exit);
+  private readonly signals = new SignalsArt();
+  /** Where in the room a point of the drawing is, going by the last frame. */
+  private inRoom = (p: Vec): Vec => p;
   /** Over everything, when it is not quite light. */
   private readonly dark = new Graphics().rect(0, 0, 1, 1).fill(COLOR.back);
 
@@ -76,7 +80,7 @@ export class Scene {
     this.place = this.placeIn(0);
     this.chain.addChild(this.chainLine, ...this.links.map((l) => l.shape), ...this.heroes.map((h) => h.cuff));
     this.world.addChild(...this.rooms.map((r) => r.picture), this.glow, ...this.heroes.map((h) => h.figure), this.chain);
-    app.stage.addChild(this.world, this.exitText, ...this.heroes.map((h) => h.name), this.dark);
+    app.stage.addChild(this.world, this.exitText, ...this.heroes.map((h) => h.name), this.signals.shape, this.dark);
     // Pixi prepares a shape when it is first drawn: now, and not in the middle of play. It keeps it for as long as the
     // shape is part of the picture, seen or not.
     for (const { picture } of this.rooms) {
@@ -92,7 +96,7 @@ export class Scene {
   }
 
   /** `dt` is the time since the last frame, in seconds. */
-  draw({ view: v, light, isNew }: Picture, dt: number): void {
+  draw({ view: v, light, isNew }: Picture, dt: number, signs?: Signs): void {
     if (isNew) {
       this.place.picture.visible = false;
       this.place = this.placeIn(v.room);
@@ -106,6 +110,7 @@ export class Scene {
       x: width / 2 + (p.x - shot.x) * shot.zoom,
       y: height / 2 - (p.y - shot.y) * shot.zoom,
     });
+    this.inRoom = (p) => ({ x: shot.x + (p.x - width / 2) / shot.zoom, y: shot.y - (p.y - height / 2) / shot.zoom });
     this.world.scale.set(shot.zoom / PX);
     this.world.position.copyFrom(onScreen({ x: 0, y: 0 }));
 
@@ -122,10 +127,18 @@ export class Scene {
     if (v.chained) this.drawChain([wren.pos, ...bends, bodkin.pos], v.taut || snapsOn, dt, boxes);
     this.heroes.forEach((art, i) => art.pose(v.heroes[i], wallBeside(solid, v.heroes[i].pos)?.side ?? 1, dt));
     this.placeNames(v, onScreen);
+    const names = this.heroes.map((h) => h.name);
+    if (signs) this.signals.draw(signs, room.hint, v.heroes.map((h) => onScreen(h.pos)), names, this.exitText, onScreen, { width, height }, dt);
     this.dark.visible = light < 1;
     this.dark.alpha = 1 - light;
     this.dark.scale.set(width, height);
     this.app.render();
+  }
+
+  /** The place in the room that is seen at this point of the window. */
+  placeAt(client: Vec): Vec {
+    const { left, top } = this.host.getBoundingClientRect();
+    return this.inRoom({ x: client.x - left, y: client.y - top });
   }
 
   destroy(): void {

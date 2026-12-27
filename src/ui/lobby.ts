@@ -1,5 +1,6 @@
 import type { Settings } from '../app/settings';
 import type { RoomState } from '../net/roomClient';
+import { controls } from './controls';
 import { announce, button, el, heading, setText } from './dom';
 import { heroPicture, pairPicture } from './heroPicture';
 import * as words from './words';
@@ -145,6 +146,7 @@ export class Lobby implements Screen {
       heroes,
       el('div', { className: 'row' }, this.ready, button(words.back, act.leave)),
       this.hint,
+      el('section', { ariaLabel: words.controls.title }, controls(null)),
     );
   }
 

@@ -286,7 +286,7 @@ export class RoomClient {
         } else {
           this.heard = this.asked = false;
         }
-        if (this.current) this.current.link.isDoubted = !this.partnerOnline;
+        if (this.current) this.current.link.isDoubted = m.started && !this.partnerOnline;
         if (m.started) {
           this.game = { seat: this.seat!, seats: m.seats };
           if (!this.greeted) this.greet();
@@ -502,9 +502,18 @@ export class RoomClient {
   private setWait(what: Wait | null): void {
     if (what === (this.wait?.for ?? null)) return;
     clearTimeout(this.wait?.timer);
-    const why = what === 'partner' ? undefined : 'server';
     const ms = what === 'anyone' ? T.SEAT_KEPT_MS : T.GIVE_UP_MS;
-    this.wait = what && { for: what, timer: setTimeout(() => this.end('failed', why), ms) };
+    this.wait = what && { for: what, timer: setTimeout(() => this.waitedFor(what), ms) };
+  }
+
+  private waitedFor(what: Wait): void {
+    if (what !== 'partner') return this.end('failed', 'server');
+    if (this.heard || !this.partnerOnline || !this.online) return this.end('failed');
+    // Not a word came from the partner's page, not even through the server: it is not the way there that is missing.
+    this.giveUp();
+    // Should that get lost, all this begins anew.
+    this.wait = null;
+    this.update();
   }
 
   private tellState(): void {

@@ -147,6 +147,8 @@ export function junkSaves(world: SimWorld): { name: string; data: Uint8Array }[]
     { name: 'no room', data: changed((s) => delete s.room) },
     { name: 'no time in the room', data: changed((s) => delete s.since) },
     { name: 'an end in words', data: changed((s) => (s.finishedAt = 'soon')) },
+    { name: 'a failure in words', data: changed((s) => (s.failedAt = 'soon')) },
+    { name: 'no number of failures', data: changed((s) => (s.fails = null)) },
     { name: 'no steps in the exit', data: changed((s) => (s.exitTicks = null)) },
     { name: 'no word on which corners are active', data: changed((s) => delete s.active) },
     { name: 'too few corners', data: changed((s) => s.active.pop()) },

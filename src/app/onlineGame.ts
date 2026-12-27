@@ -1,16 +1,20 @@
+import { Pad } from '../input/gamepad';
 import { Keyboard, OWN } from '../input/keyboard';
 import type { Link } from '../net/link';
 import type { Session } from '../net/session';
-import { Btn } from '../sim/buttons';
+import { Btn, type Buttons } from '../sim/buttons';
 import { crookedSteeple } from '../sim/levels';
 import { Overlay, PausedBy, type Notice } from '../ui/overlay';
 import { now } from './clock';
 import { Game, loadPhysics, loadPicture } from './game';
 import { saveRoom, savedRoom } from './progress';
+import type { SignalKind } from './signals';
 import { Slow } from './slow';
 
 /** What is over sooner than this, such as a friend's reload, is not worth a word. */
 const LATE_MS = 500;
+/** For how long after it was moved the mouse is what a player points with. */
+const MOUSE_MS = 1000;
 
 /** A connection that is lost, and until when it is waited for. The times are those of `now`. */
 export type Lost = {
@@ -37,7 +41,17 @@ export class OnlineGame {
   private readonly playing = new AbortController();
   private readonly pausedBy = new PausedBy();
   private readonly slow = new Slow();
-  private readonly keyboard = new Keyboard(window, OWN);
+  private readonly keyboard = new Keyboard(window, OWN, {
+    KeyQ: () => this.signal('point'),
+    KeyR: () => this.signal('count'),
+    Digit1: () => this.signal('cheer'),
+    Digit2: () => this.signal('sorry'),
+    Digit3: () => this.signal('laugh'),
+    Digit4: () => this.signal('panic'),
+  });
+  private readonly pad = new Pad((what) => this.signal(what));
+  /** Where the mouse was last moved to over the picture, and when. */
+  private mouse = { x: 0, y: 0, at: -Infinity };
   private game: Game | undefined;
   /** The room that both have come to, as the session last had it. */
   private reached: Session['reached'] | null = null;
@@ -70,7 +84,7 @@ export class OnlineGame {
         start: savedRoom(crookedSteeple),
         link: this.link,
         player: this.hero,
-        buttons: () => this.keyboard.read(this.hero) | (this.again ? Btn.Reset : 0),
+        buttons: () => this.keyboard.read(this.hero) | this.readPad() | (this.again ? Btn.Reset : 0),
         drawn: (time) => this.drawn(time),
         failed: this.failed,
       });
@@ -83,6 +97,28 @@ export class OnlineGame {
     const look = (): void => this.game!.attempt(() => this.look());
     document.addEventListener('visibilitychange', look, { signal });
     look();
+    this.overlay.stage.addEventListener('pointermove', (e) => (this.mouse = { x: e.clientX, y: e.clientY, at: now() }), { signal });
+    window.addEventListener('keydown', (e) => this.holdTab(e), { signal });
+    window.addEventListener('keyup', (e) => e.code === 'Tab' && this.overlay.showControls(false), { signal });
+    window.addEventListener('blur', () => this.overlay.showControls(false), { signal });
+  }
+
+  /** While there is nothing on the page that it could lead to, Tab shows the keys. */
+  private holdTab(e: KeyboardEvent): void {
+    if (e.code !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey || this.overlay.hasButtons) return;
+    e.preventDefault();
+    this.overlay.showControls(true);
+  }
+
+  private signal(kind: SignalKind): void {
+    this.game?.signal(kind, kind === 'point' && now() - this.mouse.at < MOUSE_MS ? this.mouse : undefined);
+  }
+
+  /** Two windows side by side both hear the gamepad: it is for the one that has the focus, like the keyboard. */
+  private readPad(): Buttons {
+    if (document.hasFocus()) return this.pad.read();
+    this.pad.release();
+    return 0;
   }
 
   stop(): void {

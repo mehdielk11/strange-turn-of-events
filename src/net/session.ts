@@ -2,7 +2,7 @@ import type { Buttons } from '../sim/buttons';
 import { fingerprint } from '../sim/math';
 import { DT } from '../sim/tuning';
 import type { SimWorld, WorldView } from '../sim/world';
-import { isMessage, type Link, type Message } from './link';
+import { isMessage, type Link, type Message, type PlayerSignal } from './link';
 import * as T from './tuning';
 
 export type Status = 'waiting' | 'playing' | 'stalled' | 'paused';
@@ -106,6 +106,7 @@ export class Session {
   private readonly player: 0 | 1;
   private readonly now: () => number;
   private readonly corrected: ((was: WorldView, is: WorldView) => void) | undefined;
+  private readonly signalled: ((s: PlayerSignal) => void) | undefined;
   private run: Run;
   private lastReached: { readonly room: number; readonly at: number };
   private stalled = false;
@@ -127,7 +128,7 @@ export class Session {
   /**
    * `world` is at the start of the room that this player would begin in. The run begins there, or in the partner's room
    * if that comes before it. `corrected` is told what the world was taken to be, and what it is, each time that ticks
-   * were run again.
+   * were run again. `signalled` is told what the partner signals.
    */
   constructor(opts: {
     world: SimWorld;
@@ -135,12 +136,14 @@ export class Session {
     player: 0 | 1;
     now: () => number;
     corrected?: (was: WorldView, is: WorldView) => void;
+    signalled?: (s: PlayerSignal) => void;
   }) {
     this.world = opts.world;
     this.link = opts.link;
     this.player = opts.player;
     this.now = opts.now;
     this.corrected = opts.corrected;
+    this.signalled = opts.signalled;
     const { room } = this.world.view();
     this.lastReached = { room, at: 0 };
     this.run = new Run(Math.max(0, Math.floor(this.now())), room);
@@ -212,6 +215,11 @@ export class Session {
     if (!run.joined) this.sayHello();
     if (run.theirRoom === null) return;
     this.link.send({ t: 'pause', run: run.id, turn: run.turn, heard: run.theirTurn, known: run.toldTurn });
+  }
+
+  /** Tells the partner something that has no part in the game. Lost if the partner is not in this run yet. */
+  say(signal: PlayerSignal): void {
+    if (this.run.theirRoom !== null) this.link.send({ t: 'signal', run: this.run.id, ...signal });
   }
 
   /** Ticks from the one the world is at to the moment of the last frame, 0 to 1: for drawing between two ticks. */
@@ -496,6 +504,9 @@ export class Session {
         return this.takeState(m);
       case 'pause':
         return this.takePause(m);
+      case 'signal':
+        this.signalled?.(m);
+        return true;
     }
   }
 
