@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
-const PORT = 47391;
-const ONLINE_PORT = 47392;
+/** Another one lets two copies of the project run their checks at the same time. */
+const PORT = Number(process.env.E2E_PORT ?? 47391);
+const ONLINE_PORT = PORT + 1;
 
 /** The checks in real Chrome. They start their own server and stop it when they are done. */
 export default defineConfig({
