@@ -64,8 +64,11 @@ To tell your partner something without a microphone:
 | Point: a marker where your hero is, or at the mouse if you have just moved it | `Q` | `Y` |
 | Count "3, 2, 1, GO!" for both at the same time | `R` | up on the D-pad |
 | Cheer, say sorry, laugh, panic | `1` `2` `3` `4` | |
+| All sound off, and on again, in your own window | `M` | |
 
 After four falls or restarts in one room a ghostly crow shows where to look next.
+
+Sound begins when you first press a key or click on the page. With two windows on one computer, turn one of them off.
 
 The ring beside a hero's head is the grip that is left. It fills up again on the ground. Heavy or glowing hands can't hold
 on.

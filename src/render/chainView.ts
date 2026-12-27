@@ -54,6 +54,11 @@ export class ChainView {
     this.boxes = boxes;
   }
 
+  /** How fast its links move, in m/s, on average. */
+  get speed(): number {
+    return this.joints.reduce((sum, { vx, vy }) => sum + Math.hypot(vx, vy), 0) / JOINTS;
+  }
+
   /** Another chain that hangs like this one and then goes its own way. Letting one fall into place takes 5 ms. */
   copy(): ChainView {
     const copy = new ChainView(this.boxes);

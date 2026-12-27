@@ -38,6 +38,12 @@ class Run {
 
   /** The world before each tick. */
   readonly saves = new Map<number, Uint8Array>();
+  /** What the world looks like at each tick, as far as is known now. */
+  readonly views = new Map<number, WorldView>();
+  /** The last tick that no guess can change any more and that the world has come to, as of the last frame. */
+  settled = -1;
+  /** The last tick that `takeConfirmed` told of. */
+  told = -1;
   nextPrint = T.PRINT_EVERY;
   readonly prints = new Map<number, number>();
   readonly theirPrints = new Map<number, number>();
@@ -90,7 +96,7 @@ class Run {
   /** Forgets what is too old to be needed. */
   prune(): void {
     const old = this.tick - T.HISTORY;
-    for (const map of [this.own, this.theirs, this.guesses, this.saves, this.prints, this.theirPrints]) map.delete(old);
+    for (const map of [this.own, this.theirs, this.guesses, this.saves, this.views, this.prints, this.theirPrints]) map.delete(old);
   }
 }
 
@@ -164,6 +170,33 @@ export class Session {
   get certain(): number {
     const { theirRoom, room, confirmed } = this.run;
     return theirRoom === null && room > 0 ? -1 : confirmed + 1;
+  }
+
+  /** The latest tick at which the world is known for certain, as of the last frame; -1 while there is none. */
+  get confirmedTick(): number {
+    return this.run.settled;
+  }
+
+  /** The world at `confirmedTick`. While there is none, the one that this player would begin in. */
+  get confirmed(): WorldView {
+    return this.run.views.get(this.run.settled) ?? this.world.view();
+  }
+
+  /**
+   * The world at every tick that has become certain since the last call, oldest first, so that nothing is missed if
+   * those are many. Call once a frame, after `frame`. It is never empty: when nothing is new it holds `confirmed`.
+   *
+   * Usually each tick comes once and follows on the one before. If it does not, the world was replaced: a new run begins
+   * at tick 0, and after a repair the last tick is told again, as it is now.
+   */
+  takeConfirmed(): WorldView[] {
+    const { run } = this;
+    const fresh: WorldView[] = [];
+    while (run.told < run.settled) {
+      const view = run.views.get(++run.told);
+      if (view) fresh.push(view);
+    }
+    return fresh.length > 0 ? fresh : [this.confirmed];
   }
 
   /**
@@ -245,6 +278,7 @@ export class Session {
       this.sendInputs();
       if (!this.run.toldTurn) this.tellTurn();
     }
+    this.run.settled = Math.min(this.certain, this.run.tick);
     this.lookWhere();
     this.takePrints();
     this.sendState();
@@ -300,8 +334,9 @@ export class Session {
     }
     const own = run.own.get(tick)!;
     run.saves.set(tick, world.save());
+    if (!run.views.has(tick)) run.views.set(tick, world.view());
     world.step(this.player === 0 ? [own, theirs] : [theirs, own]);
-    run.tick++;
+    run.views.set(++run.tick, world.view());
   }
 
   /** Runs again what ran on a wrong guess, or on a world that had gone wrong. */
@@ -330,14 +365,19 @@ export class Session {
     const present = run.tick;
     const before = world.save();
     const saves = new Map(run.saves);
+    const views = new Map(run.views);
+    // The partner's world may be another one at this tick already.
+    run.views.delete(tick);
     try {
       this.replay(tick, data);
     } catch {
       world.restore(before);
       run.tick = present;
       for (const [t, save] of saves) run.saves.set(t, save);
+      for (const [t, view] of views) run.views.set(t, view);
       return false;
     }
+    run.told = Math.max(run.told, tick) - 1;
     run.prints.set(tick, run.theirPrints.get(tick)!);
     // Later prints were of the wrong world: they are taken again.
     run.nextPrint = tick + T.PRINT_EVERY;

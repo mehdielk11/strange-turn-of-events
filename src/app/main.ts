@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { isRoomCode } from '../../server/protocol';
+import { listenForPress } from '../audio/engine';
 import { RoomClient } from '../net/roomClient';
 import { warmUpRtc } from '../net/rtcLink';
 import { joinScreen, messageScreen, startScreen, type Screen } from '../ui/lobby';
@@ -89,6 +90,7 @@ function route(): void {
 
 // From here on every page may lead to a game.
 void warmUpRtc();
+listenForPress();
 window.addEventListener('popstate', route);
 // Its connections were closed when it was left.
 window.addEventListener('pageshow', (e) => {

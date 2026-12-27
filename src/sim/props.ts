@@ -34,9 +34,11 @@ export type BellState = {
   rung: number;
   /** Steps since the last stroke, or since one was lost. */
   quiet: number;
+  /** Which way both pushed it in the last step: -1, 0 or 1. */
+  push: number;
 };
 
-export const newBell = (): BellState => ({ angle: 0, speed: 0, rung: 0, quiet: 0 });
+export const newBell = (): BellState => ({ angle: 0, speed: 0, rung: 0, quiet: 0, push: 0 });
 
 /** Below this, in radians, it hangs still. */
 const STILL = 1e-4;
@@ -47,6 +49,7 @@ const STILL = 1e-4;
  * long the steps.
  */
 export function swingBell(bell: BellState, push: number, swings: number): void {
+  bell.push = push;
   const middle = push * T.BELL_LEAN;
   const from = bell.angle - middle;
   bell.angle = middle + T.BELL_KEEP * (T.BELL_COS * from + T.BELL_SIN * bell.speed) + 0;

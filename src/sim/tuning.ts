@@ -10,6 +10,8 @@ export const JUMP_SPEED = 8.7;
 export const COYOTE_TICKS = 6;
 /** Steps before landing during which a jump press is remembered. */
 export const JUMP_BUFFER_TICKS = 6;
+/** Steps after a jump for which it can still be told when it was. */
+export const JUMP_SEEN_TICKS = 30;
 
 // A hero is a capsule 1 m tall and 0.5 m wide.
 export const HERO_HALF_HEIGHT = 0.25;

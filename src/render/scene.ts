@@ -32,6 +32,8 @@ export class Scene {
   private readonly host: HTMLElement;
   private readonly rooms: Ready[];
   private place: Place;
+  /** What the last frame showed: the point in its middle, and metres from there to its sides. */
+  private shown = { x: 0, half: 1 };
   private readonly world = new Container();
   /** As far as Wren's lantern reaches. */
   private readonly glow = new Graphics()
@@ -95,6 +97,16 @@ export class Scene {
     return { room, picture, props, camera: new Camera(room), chainView: chain.copy() };
   }
 
+  /** Where something at `x` is on the screen: from -1 at the left edge to 1 at the right, and beyond if it is not in view. */
+  sideOf(x: number): number {
+    return (x - this.shown.x) / this.shown.half;
+  }
+
+  /** How fast the links of the chain move as they are drawn, in m/s; 0 while there is no chain. */
+  get chainSpeed(): number {
+    return this.chain.visible ? this.place.chainView.speed : 0;
+  }
+
   /** `dt` is the time since the last frame, in seconds. */
   draw({ view: v, light, isNew }: Picture, dt: number, signs?: Signs): void {
     if (isNew) {
@@ -106,6 +118,7 @@ export class Scene {
     if (width === 0 || height === 0) return;
     const [wren, bodkin] = v.heroes;
     const shot = this.place.camera.follow([wren.pos, bodkin.pos], width, height, dt);
+    this.shown = { x: shot.x, half: width / 2 / shot.zoom };
     const onScreen = (p: Vec): Vec => ({
       x: width / 2 + (p.x - shot.x) * shot.zoom,
       y: height / 2 - (p.y - shot.y) * shot.zoom,

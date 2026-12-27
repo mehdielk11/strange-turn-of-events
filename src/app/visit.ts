@@ -201,7 +201,7 @@ export class Visit {
           return messageScreen(endings.version, { words: words.refresh, press: () => location.reload() }, toStart);
         case 'relay': {
           const without = () => {
-            saveSettings({ ...loadSettings(), hideAddress: false });
+            saveSettings({ hideAddress: false });
             this.page.again();
           };
           return messageScreen(endings.relay, retry(words.tryAgain), { words: endings.relay.without, press: without }, toStart);
