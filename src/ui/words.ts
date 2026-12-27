@@ -132,6 +132,14 @@ export const bubbles: Readonly<Record<string, string>> = {
   ghostsStart: 'These stairs are only pretending to be here.',
   ghostsLanding: 'Is it rude to step on a ghost?',
   ghostsDoor: 'Haunted door. Very shy. Bless it.',
+  sidewaysStart: 'They have put the stairs on the wall.',
+  sidewaysChandelier: 'I dusted this once. From below.',
+  sidewaysWindow: 'Who puts a window in a floor?',
+  sidewaysEnd: 'I liked it better upright. Slightly.',
+  beamStart: 'I smell grass. And a bit of soup.',
+  beamLedge: 'You weigh nothing, miss. I mean it kindly.',
+  beamSecond: 'Up I go! Mind your knees!',
+  beamOutside: 'So. Same time tomorrow?',
 };
 
 /** `pad` is what does the same on a gamepad, if there is anything. */

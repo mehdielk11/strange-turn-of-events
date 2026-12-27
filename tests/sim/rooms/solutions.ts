@@ -3,11 +3,14 @@ import { firstSteps } from '../../../src/sim/levels/firstSteps';
 import { ghostStairs } from '../../../src/sim/levels/ghostStairs';
 import { greatBell } from '../../../src/sim/levels/greatBell';
 import { topple } from '../../../src/sim/levels/topple';
+import { lastBeam } from '../../../src/sim/levels/lastBeam';
 import { rottenFloors } from '../../../src/sim/levels/rottenFloors';
+import { sidewaysStair } from '../../../src/sim/levels/sidewaysStair';
 import { snap } from '../../../src/sim/levels/snap';
 import type { Room } from '../../../src/sim/room';
 import type { HeroView, WorldView } from '../../../src/sim/world';
-import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, pause, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair, type Step, zigzag } from '../steps';
+import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, pause, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, zigzag, type Act, type Leg, type Spot, type Stair, type Step } from '../steps';
+import { beams, sideways } from './lastRooms';
 
 /** How each room of the chapter is solved, in words. `record` makes of it what is pressed. */
 
@@ -34,16 +37,16 @@ const theSnap = (): Leg[] => [
 ];
 
 /** Whoever does which: the same legs, and those with the heroes in each other's place. */
-const eitherWay = (...legs: Leg[]): Leg[] => legs.flatMap((leg) => [swapped(leg), leg]);
+export const eitherWay = (...legs: Leg[]): Leg[] => legs.flatMap((leg) => [swapped(leg), leg]);
 
 /** The other side of a gap: where its slope begins, on which side that is, and the floor that the slope leads up to. */
-type Far = { from: number; way: -1 | 1; lowest: number; x: number; y: number };
+export type Far = { from: number; way: -1 | 1; lowest: number; x: number; y: number };
 /** Anywhere on it. */
-const onFar = ({ from, way, lowest, x, y }: Far): Spot => on(Math.min(from - way * 0.3, x + way * 0.8), Math.max(from - way * 0.3, x + way * 0.8), lowest, y);
-const up = ({ x, y }: Far, by = 0): Act => upStairs([[x + by, y]]);
+export const onFar = ({ from, way, lowest, x, y }: Far): Spot => on(Math.min(from - way * 0.3, x + way * 0.8), Math.max(from - way * 0.3, x + way * 0.8), lowest, y);
+export const up = ({ x, y }: Far, by = 0): Act => upStairs([[x + by, y]]);
 
 /** The second one across: off the edge into the arms of who stands on the slope already, and up the chain. */
-const follow = (far: Far, off: Act): Leg['steps'] => [
+export const follow = (far: Far, off: Act): Leg['steps'] => [
   [brace, brace],
   [off, brace],
   [climb(far.lowest), brace],
@@ -54,26 +57,26 @@ const follow = (far: Far, off: Act): Leg['steps'] => [
  * One hangs on the chain and the other stands, as the two may come to rest when they let go. Who stands goes to where the
  * chain runs over one edge only, and braces.
  */
-const helpUp = (name: string, stands: Spot, go: Act, hangs: Spot, top: number): Leg[] =>
+export const helpUp = (name: string, stands: Spot, go: Act, hangs: Spot, top: number): Leg[] =>
   eitherWay({ name: `${name}: up the chain`, from: [stands, hangs], steps: [[go, letGo], [brace, letGo], [brace, climb(top)]] });
 
 /**
  * Both hang, one on either side of a block or a landing, and neither is heavier. Until he makes himself heavy: down he goes,
  * and up she comes, whichever side she is on.
  */
-const inBalance = (name: string, near: Spot, far: Spot, top: number): Leg[] => [
+export const inBalance = (name: string, near: Spot, far: Spot, top: number): Leg[] => [
   { name: `${name}: she goes up on the near side`, from: [near, far], steps: [[clamber(1, top), heavy()], [brace, letGo]] },
   { name: `${name}: she goes up on the far side`, from: [far, near], steps: [[clamber(-1, top), heavy()], [brace, letGo]] },
 ];
 
 /** Up on something, by the steps named first if there are any, and wherever on it that is. */
-const onto = (...stair: Stair): Act => until(upStairs(stair), (me) => me.grounded && me.pos.y - 0.5 > stair[stair.length - 1][1] - 0.1);
+export const onto = (...stair: Stair): Act => until(upStairs(stair), (me) => me.grounded && me.pos.y - 0.5 > stair[stair.length - 1][1] - 0.1);
 
 /** Both up on a block at `edge`, with the top at `top`. */
-const onBlock = (edge: number, top: number): Step => [upStairs([[edge - 0.8, top]]), upStairs([[edge - 0.5, top]])];
+export const onBlock = (edge: number, top: number): Step => [upStairs([[edge - 0.8, top]]), upStairs([[edge - 0.5, top]])];
 
 /** A gap beside a block. Wren braces, Bodkin swings; then he holds and she comes after. Or the other way round. */
-const across = (name: string, near: Spot, edge: number, far: Far): Leg[] => [
+export const across = (name: string, near: Spot, edge: number, far: Far): Leg[] => [
   ...inBalance(name, hanging(edge - 1.9, edge - 1.5, near.top), hanging(edge - 1.4, far.from, near.top), near.top),
   ...helpUp(name, near, onto([edge - 0.8, near.top]), hanging(edge - 5, far.from, near.top), near.top),
   ...helpUp(`${name}, other side`, onFar(far), letGo, hanging(edge - 1, far.from, far.y), far.lowest),
@@ -87,7 +90,7 @@ const across = (name: string, near: Spot, edge: number, far: Far): Leg[] => [
   ),
 ];
 /** From the slope to the floor above it. */
-const upSlope = (name: string, far: Far): Leg => ({ name, from: [onFar(far), onFar(far)], steps: [[up(far), up(far, 0.4)]] });
+export const upSlope = (name: string, far: Far): Leg => ({ name, from: [onFar(far), onFar(far)], steps: [[up(far), up(far, 0.4)]] });
 
 const island: Far = { from: 2, way: 1, lowest: -4, x: 4.4, y: 0.5 };
 const stairs: Far = { from: 8.9, way: 1, lowest: -3.5, x: 11.1, y: 1 };
@@ -402,4 +405,6 @@ export const solved = {
   bellLift: { room: bellLift, legs: theLift },
   greatBell: { room: greatBell, legs: theBell },
   topple: { room: topple, legs: outOfTheTower },
+  sidewaysStair: { room: sidewaysStair, legs: sideways },
+  lastBeam: { room: lastBeam, legs: beams },
 } satisfies Record<string, Solution>;
