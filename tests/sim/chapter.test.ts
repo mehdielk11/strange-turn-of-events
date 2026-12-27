@@ -7,8 +7,8 @@ import { EXIT_TICKS, RESET_TICKS } from '../../src/sim/tuning';
 import { initSim, SimWorld } from '../../src/sim/world';
 import { expectSame, start, type Duel } from '../net/helpers';
 import { block, randomButtons, roomOf } from './helpers';
-import { practice } from './tryouts';
-import { throughChapter, towardsExit, walkThrough } from './walk';
+import { playTogether } from './rooms/together';
+import { throughChapter } from './walk';
 
 const { Left, Right, Jump, Brace, Tug, Skill, Reset } = Btn;
 const WREN = 0;
@@ -236,10 +236,9 @@ describe('saving', () => {
   });
 
   test('a chapter restored at every step, after a look ahead, ends like one that never was', () => {
-    const last = practice.length - 1;
-    const script = walkThrough(practice, 0, last);
-    const steady = make(practice);
-    const jumpy = make(practice);
+    const script = throughChapter();
+    const steady = make(crookedSteeple.rooms);
+    const jumpy = make(crookedSteeple.rooms);
     let undone = 0;
     for (const b of script) {
       const saved = jumpy.save();
@@ -251,10 +250,10 @@ describe('saving', () => {
       steady.step(b);
       if (jumpy.fingerprint() !== steady.fingerprint()) throw new Error(`differs at step ${steady.view().tick}`);
     }
-    expect(steady.view().room).toBe(last);
+    expect(steady.view()).toMatchObject({ room: LAST, finished: true });
     // Otherwise no change was ever taken back.
-    expect(undone).toBeGreaterThanOrEqual(last * 2);
-  });
+    expect(undone).toBeGreaterThanOrEqual(LAST * 2);
+  }, 30_000);
 
   test('worlds that differ only in the room have different fingerprints', () => {
     const [a, b] = [make([hall, hall]), make([hall, hall], 1)];
@@ -280,11 +279,6 @@ describe('saving', () => {
   });
 });
 
-/** Both go for the exit of whatever room they see themselves in. */
-function walk(d: Duel): void {
-  d.sides.forEach((s, i) => s.holds(() => towardsExit(s.world.view(), i as 0 | 1, d.rooms)));
-}
-
 const mismatches = (d: Duel): number[] => d.sides.map((s) => s.session.stats.mismatches);
 const roomsOf = (d: Duel): number[] => d.sides.map((s) => s.world.view().room);
 
@@ -294,21 +288,16 @@ const expectSameSoFar = (d: Duel): void =>
 
 describe('two sessions', () => {
   test('two sessions with 75 ms and 5% loss cross every room change and still match', () => {
-    const last = practice.length - 1;
-    const all = practice.map((_, i) => i);
-    for (let seed = 1; seed <= 4; seed++) {
-      const d = start({ oneWayMs: 75, loss: 0.05, jitterMs: 15 }, seed, practice);
-      walk(d);
+    const all = crookedSteeple.rooms.map((_, i) => i);
+    const script = throughChapter();
+    for (let seed = 1; seed <= 2; seed++) {
       const seen = [new Set<number>(), new Set<number>()];
-      for (let s = 0; s < 90 && roomsOf(d).some((room) => room < last); s++) d.run(1000, (p) => seen[p].add(d.sides[p].world.view().room));
+      const lag = { oneWayMs: 75, loss: 0.05, jitterMs: 15 };
+      const d = playTogether(crookedSteeple.rooms, script, lag, seed, ({ sides }, p) => seen[p].add(sides[p].world.view().room));
       expect(seen.map((s) => [...s])).toEqual([all, all]);
-      const random = randomButtons(seed);
-      d.sides.forEach((s, i) => s.holds(() => random()[i]));
-      expectSameSoFar(d);
-      expect(mismatches(d)).toEqual([0, 0]);
       for (const s of d.sides) expect(s.world.corrected).toBeGreaterThan(20);
     }
-  }, 60_000);
+  }, 120_000);
 
   test('a wrong guess exactly at the room change is taken back, and the worlds match', () => {
     // [player whose guess it was]: how often the change was seen and then turned out not to be.

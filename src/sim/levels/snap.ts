@@ -21,6 +21,11 @@ export const snap: Room = {
   fallY: -8,
   ghosts: [],
   cracked: [],
-  bubbles: [],
+  bubbles: [
+    { who: 0, words: 'snapStart', when: 'start' },
+    { who: 1, words: 'snapGallery', when: { inside: box(-5, -3.6, 2.6, 4.6) } },
+    { who: 0, words: 'snapChained', when: { inside: box(3.4, 5.2, 0.9, 3) } },
+    { who: 1, words: 'snapStairs', when: { inside: box(5.2, 8.6, 1.8, 4) } },
+  ],
   hint: { x: 0, y: 0.9 },
 };
