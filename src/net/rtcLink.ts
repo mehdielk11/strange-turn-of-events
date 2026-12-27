@@ -131,7 +131,7 @@ export class RtcLink implements Link {
       const now = performance.now();
       if (m.run === this.lastHello.run && now - this.lastHello.at < T.HELLO_EVERY_MS) return;
       this.lastHello = { run: m.run, at: now };
-    } else if (m.data.length > T.MAX_STATE_BYTES) {
+    } else if (m.t === 'state' && m.data.length > T.MAX_STATE_BYTES) {
       throw new Error(`A world of ${m.data.length} bytes is too large to send`);
     }
     for (const part of split(encode(m))) this.sendBytes(this.sure, part);

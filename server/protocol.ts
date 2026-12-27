@@ -3,8 +3,8 @@
  * file imports nothing and uses nothing that only one of them has.
  */
 
-/** Goes up when these messages change. The browser makes it part of the `version` it joins with. */
-export const PROTOCOL = 4;
+/** Goes up when these messages, or those between the two browsers, change. The browser makes it part of the `version` it joins with. */
+export const PROTOCOL = 5;
 
 export type ToServer =
   /**

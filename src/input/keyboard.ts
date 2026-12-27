@@ -38,6 +38,8 @@ export const OWN: Keys = {
   KeyF: both(Btn.Skill),
   ShiftLeft: both(Btn.Grab),
   ShiftRight: both(Btn.Grab),
+  // Pressing Shift five times brings up a question of Windows.
+  KeyC: both(Btn.Grab),
   Backspace: both(Btn.Reset),
 };
 
@@ -49,9 +51,12 @@ export class Keyboard {
   private readonly tapped: [Buttons, Buttons] = [0, 0];
   private readonly listening = new AbortController();
   private readonly keys: Keys;
+  private readonly acts: Record<string, () => void>;
 
-  constructor(target: Window, keys = SHARED) {
+  /** `acts` are keys that press no button, but do something each time they go down. */
+  constructor(target: Window, keys = SHARED, acts: Record<string, () => void> = {}) {
     this.keys = keys;
+    this.acts = acts;
     const { signal } = this.listening;
     target.addEventListener('keydown', (e) => this.press(e), { signal });
     target.addEventListener(
@@ -87,6 +92,12 @@ export class Keyboard {
   private press(e: KeyboardEvent): void {
     this.checkShift(e);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const act = this.acts[e.code];
+    if (act) {
+      e.preventDefault();
+      if (!e.repeat) act();
+      return;
+    }
     const isSpace = e.code === 'Space';
     // Space must still press a button that has the focus.
     if (isSpace && (e.target as Partial<Element> | null)?.closest?.('button, a')) return;

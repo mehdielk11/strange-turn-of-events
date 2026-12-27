@@ -69,6 +69,10 @@ export type WorldView = {
   finished: boolean;
   /** The tick at which that was; null if it is not so. */
   finishedAt: number | null;
+  /** How often both were brought back in this room, by a fall or a reset. */
+  fails: number;
+  /** The tick of the last time; null if there was none. */
+  failedAt: number | null;
   /** For each ghost platform, whether it is solid. */
   ghosts: boolean[];
   /** For each cracked floor, how far it has cracked under Heavy, from 0 to 1, or `BROKEN`. */
@@ -121,6 +125,9 @@ type State = {
   /** Steps in this room. */
   since: number;
   finishedAt: number | null;
+  /** Falls and resets in this room, and the tick of the last. */
+  fails: number;
+  failedAt: number | null;
   heroes: [HeroState, HeroState];
   /** Whether the chain is there. */
   chained: boolean;
@@ -209,7 +216,7 @@ const isBell = (v: unknown, has: boolean): boolean =>
  * partner, who may send anything.
  */
 function isState(v: unknown, rooms: Room[], cornersIn: number[]): v is State {
-  const { tick, room: n, since, finishedAt, heroes, chained, bends, active, solid, cracks, bell, safe, safeTicks, resetTicks, exitTicks } =
+  const { tick, room: n, since, finishedAt, fails, failedAt, heroes, chained, bends, active, solid, cracks, bell, safe, safeTicks, resetTicks, exitTicks } =
     Object(v) as Partial<State>;
   const { at, chained: safeChained, bends: safeBends, solid: safeSolid } = Object(safe) as Partial<Place>;
   if (!Number.isInteger(n) || !(n! in rooms)) return false;
@@ -217,8 +224,8 @@ function isState(v: unknown, rooms: Room[], cornersIn: number[]): v is State {
   const corners = cornersIn[n!];
   const props = propsOf(room).length;
   return (
-    [tick, since, safeTicks, resetTicks, exitTicks].every(Number.isFinite) &&
-    (finishedAt === null || Number.isFinite(finishedAt)) &&
+    [tick, since, fails, safeTicks, resetTicks, exitTicks].every(Number.isFinite) &&
+    [finishedAt, failedAt].every((at) => at === null || Number.isFinite(at)) &&
     areFlags(active, corners) &&
     areFlags(solid, props) &&
     areNumbers(cracks, room.cracked.length) &&
@@ -308,8 +315,11 @@ export class SimWorld {
     this.switchProps(from);
     const grounded: [boolean, boolean] = [this.grounded(this.body(0)), this.grounded(this.body(1))];
     const back = this.placeToReturnTo(from, grounded);
-    if (back) this.putAt(back);
-    else this.setVelocities(buttons, from, grounded);
+    if (back) {
+      this.putAt(back);
+      state.fails++;
+      state.failedAt = state.tick;
+    } else this.setVelocities(buttons, from, grounded);
     this.physics.step();
     if (!state.chained) this.snapOn(this.places());
     else if (!back) state.bends = this.bend(state.bends, from, this.places());
@@ -351,7 +361,7 @@ export class SimWorld {
 
   view(): WorldView {
     const at = this.places();
-    const { tick, room, since, finishedAt, solid, cracks, bell } = this.state;
+    const { tick, room, since, finishedAt, fails, failedAt, solid, cracks, bell } = this.state;
     const { ghosts } = this.room;
     return {
       tick,
@@ -363,6 +373,8 @@ export class SimWorld {
       since,
       finished: finishedAt !== null,
       finishedAt,
+      fails,
+      failedAt,
       ghosts: ghosts.map((_, g) => solid[g]),
       cracked: cracks.map((steps, f) => (solid[ghosts.length + f] ? steps / T.CRACK_TICKS : BROKEN)),
       bell: bell && { angle: bell.angle, rung: bell.rung },
@@ -391,6 +403,8 @@ export class SimWorld {
       room,
       since: 0,
       finishedAt: null,
+      fails: 0,
+      failedAt: null,
       heroes: [newHeroState(), newHeroState()],
       chained,
       bends: [],

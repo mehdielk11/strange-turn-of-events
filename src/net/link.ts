@@ -8,6 +8,16 @@ export interface Link {
   close(): void;
 }
 
+export const EMOTES = ['cheer', 'sorry', 'laugh', 'panic'] as const;
+export type Emote = (typeof EMOTES)[number];
+/** What players tell each other without words. It never reaches the simulation. */
+export type PlayerSignal =
+  /** A place in a room, in metres. */
+  | { kind: 'point'; at: { room: number; x: number; y: number } }
+  /** `at` is the tick on which GO falls. */
+  | { kind: 'count'; at: number }
+  | { kind: Emote };
+
 /** `run` names one shared start from tick 0; messages of other runs are left over from before a restart. */
 export type Message =
   /** `room` is where the sender would begin: the run does at the lower of the two. It is the same in all hellos of a run. */
@@ -27,7 +37,11 @@ export type Message =
    * `heard` is the latest `turn` of the receiver that the sender knows of. Until `known`, the sender does not know
    * whether its own has arrived, and wants an answer.
    */
-  | { t: 'pause'; run: number; turn: number; heard: number; known: boolean };
+  | { t: 'pause'; run: number; turn: number; heard: number; known: boolean }
+  | ({ t: 'signal'; run: number } & PlayerSignal);
+
+/** No place in any room is this many metres away. */
+const FAR = 1e6;
 
 const ALL_BUTTONS = Object.values(Btn).reduce((all, bit) => all | bit, 0);
 
@@ -37,7 +51,7 @@ const isCount = (n: unknown, max = 2 ** 52): n is number => Number.isInteger(n) 
 /** Whether something that came over a link has the form of a message. */
 export function isMessage(m: unknown): m is Message {
   if (typeof m !== 'object' || m === null) return false;
-  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known } = m as Record<string, unknown>;
+  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known, kind, at } = m as Record<string, unknown>;
   if (!isCount(run)) return false;
   switch (t) {
     case 'hello':
@@ -60,9 +74,18 @@ export function isMessage(m: unknown): m is Message {
       return isCount(tick) && data instanceof Uint8Array;
     case 'pause':
       return isCount(turn, 0xffff_ffff) && isCount(heard, 0xffff_ffff) && typeof known === 'boolean';
+    case 'signal':
+      if (kind === 'point') return isPlace(at);
+      if (kind === 'count') return isCount(at, 0xffff_ffff);
+      return EMOTES.includes(kind as Emote) && at === undefined;
     default:
       return false;
   }
+}
+
+function isPlace(at: unknown): boolean {
+  const { room, x, y } = Object(at) as Record<string, unknown>;
+  return isCount(room, MAX_ROOM) && [x, y].every((n) => Number.isFinite(n) && Math.abs(n as number) <= FAR);
 }
 
 /** Makes what is sent through it late and partly lost, like a bad connection. Incoming messages pass straight through. */

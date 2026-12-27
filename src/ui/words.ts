@@ -109,15 +109,37 @@ export const game = {
 /** What the heroes say, by the keys that the rooms use. Under ten words each. */
 export const bubbles: Readonly<Record<string, string>> = {};
 
-/** What each key does. `game` has them all; a player is shown the own ones only. */
-export function keysOf(hero: Hero): { keys: string[]; does: string }[] {
+/** `pad` is what does the same on a gamepad, if there is anything. */
+export type Control = { keys: string[]; pad?: string; does: string };
+
+/** What each key does in play. Without a hero, for both. */
+export function keysOf(hero: Hero | null): Control[] {
   return [
-    { keys: ['A', 'D', '←', '→'], does: 'move' },
-    { keys: ['Space', 'W', '↑'], does: 'jump' },
-    { keys: ['S'], does: 'hold to brace' },
-    { keys: ['E'], does: 'tug, or hold to climb' },
-    { keys: ['Shift'], does: 'hold on to a wall' },
-    { keys: ['F'], does: hero === 0 ? 'hold to glow' : 'hold to be heavy' },
+    { keys: ['A', 'D', '←', '→'], pad: 'Left stick', does: 'move' },
+    { keys: ['Space', 'W', '↑'], pad: 'A', does: 'jump' },
+    { keys: ['S'], pad: 'Left trigger', does: 'hold to brace' },
+    { keys: ['E'], pad: 'X', does: 'tug, or hold to climb' },
+    { keys: ['C', 'Shift'], pad: 'Right trigger', does: 'hold on to a wall' },
+    { keys: ['F'], pad: 'B', does: hero === null ? 'hold to glow, or be heavy' : hero === 0 ? 'hold to glow' : 'hold to be heavy' },
     { keys: ['Backspace'], does: 'both hold to start again' },
   ];
 }
+
+/** What tells the friend something without a microphone. */
+export const signalKeys: Control[] = [
+  { keys: ['Q'], pad: 'Y', does: 'point, also with the mouse' },
+  { keys: ['R'], pad: 'Up', does: 'count: 3, 2, 1, GO!' },
+  { keys: ['1'], does: 'cheer' },
+  { keys: ['2'], does: 'sorry' },
+  { keys: ['3'], does: 'laugh' },
+  { keys: ['4'], does: 'panic' },
+];
+export const moreKeys: Control = { keys: ['Tab'], does: 'hold to see all keys' };
+
+export const controls = {
+  title: 'Controls',
+  keyboard: 'Keyboard',
+  gamepad: 'Gamepad',
+  play: 'Move together',
+  talk: 'Talk without a microphone',
+};

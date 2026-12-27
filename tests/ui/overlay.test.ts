@@ -74,3 +74,21 @@ test('when the card changes, the focus stays on the same button or goes to the p
   overlay.show(null);
   expect(focused(overlay)).toBeNull();
 });
+
+test('the controls are shown while nothing else is to be said, and give way to a card', () => {
+  const overlay = new Overlay(1, { again: () => {}, leave: () => {} });
+  const seen = (): string => fake(overlay.stage).seen;
+  overlay.showControls(true);
+  expect(seen()).toContain('hold to be heavy');
+  expect(seen()).toContain('Right trigger');
+  overlay.showControls(false);
+  expect(seen()).toBe('');
+  overlay.show({ kind: 'notFocused' });
+  overlay.showControls(true);
+  expect(seen()).toContain('point');
+  // Tab is needed to get to its buttons.
+  overlay.show({ kind: 'waiting' });
+  expect(seen()).toBe('Waiting for your friend Back to start');
+  overlay.showControls(true);
+  expect(seen()).toBe('Waiting for your friend Back to start');
+});

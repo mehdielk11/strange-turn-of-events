@@ -1,4 +1,5 @@
 import type { Pause } from '../net/session';
+import { controls } from './controls';
 import { announce, button as makeButton, el, setText } from './dom';
 import * as words from './words';
 
@@ -43,6 +44,8 @@ export class Overlay {
   readonly stage = el('div', { className: 'stage', tabIndex: -1, ariaLabel: words.TITLE, role: 'group' });
   private readonly slow = el('span', { className: 'slow', hidden: true });
   private readonly card = el('div', { className: 'card', hidden: true });
+  /** All that can be pressed, while Tab is held. */
+  private readonly help: HTMLElement;
   private readonly big = el('p', { className: 'count' });
   /** Those made for the card, which may not have all of them. */
   private buttons: HTMLButtonElement[] = [];
@@ -56,8 +59,9 @@ export class Overlay {
     icon.innerHTML = SLOW_ICON;
     this.slow.append(icon, words.game.slow);
     const you = el('b', { className: words.HEROES[hero].toLowerCase() }, words.game.you(hero));
-    const keys = words.keysOf(hero).map(({ keys, does }) => el('li', {}, ...keys.map((key) => el('kbd', {}, key)), ` ${does}`));
-    this.stage.append(this.card);
+    this.help = el('div', { className: 'card help', hidden: true }, controls(hero));
+    const keys = [...words.keysOf(hero), words.moreKeys].map(({ keys, does }) => el('li', {}, ...keys.map((key) => el('kbd', {}, key)), ` ${does}`));
+    this.stage.append(this.card, this.help);
     this.root = el('div', { className: 'game' }, el('header', {}, you, this.slow), this.stage, el('ul', { className: 'keys' }, ...keys));
   }
 
@@ -65,6 +69,16 @@ export class Overlay {
     if (this.slow.hidden !== slow) return;
     this.slow.hidden = !slow;
     if (slow) announce(words.game.slow);
+  }
+
+  /** Whether there is something on the card to press. */
+  get hasButtons(): boolean {
+    return !this.card.hidden && this.buttons.some((b) => this.card.contains(b));
+  }
+
+  /** The keys and the gamepad, unless something else has to be said. */
+  showControls(shown: boolean): void {
+    this.help.hidden = !shown || this.hasButtons;
   }
 
   /** Call every frame. */
@@ -84,6 +98,7 @@ export class Overlay {
     card.hidden = notice === null;
     card.className = `card ${notice?.kind ?? ''}`;
     card.replaceChildren(...this.contents(notice));
+    if (this.hasButtons) this.help.hidden = true;
     // Nor on another button, which the next Space would press.
     if (focused !== null) (this.buttons.find((b) => card.contains(b) && b.textContent === focused) ?? this.stage).focus();
   }

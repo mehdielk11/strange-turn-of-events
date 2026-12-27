@@ -1,5 +1,5 @@
 import { afterEach, expect } from 'vitest';
-import { LagLink, type Link, type Message } from '../../src/net/link';
+import { LagLink, type Link, type Message, type PlayerSignal } from '../../src/net/link';
 import { Session } from '../../src/net/session';
 import type { Buttons } from '../../src/sim/buttons';
 import { greyRoom } from '../../src/sim/levels/grey';
@@ -67,13 +67,22 @@ export class Side {
   mostTicksInFrame = 0;
   /** Told of each correction, as `Session` does. */
   onCorrected: (was: WorldView, is: WorldView) => void = () => {};
+  /** Told of each signal of the partner, as `Session` does. */
+  onSignal: (s: PlayerSignal) => void = () => {};
   private press: (tick: number) => Buttons;
 
   constructor(duel: Duel, player: 0 | 1, wire: Link, now: () => number, seed: number) {
     this.world = new WatchedWorld(duel.rooms, duel.starts[player]);
     this.link = new LagLink(wire, now, seed);
     Object.assign(this.link, duel.lag);
-    this.session = new Session({ world: this.world, link: this.link, player, now, corrected: (was, is) => this.onCorrected(was, is) });
+    this.session = new Session({
+      world: this.world,
+      link: this.link,
+      player,
+      now,
+      corrected: (was, is) => this.onCorrected(was, is),
+      signalled: (s) => this.onSignal(s),
+    });
     // Each side starts its frames at its own moment, as two windows do.
     this.nextFrameAt = duel.ms + (player + 1) * 5;
     const random = randomButtons(seed * 2 + 1, ALL);
