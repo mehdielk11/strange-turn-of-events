@@ -383,7 +383,7 @@ const recipes = {
     kinds: 4,
     make(s, kind) {
       s.glide(300, [620, 760, 520, 900][kind], 0.7, 0.07);
-      s.strikes(hz([74, 77, 69, 81][kind]), TINE, 0.6, 0.05);
+      s.strikes(hz([74, 77, 69, 81][kind]), TINE.map(([times, l, fades]) => [times, l, fades * 0.6] as const), 0.6, 0.05);
     },
   },
 

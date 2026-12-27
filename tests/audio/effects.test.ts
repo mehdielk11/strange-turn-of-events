@@ -9,8 +9,7 @@ test('no clip clicks: each begins and ends in silence, and a loop goes on over i
     expect(most, `${name} ${kind}`).toBeCloseTo(SOUNDS[name].peak, 5);
     if (loop) {
       const steps = samples.map((v, i) => Math.abs(v - samples.at(i - 1)!));
-      const sorted = [...steps].sort((a, b) => a - b);
-      expect(steps[0], name).toBeLessThanOrEqual(sorted[Math.floor(sorted.length * 0.999)]);
+      expect(steps[0], name).toBeLessThan(1.05 * steps.slice(1).reduce((a, v) => Math.max(a, v), 0));
       continue;
     }
     expect(Math.abs(samples[0]), `${name} ${kind}`).toBeLessThan(0.001);

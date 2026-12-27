@@ -34,6 +34,15 @@ export type Play = {
 /** Ears hear steps of loudness, not of pressure. */
 const gainOf = (volume: number): number => volume * volume;
 
+/** What a sound goes through. Making one takes longer than anything else here, so they are used again. */
+type Channel = {
+  bus: 'effects' | 'music';
+  gain: GainNode;
+  panner: StereoPannerNode;
+  /** When what it was last used for has died away. */
+  free: number;
+};
+
 /** A sound that is playing. */
 export class Voice {
   /** What was last set: gain, rate and pan. */
@@ -41,8 +50,7 @@ export class Voice {
 
   constructor(
     private readonly source: AudioBufferSourceNode,
-    private readonly gain: GainNode,
-    private readonly panner: StereoPannerNode,
+    private readonly channel: Channel,
     /** When it is over; endless for a loop. */
     readonly ends: number,
     readonly rank: number,
@@ -53,16 +61,18 @@ export class Voice {
     const { last } = this;
     if (Math.abs(gain - last[0]) < 0.01 && Math.abs(rate - last[1]) < 0.01 && Math.abs(pan - last[2]) < 0.03 && (gain > 0 || last[0] === 0)) return;
     this.last = [gain, rate, pan];
-    this.gain.gain.setTargetAtTime(gain, at, 0.05);
+    const { channel } = this;
+    channel.gain.gain.setTargetAtTime(gain, at, 0.05);
     this.source.playbackRate.setTargetAtTime(rate, at, 0.08);
-    this.panner.pan.setTargetAtTime(pan, at, 0.08);
+    channel.panner.pan.setTargetAtTime(pan, at, 0.08);
   }
 
   cut(at: number, over = CUT): void {
-    const { gain } = this.gain;
+    const { gain } = this.channel.gain;
     gain.cancelScheduledValues(at);
     gain.setTargetAtTime(0, at, over);
     this.source.stop(at + over * 7);
+    this.channel.free = at + over * 7;
   }
 }
 
@@ -73,6 +83,7 @@ export class Engine {
   private readonly all: GainNode;
   private readonly buffers = new Map<Clip, AudioBuffer>();
   private voices: Voice[] = [];
+  private readonly channels: Channel[] = [];
   private volumes: Volumes = { music: 1, effects: 1, muted: false };
   private quiet = false;
 
@@ -136,14 +147,30 @@ export class Engine {
     if (this.playing >= MOST_VOICES && !this.makeRoom(rank)) return null;
     const { context } = this;
     const source = new AudioBufferSourceNode(context, { buffer: this.bufferOf(clip), loop: clip.loop, playbackRate: rate });
-    const level = new GainNode(context, { gain: clip.loop ? 0 : gain });
-    const panner = new StereoPannerNode(context, { pan });
-    source.connect(level).connect(panner).connect(this.buses[bus]);
+    const channel = this.channelFor(bus);
+    channel.gain.gain.value = clip.loop ? 0 : gain;
+    channel.panner.pan.value = pan;
+    channel.free = clip.loop ? Infinity : at + secondsOf(clip) / rate;
+    source.connect(channel.gain);
     source.start(at);
-    const voice = new Voice(source, level, panner, clip.loop ? Infinity : at + secondsOf(clip) / rate, rank);
+    const voice = new Voice(source, channel, channel.free, rank);
     if (clip.loop) voice.set(gain, rate, pan, at);
     this.voices.push(voice);
     return voice;
+  }
+
+  private channelFor(bus: Channel['bus']): Channel {
+    const { context, channels, now } = this;
+    // A little later, as what is handed over is played in blocks.
+    let channel = channels.find((c) => c.bus === bus && c.free < now - 0.02);
+    if (!channel) {
+      channel = { bus, gain: context.createGain(), panner: context.createStereoPanner(), free: 0 };
+      channel.gain.connect(channel.panner).connect(this.buses[bus]);
+      channels.push(channel);
+    }
+    channel.gain.gain.cancelScheduledValues(0);
+    channel.panner.pan.cancelScheduledValues(0);
+    return channel;
   }
 
   /** Ends a loop. */
