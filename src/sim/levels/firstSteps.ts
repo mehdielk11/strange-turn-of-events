@@ -1,40 +1,41 @@
-import { box, FLOOR_DEPTH, type Room } from '../room';
+import { box, type Room } from '../room';
+import { rubble } from './shapes';
 
-const DEEP = -FLOOR_DEPTH - 5;
+const DEEP = -14;
 const CEILING = 7;
 
-/** A stair with two pieces missing. Walls hang down into the gaps, so nobody jumps over: one braces, the other swings. */
+/**
+ * A stair with two pieces missing. At each gap a block shows where to stand: from all of it the chain is long enough. Walls
+ * hang down into the gaps, so nobody jumps over: one braces, the other swings.
+ */
 export const firstSteps: Room = {
   name: 'First Steps',
   boxes: [
-    box(-7, -6, DEEP, CEILING), // left wall
-    box(-6, -5, DEEP, 0), // floor
-    box(-5, 0, -0.5, 0), // first edge: room to swing under it
-    box(1, 1.4, -0.8, CEILING), // first hanging wall
-    // Whoever hangs on a long chain comes up on the lowest step, on a short one further up.
-    box(2.4, 3.1, DEEP, -4.2),
-    box(3.1, 3.8, DEEP, -3),
-    box(3.8, 5, DEEP, -1.8),
-    box(5, 6.2, DEEP, -0.6),
-    box(6.2, 7.2, DEEP, 0.6), // floor
-    box(7.2, 11.8, 0.1, 0.6), // second edge
-    box(12.8, 13.2, -0.2, CEILING), // second hanging wall
-    // Higher up than the first stairs: from right at the edge the chain is too long.
-    box(14.4, 15.1, DEEP, -2.8),
-    box(15.1, 15.8, DEEP, -1.6),
-    box(15.8, 17, DEEP, -0.4),
-    box(17, 18.2, DEEP, 0.8),
-    box(18.2, 21, DEEP, 2),
-    box(21, 22, DEEP, CEILING), // right wall
+    box(-7.5, -6.5, DEEP, CEILING), // left wall
+    box(-6.5, -3.5, DEEP, 0), // floor
+    box(-3.5, -1.5, -0.5, 0), // the same, with room to swing under it
+    // Both jump up on it. A partner who does nothing stays below, and there the chain is too short.
+    box(-1.5, 0, 0.7, 1.2), // first block
+    box(1, 1.4, 0.4, CEILING), // first hanging wall
+    ...rubble(2, -4, 1, 9, DEEP),
+    box(3.8, 3.9, DEEP, 0.5), // island in the middle
+    box(3.9, 5.4, 0, 0.5),
+    box(5.4, 6.9, 1.2, 1.7), // second block
+    box(7.9, 8.3, 0.9, CEILING), // second hanging wall
+    ...rubble(8.9, -3.5, 1, 9, DEEP),
+    box(10.7, 11.9, DEEP, 1), // stairs to the way out
+    box(11.9, 13.1, DEEP, 2.1),
+    box(13.1, 16.6, DEEP, 3.2),
+    box(16.6, 17.6, DEEP, CEILING), // right wall
   ],
   spawns: [
+    { x: -5, y: 0.5 },
     { x: -4, y: 0.5 },
-    { x: -3, y: 0.5 },
   ],
-  exit: box(19, 20.8, 2, 3.5),
-  fallY: -10.5,
+  exit: box(14.3, 16.3, 3.2, 4.7),
+  fallY: -10,
   ghosts: [],
   cracked: [],
   bubbles: [],
-  hint: { x: 0, y: 0.4 },
+  hint: { x: -0.7, y: 1.2 },
 };

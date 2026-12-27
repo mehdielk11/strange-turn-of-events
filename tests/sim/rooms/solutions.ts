@@ -4,7 +4,7 @@ import { ghostStairs } from '../../../src/sim/levels/ghostStairs';
 import { rottenFloors } from '../../../src/sim/levels/rottenFloors';
 import { snap } from '../../../src/sim/levels/snap';
 import type { Room } from '../../../src/sim/room';
-import { asFarAsItGoes, brace, climb, glow, heavy, jump, on, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair } from '../steps';
+import { asFarAsItGoes, brace, climb, glow, heavy, jump, on, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Step } from '../steps';
 
 /** How each room of the chapter is solved, in words. `record` makes of it what is pressed. */
 
@@ -28,51 +28,47 @@ const theSnap = (): Leg[] => [
 /** Whoever does which: the same legs, and those with the heroes in each other's place. */
 const eitherWay = (...legs: Leg[]): Leg[] => legs.flatMap((leg) => [swapped(leg), leg]);
 
-/** Anywhere on these steps. */
-const onStair = (stair: Stair): Spot => {
-  const xs = stair.map(([x]) => x);
-  return on(Math.min(...xs) - 0.7, Math.max(...xs) + 0.7, stair[0][1], stair[stair.length - 1][1]);
-};
+/** The other side of a gap: where its slope begins, on which side that is, and the floor that the slope leads up to. */
+type Far = { from: number; way: -1 | 1; lowest: number; x: number; y: number };
+/** Anywhere on it. */
+const onFar = ({ from, way, lowest, x, y }: Far): Spot => on(Math.min(from - way * 0.3, x + way * 0.8), Math.max(from - way * 0.3, x + way * 0.8), lowest, y);
+const up = ({ x, y }: Far, by = 0): Act => upStairs([[x + by, y]]);
 
-/** The second one across: off the edge into the arms of who stands on the stairs already, and up the chain. */
-const follow = (stair: Stair, way: -1 | 1, off: Act = runOff(way)): Leg['steps'] => [
-  [wait, asFarAsItGoes(upStairs(stair))],
+/** The second one across: off the edge into the arms of who stands on the slope already, and up the chain. */
+const follow = (far: Far, off: Act): Leg['steps'] => [
+  [wait, asFarAsItGoes(up(far))],
   [wait, brace],
   [off, brace],
-  [climb(stair[0][1]), brace],
-  [upStairs(stair), wait],
+  [climb(far.lowest), brace],
+  [up(far), wait],
 ];
 
-/** A gap from `edge` to a stair. Wren braces `back` from the edge, Bodkin swings; then he holds and she comes after. */
-const across = (name: string, near: Spot, edge: number, back: number, stair: Stair): Leg[] =>
+/** Both up on a block at `edge`, with the top at `top`. */
+const onBlock = (edge: number, top: number): Step => [upStairs([[edge - 0.8, top]]), upStairs([[edge - 0.5, top]])];
+
+/** A gap beside a block. Wren braces, Bodkin swings; then he holds and she comes after. Or the other way round. */
+const across = (name: string, near: Spot, edge: number, far: Far): Leg[] =>
   eitherWay(
     {
       name,
       from: [near, near],
-      steps: [
-        [walk(edge - back), walk(edge - 0.6)],
-        [brace, runOff(1)],
-        [brace, swing(stair)],
-        ...follow(stair, 1),
-      ],
+      steps: [onBlock(edge, near.top), [brace, runOff(1)], [brace, swing(far.from)], ...follow(far, runOff(1))],
     },
-    { name: `${name}: the other follows`, from: [near, onStair(stair)], steps: follow(stair, 1) },
+    { name: `${name}: the other follows`, from: [near, onFar(far)], steps: follow(far, runOff(1)) },
   );
+/** From the slope to the floor above it. */
+const upSlope = (name: string, far: Far): Leg => ({ name, from: [onFar(far), onFar(far)], steps: [[up(far), up(far, 0.4)]] });
 
-const firstStair: Stair = [[2.75, -4.2], [3.45, -3], [4.4, -1.8]];
-const secondStair: Stair = [[14.75, -2.8], [15.45, -1.6], [16.4, -0.4]];
+const island: Far = { from: 2, way: 1, lowest: -4, x: 4.4, y: 0.5 };
+const stairs: Far = { from: 8.9, way: 1, lowest: -3.5, x: 11.1, y: 1 };
 const steps = (): Leg[] => [
-  ...across('the first gap', on(-6, 0.3, 0), 0, 0.6, firstStair),
-  {
-    name: 'up the first stairs',
-    from: [onStair(firstStair), onStair(firstStair)],
-    steps: [[upStairs([...firstStair, [5.6, -0.6], [6.8, 0.6]]), upStairs([...firstStair, [5.6, -0.6], [6.8, 0.6]])]],
-  },
-  ...across('the second gap', on(6.1, 12.1, 0.6), 11.8, 1.1, secondStair),
+  ...across('the first gap', on(-6.6, 0.3, 0, 1.2), 0, island),
+  upSlope('up the island', island),
+  ...across('the second gap', on(3.7, 7.2, 0.5, 1.7), 6.9, stairs),
   {
     name: 'to the way out',
-    from: [onStair(secondStair), onStair(secondStair)],
-    steps: [[upStairs([...secondStair, [17.6, 0.8], [19.6, 2]]), upStairs([...secondStair, [17.6, 0.8], [19.6, 2]])], [stay, stay]],
+    from: [on(8.6, 16.6, -3.5, 3.2), on(8.6, 16.6, -3.5, 3.2)],
+    steps: [[upStairs([[11.1, 1], [12.5, 2.1], [15, 3.2]]), upStairs([[11.4, 1], [12.6, 2.1], [15.6, 3.2]])], [stay, stay]],
   },
 ];
 
@@ -81,10 +77,10 @@ const smash: Act = until(heavy(), (me) => !me.grounded);
 /** Off the edge at the hole, wherever on the floor that is. */
 const intoHole = (x: number): Act => until(walk(x), (me) => !me.grounded);
 
-const cellar = on(-1.8, 8.2, -2.8);
-const upper = on(10.2, 20.2, -3.6);
-const sideStair: Stair = [[8.35, -7], [9.05, -5.8], [9.9, -4.6]];
-const lastStair: Stair = [[13.45, -7.8], [12.75, -6.6], [11.4, -5.4]];
+const cellar = on(-1.8, 6, -4, -2.8);
+const upper = on(8.7, 15.6, -2.3, -1.1);
+const slope: Far = { from: 6, way: 1, lowest: -8, x: 8.2, y: -3.5 };
+const cave: Far = { from: 12.3, way: -1, lowest: -5.6, x: 11.2, y: -4.1 };
 const floors = (): Leg[] => [
   {
     name: 'down into the cellar',
@@ -99,31 +95,33 @@ const floors = (): Leg[] => [
     name: 'through the cellar floor',
     from: [cellar, cellar],
     steps: [
-      [walk(6.2), walk(4.4)],
+      [upStairs([[3.3, -2.8]]), upStairs([[3.3, -2.8]])],
+      [brace, walk(5)],
       [brace, smash],
-      [brace, swing(sideStair)],
-      ...follow(sideStair, 1, intoHole(4.4)),
+      [brace, swing(slope.from)],
+      ...follow(slope, intoHole(5)),
     ],
   },
-  { name: 'through the cellar floor: Wren follows', from: [cellar, onStair(sideStair)], steps: follow(sideStair, 1, intoHole(4.4)) },
-  { name: 'up again', from: [onStair(sideStair), onStair(sideStair)], steps: [[upStairs([...sideStair, [11.4, -3.6]]), upStairs([...sideStair, [11, -3.6]])]] },
+  { name: 'through the cellar floor: Wren follows', from: [cellar, onFar(slope)], steps: follow(slope, intoHole(5)) },
+  { name: 'up again', from: [on(5.7, 8.9, -8, -3.5), on(5.7, 8.9, -8, -3.5)], steps: [[upStairs([[8.2, -3.5], [10.2, -2.3]]), upStairs([[8.4, -3.5], [10.6, -2.3]])]] },
   {
-    name: 'through two floors',
+    name: 'down the shaft',
     from: [upper, upper],
     steps: [
-      [walk(15.6), walk(17.6)],
+      [upStairs([[12.9, -1.1]]), upStairs([[12.9, -1.1]])],
+      [brace, walk(14.6)],
       [brace, smash],
-      [brace, until(heavy(), (me) => me.pos.y < -5.7)],
-      [brace, swing(lastStair, -1)],
-      ...follow(lastStair, -1, intoHole(17.4)),
+      [brace, until(heavy(), (me) => me.pos.y < -2.6)],
+      [brace, swing(cave.from, -1)],
+      ...follow(cave, intoHole(14.6)),
     ],
   },
-  { name: 'through two floors: Wren follows', from: [upper, onStair(lastStair)], steps: follow(lastStair, -1, intoHole(17.4)) },
-  { name: 'to the way out', from: [onStair(lastStair), onStair(lastStair)], steps: [[upStairs(lastStair), upStairs(lastStair)], [stay, stay]] },
+  { name: 'down the shaft: Wren follows', from: [upper, onFar(cave)], steps: follow(cave, intoHole(14.6)) },
+  { name: 'to the way out', from: [on(8.8, 12.6, -5.6, -4.1), on(8.8, 12.6, -5.6, -4.1)], steps: [[upStairs([[10, -4.1]]), upStairs([[10.4, -4.1]])], [stay, stay]] },
 ];
 
-const pitStair: Stair = [[8.35, -0.05], [9.05, 0.95], [10, 1.95]];
-const landing = on(9.2, 16, 1.95);
+const ledge: Far = { from: 6.9, way: 1, lowest: -1.55, x: 9, y: 1.95 };
+const landing = on(8.2, 16, 1.95);
 const ghosts = (): Leg[] => [
   {
     name: 'the first stairs',
@@ -137,19 +135,20 @@ const ghosts = (): Leg[] => [
   },
   {
     name: 'over the pit',
-    from: [on(-0.2, 5.8, 3.75), on(-0.2, 5.8, 3.75)],
+    from: [on(-0.2, 5.3, 3.75), on(-0.2, 5.3, 3.75)],
     steps: [
       [glow(walk(2)), walk(1.4)],
-      [glow(jump(5.2)), jump(4.9)],
+      [glow(jump(4.6)), jump(4.2)],
       [glow(wait), brace],
       [glow(runOff(1)), brace],
-      [glow(swing(pitStair)), brace],
+      [glow(swing(ledge.from)), brace],
       [glow(brace), brace],
       [glow(brace), runOff(1)],
-      [glow(brace), climb(-0.05)],
-      [upStairs(pitStair), upStairs(pitStair)],
+      [glow(brace), climb(ledge.lowest)],
+      [up(ledge), up(ledge, 0.4)],
     ],
   },
+  { name: 'up the slope', from: [onFar(ledge), onFar(ledge)], steps: [[up(ledge), up(ledge, 0.4)]] },
   {
     name: 'up without her',
     from: [landing, landing],

@@ -74,20 +74,24 @@ export const runOff = (way: -1 | 1): Act => (me, t) => ({ press: towards(way), d
 /** Holds on with the feet, once on the ground. */
 export const brace: Act = (me) => ({ press: Brace, done: me.bracing });
 
-/** Hangs on the chain and pumps, until standing on one of these steps, which begin on the side `way` of the edge. */
-export const swing = (stair: Stair, way: -1 | 1 = 1): Act => (me, t) => {
-  const isThere = ([x]: Stair[0]): boolean => (me.pos.x - x) * way > -0.65;
-  if (me.grounded && isThere(stair[0])) return { press: towards(way), done: true };
-  const isOver = stair.some((step) => isThere(step) && me.pos.y - 0.5 > step[1] - 0.1);
-  return { press: towards(isOver || t < 20 ? way : me.vel.x), done: false };
-};
+/** Hangs on the chain and pumps, until standing on the other side, which begins at `far` on the side `way`. */
+export function swing(far: number, way: -1 | 1 = 1): Act {
+  let stood = 0;
+  return (me, t) => {
+    const isOver = me.grounded && (me.pos.x - far) * way > -0.25;
+    stood = isOver && t > 0 ? stood + 1 : 0;
+    // Whoever hangs still has to begin somewhere.
+    return { press: towards(isOver || t < 20 || Math.abs(me.vel.x) < 0.05 ? way : me.vel.x), done: stood > 10 };
+  };
+}
 
-/** Goes up a stair with a jump for each step, to the last one. */
-export const upStairs = (stair: Stair): Act => (me, _, view) => {
+/** Goes up a stair, or a slope, with a jump for each step named, to the last one. */
+export const upStairs = (stair: Stair): Act => (me, t, view) => {
   const next = stair.find(([, y]) => me.pos.y - 0.5 < y - 0.1);
   if (!next) return walk(stair[stair.length - 1][0])(me, 0, view);
-  // Off the wall of the next step first, if the feet are not yet as high.
-  return { press: me.grounded || me.vel.y > 0 ? Jump | (me.grounded ? 0 : towards(next[0] - me.pos.x)) : steer(me, next[0]), done: false };
+  // Off the wall of the next step first, if the feet are not yet as high. Now and then the key is let go: a jump needs a new press.
+  const jumps = t % 10 === 0 ? 0 : Jump;
+  return { press: me.grounded || me.vel.y > 0 ? jumps | (me.grounded ? 0 : towards(next[0] - me.pos.x)) : steer(me, next[0]), done: false };
 };
 
 /** Does it until done or until the chain, or something else, has stopped it for a moment. */
