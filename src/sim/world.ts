@@ -53,6 +53,10 @@ export type HeroView = {
   grip: number;
   /** Wren's lantern is up. */
   glowing: boolean;
+  /** Steps since the last jump or hop off a wall: 0 in the step that it was, and no more than JUMP_SEEN_TICKS. */
+  sinceJump: number;
+  /** Steps until the next tug on the ground: TUG_WAIT_TICKS in the step that one was. */
+  tugWait: number;
 };
 export type WorldView = {
   tick: number;
@@ -65,6 +69,8 @@ export type WorldView = {
   room: number;
   /** Steps in this room. */
   since: number;
+  /** In this step both were put back to the start of the room, as both held Reset. */
+  restarted: boolean;
   /** Both have reached the exit of the last room. It stays so until both hold Reset, which begins the first room. */
   finished: boolean;
   /** The tick at which that was; null if it is not so. */
@@ -351,7 +357,7 @@ export class SimWorld {
 
   view(): WorldView {
     const at = this.places();
-    const { tick, room, since, finishedAt, solid, cracks, bell } = this.state;
+    const { tick, room, since, finishedAt, solid, cracks, bell, resetTicks } = this.state;
     const { ghosts } = this.room;
     return {
       tick,
@@ -361,6 +367,7 @@ export class SimWorld {
       chained: this.state.chained,
       room,
       since,
+      restarted: resetTicks === T.RESET_TICKS,
       finished: finishedAt !== null,
       finishedAt,
       ghosts: ghosts.map((_, g) => solid[g]),
@@ -504,7 +511,7 @@ export class SimWorld {
     const body = this.body(i);
     const { x, y } = body.translation();
     const v = body.linvel();
-    const { bracing, heavy, grabbing, grip, glowing } = this.state.heroes[i];
+    const { bracing, heavy, grabbing, grip, glowing, sinceJump, tugWait } = this.state.heroes[i];
     return {
       pos: { x, y },
       vel: { x: v.x, y: v.y },
@@ -514,6 +521,8 @@ export class SimWorld {
       grabbing,
       grip: grip / T.GRIP_TICKS,
       glowing,
+      sinceJump,
+      tugWait,
     };
   }
 

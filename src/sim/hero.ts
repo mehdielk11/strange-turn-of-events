@@ -10,6 +10,8 @@ export type HeroState = {
   /** Steps for which the last jump press is still remembered. */
   jumpBuffer: number;
   jumpHeld: boolean;
+  /** Steps since the last jump or hop, counted no further than JUMP_SEEN_TICKS. Only for whoever looks. */
+  sinceJump: number;
   tugHeld: boolean;
   /** Steps until the next tug on the ground. */
   tugWait: number;
@@ -49,6 +51,7 @@ export const newHeroState = (): HeroState => ({
   airTicks: T.COYOTE_TICKS + 1,
   jumpBuffer: 0,
   jumpHeld: false,
+  sinceJump: T.JUMP_SEEN_TICKS,
   tugHeld: false,
   tugWait: 0,
   slide: 0,
@@ -215,6 +218,7 @@ export function hangOn(hero: HeroState, buttons: Buttons, v: Vec, grounded: bool
 function jump(hero: HeroState, v: Vec): void {
   v.y = T.JUMP_SPEED;
   hero.jumpBuffer = 0;
+  hero.sinceJump = 0;
   hero.airTicks = T.COYOTE_TICKS + 1;
 }
 
@@ -224,6 +228,7 @@ function hopOff(hero: HeroState, buttons: Buttons, v: Vec): void {
   v.y = T.HOP_SPEED;
   v.x = direction === hero.wallSide ? 0 : -hero.wallSide * T.HOP_AWAY_SPEED;
   hero.jumpBuffer = 0;
+  hero.sinceJump = 0;
   hero.hopTicks = 0;
   hero.grabWait = T.GRAB_WAIT_TICKS;
   hero.grip = Math.max(0, hero.grip - T.HOP_GRIP_TICKS);
@@ -236,6 +241,7 @@ function pressesJump(hero: HeroState, buttons: Buttons): boolean {
   if (jump && !hero.jumpHeld) hero.jumpBuffer = T.JUMP_BUFFER_TICKS + 1;
   else if (hero.jumpBuffer > 0) hero.jumpBuffer--;
   hero.jumpHeld = jump;
+  hero.sinceJump = Math.min(hero.sinceJump + 1, T.JUMP_SEEN_TICKS);
   return hero.jumpBuffer > 0;
 }
 
