@@ -1,11 +1,11 @@
 import { expect } from 'vitest';
-import type { Buttons } from '../../../src/sim/buttons';
+import { Btn, type Buttons } from '../../../src/sim/buttons';
 import { solidBoxes, solidIn } from '../../../src/sim/props';
 import type { SimWorld } from '../../../src/sim/world';
 import { ALL, chainInside, chainLength, depth, randomButtons } from '../helpers';
 import { copyOf, make } from '../play';
 import type { Script } from '../search';
-import { follow, legAt, record, reset, type Played } from '../steps';
+import { follow, legAt, Pair, record, reset, where, type Leg, type Played } from '../steps';
 import type { Solution } from './solutions';
 
 /** What every room of the chapter has to pass. A test file for each room calls these. */
@@ -68,13 +68,14 @@ export function forgives(solution: Solution): void {
 }
 
 /**
- * Plays at random from 200 moments of the recording. Both then hold Reset, and the recorded way is there again. Whether
- * they could also go on from where they strayed to, this does not tell.
+ * Plays at random from 200 moments of the recording. Both then let go, and nothing else: within 6 s they must have come to
+ * rest where a part of the way begins, and get from there to the end, without ever holding Reset.
  */
 export function hasNoDeadEnds(solution: Solution): void {
   const { room, legs } = solution;
   const { script } = recordingOf(solution);
   const world = make(room);
+  const stuck: string[] = [];
   let next = 0;
   for (let n = 0; n < 200; n++) {
     const at = Math.floor((script.length * n) / 200);
@@ -83,13 +84,28 @@ export function hasNoDeadEnds(solution: Solution): void {
     const strayed = copyOf(world, room);
     const buttons = randomButtons(n + 1, ALL);
     for (let i = 60 + ((n * 97) % 400); i > 0; i--) strayed.step(buttons());
-    if (!strayed.view().finished) {
-      play(strayed, reset);
-      for (let i = 0; i < REST; i++) strayed.step([0, 0]);
-      follow(strayed, legs());
-    }
-    expect(strayed.view().finished, `state ${n}, from step ${at}`).toBe(true);
+    const why = strandedAt(strayed, legs());
+    if (why) stuck.push(`state ${n}, from step ${at}: ${why}`);
+    strayed.dispose();
   }
+  expect(stuck).toEqual([]);
+}
+
+const LET_GO = 360;
+const TO_THE_END = 5400;
+function strandedAt(world: SimWorld, legs: Leg[]): string | undefined {
+  const isAtRest = (): boolean => world.view().heroes.every(({ vel }) => Math.abs(vel.x) < 0.3);
+  for (let t = 0; !world.view().finished && !(isAtRest() && legAt(world.view(), legs)); t++) {
+    if (t === LET_GO) return `no way on from ${where(world.view())}`;
+    world.step([0, 0]);
+  }
+  const pair = new Pair(legs, world.view().tick);
+  for (let t = 0; !world.view().finished; t++) {
+    const buttons = pair.press(world.view());
+    if (t === TO_THE_END || (buttons[0] & buttons[1] & Btn.Reset) !== 0) return `not to the end: ${pair.trouble.join('; ')}`;
+    world.step(buttons);
+  }
+  return undefined;
 }
 
 /** On the recorded way and in random play from it. */

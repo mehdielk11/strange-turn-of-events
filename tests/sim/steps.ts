@@ -6,7 +6,7 @@ import type { Script } from './search';
 
 /** The words in which a solution is written: what each hero does, one thing after another, going by what they see. */
 
-const { Left, Right, Jump, Brace, Tug, Skill, Reset } = Btn;
+const { Left, Right, Jump, Brace, Tug, Skill, Grab, Reset } = Btn;
 
 /**
  * What a hero does. Asked in each step, `t` steps after it began, for the buttons to hold and whether it is done. What is
@@ -16,9 +16,11 @@ export type Act = (me: HeroView, t: number, view: WorldView) => { press: Buttons
 /** What Wren and Bodkin do at the same time. The next step begins once both are done. */
 export type Step = [wren: Act, bodkin: Act];
 
-/** Where a hero stands: between `left` and `right`, with the feet at `y`, or anywhere from there up to `top`. */
-export type Spot = { left: number; right: number; y: number; top: number };
+/** Where a hero stands: between `left` and `right`, with the feet at `y`, or anywhere from there up to `top`. Or `hangs`. */
+export type Spot = { left: number; right: number; y: number; top: number; hangs?: true };
 export const on = (left: number, right: number, y: number, top = y): Spot => ({ left, right, y, top });
+/** Hangs from the partner, nearly at rest, with the feet no higher than `top`. */
+export const hanging = (left: number, right: number, top: number): Spot => ({ left, right, y: -Infinity, top, hangs: true });
 /** The steps of a stair, from the lowest up: the middle of each and its height. */
 export type Stair = [x: number, y: number][];
 /**
@@ -94,20 +96,16 @@ export const upStairs = (stair: Stair): Act => (me, t, view) => {
   return { press: me.grounded || me.vel.y > 0 ? jumps | (me.grounded ? 0 : towards(next[0] - me.pos.x)) : steer(me, next[0]), done: false };
 };
 
-/** Does it until done or until the chain, or something else, has stopped it for a moment. */
-export function asFarAsItGoes(act: Act): Act {
-  let since = 0;
-  return (me, t, view) => {
-    if (t === 0 || !isStill(me)) since = t;
-    const { press, done } = act(me, t, view);
-    return { press, done: done || t - since > 15 };
-  };
-}
-
 /** Climbs up the chain, from hanging or with a jump first, until standing with the feet at `y`. */
 export const climb = (y: number): Act => (me) => {
   const isUp = me.grounded && me.pos.y - 0.5 > y - 0.2;
   return { press: isUp ? 0 : me.grounded ? Jump : Tug, done: isUp && isStill(me) };
+};
+
+/** Hangs beside a wall on the side `way` and gets over it: holds on, hops, holds on again, until the feet are at `y`. */
+export const clamber = (way: -1 | 1, y: number): Act => (me, t) => {
+  const isUp = me.grounded && me.pos.y - 0.5 > y - 0.1;
+  return { press: isUp ? 0 : towards(way) | (me.grabbing && t % 10 === 0 ? Jump : Grab), done: isUp };
 };
 
 /** With the skill held all the while: heavy, or with the lantern up. */
@@ -124,16 +122,19 @@ export const until = (act: Act, isSo: (me: HeroView, view: WorldView) => boolean
   done: isSo(me, view),
 });
 
-const stands = ({ grounded, pos }: HeroView, { left, right, y, top }: Spot): boolean =>
-  grounded && pos.x > left && pos.x < right && pos.y - 0.5 > y - 0.1 && pos.y - 0.5 < top + 0.1;
-export const standsIn = ({ heroes }: WorldView, { from }: Leg): boolean => heroes.every((h, i) => stands(h, from[i]));
+const isIn = ({ grounded, pos, vel }: HeroView, { left, right, y, top, hangs }: Spot): boolean =>
+  (hangs ? !grounded && Math.hypot(vel.x, vel.y) < 1 : grounded) &&
+  pos.x > left && pos.x < right && pos.y - 0.5 > y - 0.1 && pos.y - 0.5 < top + 0.1;
+/** Whether this part can begin. Whoever hangs does so on a taut chain: otherwise it is a fall. */
+export const canBegin = ({ heroes, taut }: WorldView, { from }: Leg): boolean =>
+  heroes.every((h, i) => isIn(h, from[i])) && (taut || from.every((spot) => !spot.hangs));
 
 /** Longest that a step may take, and that two who have fallen are left to come to rest. */
 const LONGEST_STEP = 900;
 const LONGEST_REST = 180;
 
 /** The leg that is next from here; undefined if there is none. */
-export const legAt = (view: WorldView, legs: Leg[]): Leg | undefined => legs.findLast((leg) => standsIn(view, leg));
+export const legAt = (view: WorldView, legs: Leg[]): Leg | undefined => legs.findLast((leg) => canBegin(view, leg));
 
 /**
  * Two players who know the way. They go by what they see, so they may see it late, and they start a part of the way again
@@ -147,10 +148,12 @@ export class Pair {
   private readonly legs: Leg[];
   private leg: Leg | undefined;
   private step = 0;
-  private since = 0;
+  private since: number;
 
-  constructor(legs: Leg[]) {
+  /** `tick` is the one that the world is at. */
+  constructor(legs: Leg[], tick = 0) {
     this.legs = legs;
+    this.since = tick;
   }
 
   press(view: WorldView): [Buttons, Buttons] {
@@ -191,7 +194,7 @@ export class Pair {
   }
 }
 
-const where = ({ heroes }: WorldView): string =>
+export const where = ({ heroes }: WorldView): string =>
   heroes.map(({ pos, grounded }, i) => `${i === 0 ? 'Wren' : 'Bodkin'} ${grounded ? 'stands' : 'is in the air'} at ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}`).join('; ');
 
 /** What was pressed until the room was done, and when each leg began, in steps from the start of the script. */
@@ -199,9 +202,9 @@ export type Played = { script: Script; legs: { leg: Leg; at: number }[] };
 
 /** Plays the room to its end from wherever both stand. Throws at the first thing that does not go as planned. */
 export function follow(world: SimWorld, legs: Leg[]): Played {
-  const pair = new Pair(legs);
-  const script: Script = [];
   const { room, tick } = world.view();
+  const pair = new Pair(legs, tick);
+  const script: Script = [];
   for (let view = world.view(); view.room === room && !view.finished; view = world.view()) {
     const buttons = pair.press(view);
     const again = pair.begun.length - new Set(pair.begun.map(({ leg }) => leg)).size;
