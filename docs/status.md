@@ -1,5 +1,15 @@
 # Where the game stands
 
+> **27 December 2026, late: stopped at the usage limit.** This note is newer than the rest of the page.
+>
+> - On `2026-12-26-chapter-one`: all nine rooms, painted art, sounds, music and help in one game. Release checks: 2.14 MB
+>   compressed, 6.9 s from link to playing at 20 Mbps, the whole chapter finished at 100 ms ping and 2% loss without a mismatch.
+> - Known failures there: memory grew 2.4 MB in 2.1 minutes (limit about 2.3); Bell Lift has a few states from which the scripted
+>   pair does not finish; one search got over the last window of the Sideways Stair without Glow; the Last Beam test names a leg
+>   that is gone; the "after the last room" check in `e2e/lobby.spec.ts` has too short a time limit.
+> - Unfinished, unreviewed, not merged: `lane-proofs` (room fixes) and `lane-menus` (title, menus, settings, ending).
+> - Then: review of rooms 5 to 9, look, sound and menus; final review of the whole game; cleaning up worktrees.
+
 Being worked on again since 27 December 2026; the game can be played to its end. Branch `2026-12-26-chapter-one`.
 How to start and play it: `README.md`. Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
