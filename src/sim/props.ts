@@ -11,12 +11,15 @@ export const isLit = (ghost: Box, wren: Vec): boolean => distanceTo(ghost, wren)
 /** The boxes that heroes and the chain cannot pass at the moment. `isSolid` is for the props, in the order of `propsOf`. */
 export const solidBoxes = (room: Room, isSolid: readonly boolean[]): Box[] => [...room.boxes, ...propsOf(room).filter((_, p) => isSolid[p])];
 
-/** The props of a room as it begins, each with whether it is solid: all but ghost platforms are. */
-export const solidAtFirst = (room: Room): boolean[] => propsOf(room).map((_, p) => p >= room.ghosts.length);
+/** Whether prop `p` is the clapper of a bell that has torn loose. */
+const isLoose = ({ ghosts, cracked, bell }: Room, p: number): boolean => bell?.loose === true && p === ghosts.length + cracked.length;
+
+/** The props of a room as it begins, each with whether it is solid: all but ghost platforms are, and a bell that is loose. */
+export const solidAtFirst = (room: Room): boolean[] => propsOf(room).map((_, p) => p >= room.ghosts.length && !isLoose(room, p));
 
 /** The same, for whoever has only the view: the picture. */
 export const solidIn = (room: Room, view: { ghosts: boolean[]; cracked: number[] }): boolean[] =>
-  propsOf(room).map((_, p) => view.ghosts[p] ?? view.cracked[p - room.ghosts.length] !== BROKEN);
+  propsOf(room).map((_, p) => view.ghosts[p] ?? (view.cracked[p - room.ghosts.length] !== BROKEN && !isLoose(room, p)));
 
 /** For how many steps Heavy has stood on a floor, after one more step. */
 export function crackFurther(floor: Box, steps: number, bodkin: Vec, heavy: boolean): number {
@@ -34,9 +37,11 @@ export type BellState = {
   rung: number;
   /** Steps since the last stroke, or since one was lost. */
   quiet: number;
+  /** Which way both pushed it in the last step, or 0. */
+  push: number;
 };
 
-export const newBell = (): BellState => ({ angle: 0, speed: 0, rung: 0, quiet: 0 });
+export const newBell = (): BellState => ({ angle: 0, speed: 0, rung: 0, quiet: 0, push: 0 });
 
 /** Below this, in radians, it hangs still. */
 const STILL = 1e-4;
@@ -47,6 +52,7 @@ const STILL = 1e-4;
  * long the steps.
  */
 export function swingBell(bell: BellState, push: number, swings: number): void {
+  bell.push = push;
   const middle = push * T.BELL_LEAN;
   const from = bell.angle - middle;
   bell.angle = middle + T.BELL_KEEP * (T.BELL_COS * from + T.BELL_SIN * bell.speed) + 0;

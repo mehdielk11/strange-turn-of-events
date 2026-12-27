@@ -121,6 +121,16 @@ export const BELL_PUSH_TICKS = 70;
 /** Steps without a stroke after which one is taken back: two full swings. */
 export const BELL_FORGET_TICKS = 240;
 
+// The Topple.
+/** Steps for which the tower shakes once its bell has rung in full, before it falls on its side: two seconds. */
+export const SHAKE_TICKS = 120;
+/** `WorldView.turned` counts up to this many steps, and begins there: so long ago that it does not matter any more. */
+export const LONG_AGO = 1e6;
+/** A turned hero who would be in a box is put down in the nearest place that is free: steps of this many metres outwards, */
+export const FREE_STEP = 0.05;
+/** and no further than this. */
+export const FREE_REACH = 1.5;
+
 /** Steps both heroes must stand before their places are remembered. */
 export const SAFE_TICKS = 15;
 export const RESET_TICKS = 30;

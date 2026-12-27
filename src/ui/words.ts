@@ -103,7 +103,13 @@ export const game = {
 };
 
 /** What the heroes say, by the keys that the rooms use. Under ten words each. */
-export const bubbles: Readonly<Record<string, string>> = {};
+export const bubbles: Readonly<Record<string, string>> = {
+  bellSign: 'The sign says “Do not swing”. In capitals.',
+  bellJump: 'It’s only a very large spoon.',
+  bellFell: 'I meant to do that. Mostly.',
+  toppleDone: 'That was like that when we came.',
+  toppleSorry: 'I shall write them a letter of apology.',
+};
 
 /** What each key does. `game` has them all; a player is shown the own ones only. */
 export function keysOf(hero: Hero): { keys: string[]; does: string }[] {

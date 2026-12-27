@@ -87,6 +87,9 @@ export function swing(far: number, way: -1 | 1 = 1): Act {
   };
 }
 
+/** Hangs on one side of a bell and pushes the way that it goes, to the end of the room. */
+export const ring: Act = (_, __, { bell }) => ({ press: towards(bell!.way || 1), done: false });
+
 /** Goes up a stair, or a slope, with a jump for each step named, to the last one. */
 export const upStairs = (stair: Stair): Act => (me, t, view) => {
   const next = stair.find(([, y]) => me.pos.y - 0.5 < y - 0.1);

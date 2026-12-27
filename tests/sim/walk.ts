@@ -3,8 +3,8 @@ import { crookedSteeple } from '../../src/sim/levels';
 import { solidBoxes, solidIn } from '../../src/sim/props';
 import type { Room } from '../../src/sim/room';
 import { SimWorld, type WorldView } from '../../src/sim/world';
-import { solved } from './rooms/solutions';
-import { record } from './steps';
+import { solved, type Solution } from './rooms/solutions';
+import { follow, record } from './steps';
 
 /** How far ahead, in metres, a hero looks for a step or a pit. */
 const AHEAD = 0.6;
@@ -59,8 +59,16 @@ export function walkThrough(rooms: Room[], from: number, to: number): [Buttons, 
 
 /** The buttons that take both from the start of this room of the chapter into the next, or to the end. */
 export function throughRoom(room: number): [Buttons, Buttons][] {
-  const solution = Object.values(solved).find((s) => s.room === crookedSteeple.rooms[room])!;
-  return record(solution.room, solution.legs()).script;
+  const { rooms } = crookedSteeple;
+  const solutionOf = (n: number): Solution => Object.values(solved).find((s: Solution) => s.room === rooms[n])!;
+  const { legs } = solutionOf(room);
+  if (!rooms[room - 1]?.topples) return record(rooms[room], legs()).script;
+  // They come into it as they left the one before.
+  const world = new SimWorld(rooms.slice(room - 1, room + 1));
+  for (const buttons of throughRoom(room - 1)) world.step(buttons);
+  const { script } = follow(world, legs());
+  world.dispose();
+  return script;
 }
 
 /** From where both stand in the first room of the chapter to its end. */

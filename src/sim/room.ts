@@ -14,8 +14,11 @@ import {
 /** Centre and half sizes. */
 export type Box = { x: number; y: number; hw: number; hh: number };
 
-/** `clapper` is where it hangs at rest; `swings` is how many good ones ring the bell. */
-export type Bell = { at: Vec; clapper: Box; swings: number };
+/**
+ * `clapper` is where it hangs at rest; `swings` is how many good ones ring the bell. One that is `loose` has fallen: it is
+ * only to be seen, and neither heroes nor the chain touch it.
+ */
+export type Bell = { at: Vec; clapper: Box; swings: number; loose?: true };
 
 /** Something a hero says once: when the room begins, or when that hero comes to a place. `words` is a key, not the text. */
 export type Bubble = { who: 0 | 1; words: string; when: 'start' | { inside: Box } };
@@ -41,6 +44,11 @@ export type Room = {
   /** Floors that Bodkin can break. */
   cracked: Box[];
   bell?: Bell;
+  /**
+   * If a room has this, it has no way out until its bell has rung in full. Then the tower shakes and falls on its side: the
+   * next room is this one, turned with `toppled`, and both come into it as they are.
+   */
+  topples?: true;
   bubbles: Bubble[];
   /** What to look at next, for players who are stuck. */
   hint: Vec;
@@ -93,6 +101,12 @@ export function quarterTurn({ turns, ...room }: Room): Room {
     hint: turned(room.hint),
     ...(quarters && { turns: quarters }),
   };
+}
+
+/** The room that one which `topples` becomes. Its bell has torn loose, and nothing hangs on it any more. */
+export function toppled(room: Room): Room {
+  const { topples: _, ...lying } = quarterTurn(room);
+  return { ...lying, ...(lying.bell && { bell: { ...lying.bell, loose: true } }) };
 }
 
 /** One long floor with its top at y = 0, for tests. */

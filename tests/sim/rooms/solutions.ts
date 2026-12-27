@@ -1,10 +1,11 @@
-import { bell } from '../../../src/sim/levels/bell';
 import { firstSteps } from '../../../src/sim/levels/firstSteps';
 import { ghostStairs } from '../../../src/sim/levels/ghostStairs';
+import { greatBell } from '../../../src/sim/levels/greatBell';
+import { topple } from '../../../src/sim/levels/topple';
 import { rottenFloors } from '../../../src/sim/levels/rottenFloors';
 import { snap } from '../../../src/sim/levels/snap';
 import type { Room } from '../../../src/sim/room';
-import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair, type Step } from '../steps';
+import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair, type Step } from '../steps';
 
 /** How each room of the chapter is solved, in words. `record` makes of it what is pressed. */
 
@@ -224,8 +225,35 @@ const ghosts = (): Leg[] => [
   },
 ];
 
-/** The way out is open. */
-const pastTheBell = (): Leg[] => [{ name: 'to the way out', from: [on(-9, 7, 0), on(-9, 7, 0)], steps: [[walk(5.2), walk(5.8)], [stay, stay]] }];
+const belfry = on(-6.6, -1, 3.6);
+const underTheBell = on(-8.4, 5.4, 0, 2.4);
+/** From the floor to the ledge. If that is where they are, they stay there. */
+const backUp = (x: number): Act => upStairs([[-5.8, 1.2], [-7.4, 2.4], [-5.7, 3.6], [x, 3.6]]);
+const theBell = (): Leg[] => [
+  { name: 'back up', from: [underTheBell, underTheBell], steps: [[backUp(-3), backUp(-4)]] },
+  ...eitherWay({ name: 'back up to the other', from: [belfry, underTheBell], steps: [[walk(-4), backUp(-3)]] }),
+  // Whoever has not fallen off comes down as well: that is quicker than being pulled up.
+  ...eitherWay({ name: 'down to who hangs', from: [belfry, hanging(-6, 5, 3.5)], steps: [[runOff(1), letGo], [wait, wait]] }),
+  ...eitherWay({ name: 'down from the chain', from: [underTheBell, hanging(-6, 5, 3.5)], steps: [[walk(-1), letGo], [wait, wait]] }),
+  {
+    name: 'over the clapper, and ring',
+    from: [belfry, belfry],
+    steps: [
+      [walk(-2.6), walk(-1.9)],
+      [until(jump(1.2, -1.5), (me) => me.pos.x > 0.3), wait],
+      [letGo, runOff(1)],
+      [ring, ring],
+    ],
+  },
+  { name: 'ring', from: [hanging(0.1, 2, 3), hanging(-2, -0.1, 3)], steps: [[ring, ring]] },
+  { name: 'ring, the other way round', from: [hanging(-2, -0.1, 3), hanging(0.1, 2, 3)], steps: [[ring, ring]] },
+];
+
+const [lowest] = [topple.exit.y - topple.exit.hh];
+/** From wherever they landed. */
+const outOfTheTower = (): Leg[] => [
+  { name: 'out through the skylight', from: [on(-0.3, 16, lowest, lowest + 5), on(-0.3, 16, lowest, lowest + 5)], steps: [[walk(topple.exit.x + 0.4), walk(topple.exit.x - 0.4)], [stay, stay]] },
+];
 
 /** A room and what solves it: made anew for each pair, as some words remember what they have done. */
 export type Solution = { room: Room; legs: () => Leg[] };
@@ -234,5 +262,6 @@ export const solved = {
   firstSteps: { room: firstSteps, legs: steps },
   rottenFloors: { room: rottenFloors, legs: floors },
   ghostStairs: { room: ghostStairs, legs: ghosts },
-  bell: { room: bell, legs: pastTheBell },
+  greatBell: { room: greatBell, legs: theBell },
+  topple: { room: topple, legs: outOfTheTower },
 } satisfies Record<string, Solution>;
