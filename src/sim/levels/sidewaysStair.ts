@@ -53,6 +53,11 @@ export const sidewaysStair: Room = {
   ],
   exit: box(29.4, 31.4, 3.2, 4.7),
   fallY: -10,
-  bubbles: [],
+  bubbles: [
+    { who: 1, words: 'sidewaysStart', when: 'start' },
+    { who: 0, words: 'sidewaysWindow', when: { inside: box(3.8, 5.9, 0.5, 2.5) } },
+    { who: 1, words: 'sidewaysChandelier', when: { inside: box(9.4, 11.2, 0.5, 2.5) } },
+    { who: 1, words: 'sidewaysEnd', when: { inside: box(26.8, 29.4, 2.1, 5) } },
+  ],
   hint: { x: 10.3, y: 0.5 },
 };

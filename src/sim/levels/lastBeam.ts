@@ -59,6 +59,11 @@ export const lastBeam: Room = {
   ],
   exit: box(MOUTH + 8, MOUTH + 10.6, END + 2.5, END + 4),
   fallY: -16,
-  bubbles: [],
+  bubbles: [
+    { who: 0, words: 'beamStart', when: 'start' },
+    { who: 1, words: 'beamLedge', when: { inside: box(1.8, 4.4, WAY_ON, 0) } },
+    { who: 0, words: 'beamSecond', when: { inside: box(X, X + 0.6, Y + 0.7, Y + 2.7) } },
+    { who: 0, words: 'beamOutside', when: { inside: box(MOUTH + 7, MOUTH + 11, END + 2.5, END + 5) } },
+  ],
   hint: { x: 0.3, y: 0.7 },
 };

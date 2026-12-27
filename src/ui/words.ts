@@ -103,7 +103,16 @@ export const game = {
 };
 
 /** What the heroes say, by the keys that the rooms use. Under ten words each. */
-export const bubbles: Readonly<Record<string, string>> = {};
+export const bubbles: Readonly<Record<string, string>> = {
+  sidewaysStart: 'They have put the stairs on the wall.',
+  sidewaysChandelier: 'I dusted this once. From below.',
+  sidewaysWindow: 'Who puts a window in a floor?',
+  sidewaysEnd: 'I liked it better upright. Slightly.',
+  beamStart: 'I smell grass. And a bit of soup.',
+  beamLedge: 'You weigh nothing, miss. I mean it kindly.',
+  beamSecond: 'Up I go! Mind your knees!',
+  beamOutside: 'So. Same time tomorrow?',
+};
 
 /** What each key does. `game` has them all; a player is shown the own ones only. */
 export function keysOf(hero: Hero): { keys: string[]; does: string }[] {
