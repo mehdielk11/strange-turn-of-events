@@ -11,12 +11,15 @@ export const isLit = (ghost: Box, wren: Vec): boolean => distanceTo(ghost, wren)
 /** The boxes that heroes and the chain cannot pass at the moment. `isSolid` is for the props, in the order of `propsOf`. */
 export const solidBoxes = (room: Room, isSolid: readonly boolean[]): Box[] => [...room.boxes, ...propsOf(room).filter((_, p) => isSolid[p])];
 
-/** The props of a room as it begins, each with whether it is solid: all but ghost platforms are. */
-export const solidAtFirst = (room: Room): boolean[] => propsOf(room).map((_, p) => p >= room.ghosts.length);
+/** Whether prop `p` is the clapper of a bell that has torn loose. */
+const isLoose = ({ ghosts, cracked, bell }: Room, p: number): boolean => bell?.loose === true && p === ghosts.length + cracked.length;
+
+/** The props of a room as it begins, each with whether it is solid: all but ghost platforms are, and a bell that is loose. */
+export const solidAtFirst = (room: Room): boolean[] => propsOf(room).map((_, p) => p >= room.ghosts.length && !isLoose(room, p));
 
 /** The same, for whoever has only the view: the picture. */
 export const solidIn = (room: Room, view: { ghosts: boolean[]; cracked: number[] }): boolean[] =>
-  propsOf(room).map((_, p) => view.ghosts[p] ?? view.cracked[p - room.ghosts.length] !== BROKEN);
+  propsOf(room).map((_, p) => view.ghosts[p] ?? (view.cracked[p - room.ghosts.length] !== BROKEN && !isLoose(room, p)));
 
 /** For how many steps Heavy has stood on a floor, after one more step. */
 export function crackFurther(floor: Box, steps: number, bodkin: Vec, heavy: boolean): number {

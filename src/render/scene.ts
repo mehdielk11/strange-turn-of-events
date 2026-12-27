@@ -1,10 +1,11 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
+import { chainAtFirst } from '../sim/chainPath';
 import type { Vec } from '../sim/math';
 import { solidBoxes, solidIn } from '../sim/props';
 import { distanceTo, wallBeside, type Bell, type Box, type Room } from '../sim/room';
 import { CHAIN_CLEARANCE, CHAIN_LENGTH, GLOW_RADIUS } from '../sim/tuning';
 import type { HeroView, WorldView } from '../sim/world';
-import { Camera } from './camera';
+import { Camera, rollOf } from './camera';
 import { ChainView, LINKS, layLinks } from './chainView';
 import { approach, COLOR, PX } from './look';
 import { PropsArt } from './propsArt';
@@ -74,9 +75,9 @@ export class Scene {
     this.rooms = rooms.map((room) => {
       const picture = new Container({ visible: false });
       const props = new PropsArt(room);
-      picture.addChild(drawGrid(room), drawExit(room.exit), drawBoxes(room.boxes), props.shape);
+      picture.addChild(drawGrid(room), ...(room.topples ? [] : [drawExit(room.exit)]), drawBoxes(room.boxes), props.shape);
       const chain = new ChainView(room.boxes);
-      chain.update(room.spawns, false, 0);
+      chain.update(chainAtFirst(room), false, 0);
       return { room, picture, props, chain };
     });
     this.place = this.placeIn(0);
@@ -110,8 +111,15 @@ export class Scene {
   /** `dt` is the time since the last frame, in seconds. */
   draw({ view: v, light, isNew }: Picture, dt: number, signs?: Signs): void {
     if (isNew) {
+      const before = this.place;
       this.place.picture.visible = false;
       this.place = this.placeIn(v.room);
+      // The tower has just fallen: camera and chain turn with it.
+      if (v.turned === v.since && before.room.topples) {
+        this.place.camera.turnFrom(before.camera);
+        this.place.chainView = before.chainView;
+        this.place.chainView.turn();
+      }
       this.place.picture.visible = true;
     }
     const { width, height } = this.fitToHost();
@@ -119,12 +127,18 @@ export class Scene {
     const [wren, bodkin] = v.heroes;
     const shot = this.place.camera.follow([wren.pos, bodkin.pos], width, height, dt);
     this.shown = { x: shot.x, half: width / 2 / shot.zoom };
-    const onScreen = (p: Vec): Vec => ({
-      x: width / 2 + (p.x - shot.x) * shot.zoom,
-      y: height / 2 - (p.y - shot.y) * shot.zoom,
-    });
-    this.inRoom = (p) => ({ x: shot.x + (p.x - width / 2) / shot.zoom, y: shot.y - (p.y - height / 2) / shot.zoom });
+    const roll = rollOf(v);
+    const [cos, sin] = [Math.cos(roll.angle), Math.sin(roll.angle)];
+    const onScreen = (p: Vec): Vec => {
+      const [x, y] = [p.x - shot.x + roll.x, p.y - shot.y + roll.y];
+      return { x: width / 2 + (x * cos - y * sin) * shot.zoom, y: height / 2 - (x * sin + y * cos) * shot.zoom };
+    };
+    this.inRoom = (p) => {
+      const [x, y] = [(p.x - width / 2) / shot.zoom, (height / 2 - p.y) / shot.zoom];
+      return { x: shot.x - roll.x + x * cos + y * sin, y: shot.y - roll.y - x * sin + y * cos };
+    };
     this.world.scale.set(shot.zoom / PX);
+    this.world.rotation = -roll.angle;
     this.world.position.copyFrom(onScreen({ x: 0, y: 0 }));
 
     const { room, props } = this.place;
@@ -139,11 +153,13 @@ export class Scene {
     this.chain.visible = v.chained;
     if (v.chained) this.drawChain([wren.pos, ...bends, bodkin.pos], v.taut || snapsOn, dt, boxes);
     this.heroes.forEach((art, i) => art.pose(v.heroes[i], wallBeside(solid, v.heroes[i].pos)?.side ?? 1, dt));
+    // On the screen they stay upright, and go head over heels while the tower turns.
+    this.heroes.forEach((art, i) => (art.figure.rotation = roll.angle * (i === 0 ? 5 : -3)));
     this.placeNames(v, onScreen);
     const names = this.heroes.map((h) => h.name);
     if (signs) this.signals.draw(signs, room.hint, v.heroes.map((h) => onScreen(h.pos)), names, this.exitText, onScreen, { width, height }, dt);
-    this.dark.visible = light < 1;
-    this.dark.alpha = 1 - light;
+    this.dark.visible = light * roll.light < 1;
+    this.dark.alpha = 1 - light * roll.light;
     this.dark.scale.set(width, height);
     this.app.render();
   }
@@ -197,7 +213,9 @@ export class Scene {
     });
     const [upper, lower] = v.heroes[0].pos.y >= v.heroes[1].pos.y ? names : [names[1], names[0]];
     raise(upper, lower);
-    const { exit } = this.place.room;
+    const { exit, topples } = this.place.room;
+    // There is no way out before it falls.
+    this.exitText.visible = !topples;
     this.exitText.position.copyFrom(onScreen({ x: exit.x, y: exit.y + exit.hh + 0.12 }));
     raise(this.exitText, lower);
     raise(this.exitText, upper);

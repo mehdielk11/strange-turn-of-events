@@ -99,7 +99,12 @@ const LET_GO = 360;
 const TO_THE_END = 5400;
 function strandedAt(world: SimWorld, legs: Leg[]): string | undefined {
   const isAtRest = (): boolean => world.view().heroes.every(({ vel }) => Math.abs(vel.x) < 0.3);
-  for (let t = 0; !world.view().finished && !(isAtRest() && legAt(world.view(), legs)); t++) {
+  // Who swings goes on swinging, and can begin from that if there is a part for it.
+  const canGoOn = (): boolean => {
+    const leg = legAt(world.view(), legs);
+    return leg !== undefined && (leg.when !== undefined || isAtRest());
+  };
+  for (let t = 0; !world.view().finished && !canGoOn(); t++) {
     if (t === LET_GO) return `no way on from ${where(world.view())}`;
     world.step([0, 0]);
   }

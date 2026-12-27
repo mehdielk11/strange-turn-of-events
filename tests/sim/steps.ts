@@ -27,7 +27,13 @@ export type Stair = [x: number, y: number][];
  * A part of a solution. It works from wherever both stand in `from`, so it can be tried again after a fall. Of all that
  * could begin, the last in the list does: it is the furthest on.
  */
-export type Leg = { name: string; from: [wren: Spot, bodkin: Spot]; steps: Step[] };
+export type Leg = {
+  name: string;
+  from: [wren: Spot, bodkin: Spot];
+  /** If there is this, it alone says whether the part can begin, and not `from`. */
+  when?: (view: WorldView) => boolean;
+  steps: Step[];
+};
 
 /** The same with the heroes in each other's place, for where it does not matter who is who. */
 export const swapped = ({ name, from, steps }: Leg): Leg => ({
@@ -87,6 +93,9 @@ export function swing(far: number, way: -1 | 1 = 1): Act {
   };
 }
 
+/** Hangs on one side of a bell and pushes the way that it goes, to the end of the room. */
+export const ring: Act = (_, __, { bell }) => ({ press: towards(bell!.way || 1), done: false });
+
 /** Goes up a stair, or a slope, with a jump for each step named, to the last one. */
 export const upStairs = (stair: Stair): Act => (me, t, view) => {
   const next = stair.find(([, y]) => me.pos.y - 0.5 < y - 0.1);
@@ -95,6 +104,20 @@ export const upStairs = (stair: Stair): Act => (me, t, view) => {
   const jumps = t % 10 === 0 ? 0 : Jump;
   return { press: me.grounded || me.vel.y > 0 ? jumps | (me.grounded ? 0 : towards(next[0] - me.pos.x)) : steer(me, next[0]), done: false };
 };
+
+/** Up a stair that turns back on itself: to each step from the one before it, and at the end to the place `x` on the last. */
+export function zigzag(stair: Stair, x: number): Act {
+  let at = -1;
+  return (me, t, view) => {
+    const feet = me.pos.y - 0.5;
+    if (me.grounded) at = stair.findLastIndex(([, y]) => Math.abs(feet - y) < 0.1);
+    if (at === stair.length - 1) return walk(x)(me, 0, view);
+    const [next, y] = stair[at + 1];
+    // Off the wall of the next step until the feet are as high; the last has a gap before it.
+    if (me.grounded) return { press: t % 10 === 0 ? 0 : Jump, done: false };
+    return { press: (me.vel.y > 0 ? Jump : 0) | (feet > y - 0.3 || at + 2 === stair.length ? steer(me, next) : 0), done: false };
+  };
+}
 
 /** Climbs up the chain, from hanging or with a jump first, until standing with the feet at `y`. */
 export const climb = (y: number): Act => (me) => {
@@ -126,7 +149,8 @@ const isIn = ({ grounded, pos, vel }: HeroView, { left, right, y, top, hangs }: 
   (hangs ? !grounded && Math.hypot(vel.x, vel.y) < 1 : grounded) &&
   pos.x > left && pos.x < right && pos.y - 0.5 > y - 0.1 && pos.y - 0.5 < top + 0.1;
 /** Whether this part can begin. Whoever hangs does so on a taut chain: otherwise it is a fall. */
-export const canBegin = ({ heroes, taut }: WorldView, { from }: Leg): boolean =>
+export const canBegin = (view: WorldView, { from, when }: Leg): boolean => (when ? when(view) : isFrom(view, from));
+const isFrom = ({ heroes, taut }: WorldView, from: Leg['from']): boolean =>
   heroes.every((h, i) => isIn(h, from[i])) && (taut || from.every((spot) => !spot.hangs));
 
 /** Longest that a step may take, and that two who have fallen are left to come to rest. */

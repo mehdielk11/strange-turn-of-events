@@ -1,5 +1,6 @@
+import { chainAtFirst, pathLength } from '../chainPath';
 import type { Vec } from '../math';
-import { crosses, isClear, isInside, type Box, type Room } from '../room';
+import { crosses, isClear, isInside, toppled, type Box, type Room } from '../room';
 import { CHAIN_LENGTH, HERO_HALF_HEIGHT, HERO_RADIUS } from '../tuning';
 
 /** What heroes say, by its key. It comes from outside, as the simulation knows nothing of the page. */
@@ -78,7 +79,7 @@ export function checkRoom(room: Room, words: Words): string[] {
   ];
   for (const [what, at] of marks) check(isNear(at), `${what} is far outside the room`);
 
-  const solid = [...boxes, ...cracked, ...(bell ? [bell.clapper] : [])];
+  const solid = [...boxes, ...cracked, ...(bell && !bell.loose ? [bell.clapper] : [])];
   const lowest = Math.min(...[...solid, ...ghosts].map(top));
   check(fallY <= lowest, `fallY is ${fallY}, above the lowest floor at ${lowest}`);
   spawns.forEach((at, i) => {
@@ -90,18 +91,18 @@ export function checkRoom(room: Room, words: Words): string[] {
     ghosts.forEach((b, g) => check(!isInside(b, at), `${HEROES[i]} starts inside ghost platform ${g + 1}`));
     check(Math.abs(at.x - exit.x) > exit.hw || Math.abs(at.y - exit.y) > exit.hh, `${HEROES[i]} starts in the exit`);
   });
-  const [wren, bodkin] = spawns;
-  const x = bodkin.x - wren.x;
-  const y = bodkin.y - wren.y;
-  const apart = Math.sqrt(x * x + y * y);
+  const chain = chainAtFirst(room);
+  const apart = pathLength(chain);
   if (chainFrom) {
     const holdsExit = Math.abs(exit.x - chainFrom.x) <= chainFrom.hw - exit.hw && Math.abs(exit.y - chainFrom.y) <= chainFrom.hh - exit.hh;
     check(holdsExit, 'the exit is not inside chainFrom, so they could get there without the chain');
   } else {
     check(apart <= CHAIN_LENGTH, `the heroes start ${inTenths(apart)} m apart, and the chain is only ${CHAIN_LENGTH} m long`);
-    check(!solid.some((b) => crosses(wren, bodkin, b)), 'there is a box between the heroes where they start, and the chain would run through it');
+    check(!chain.some((p, i) => i > 0 && solid.some((b) => crosses(chain[i - 1], p, b))), 'there is a box between the heroes where they start, and the chain would run through it');
   }
-  check([...solid, ...ghosts].some((b) => canStandOn(b, exit, solid)), 'nobody can stand in the exit');
+  // It ends when the bell has rung.
+  if (room.topples) check(bell !== undefined, 'it topples when its bell rings, and has none');
+  else check([...solid, ...ghosts].some((b) => canStandOn(b, exit, solid)), 'nobody can stand in the exit');
   return problems;
 }
 
@@ -109,11 +110,20 @@ export function checkRoom(room: Room, words: Words): string[] {
 export function checked(rooms: Room[], words: Words): Room[] {
   const bad = rooms.flatMap((room, i) => {
     const problems = checkRoom(room, words);
+    if (problems.length === 0 && room.topples && rooms[i + 1] && !isToppled(rooms[i + 1], room)) {
+      problems.push('it topples, and the next room is not this one turned on its side');
+    }
     const name = typeof room?.name === 'string' ? room.name.trim() : '';
     return problems.length > 0 ? [`${name || `room ${i + 1}`}: ${problems.join('; ')}`] : [];
   });
   if (bad.length > 0) throw new Error(`Damaged level.\n${bad.join('\n')}`);
   return rooms;
+}
+
+/** Whether `room` is what `standing` becomes when it topples: heroes and chain go on in it from where they are. */
+function isToppled(room: Room, standing: Room): boolean {
+  const { boxes, ghosts, cracked, bell, turns } = toppled(standing);
+  return JSON.stringify([boxes, ghosts, cracked, bell, turns]) === JSON.stringify([room.boxes, room.ghosts, room.cracked, room.bell, room.turns]);
 }
 
 /** What a room must have, but does not: levels are plain data, and a typing mistake may leave out anything. */
@@ -142,6 +152,8 @@ function missing(room: unknown): string[] {
     cracked: list(sized),
     bell: (value, path) => void (value === undefined || bell(value, path)),
     chainFrom: (value, path) => void (value === undefined || sized(value, path)),
+    noReturn: (value, path) => void (value === undefined || list(sized)(value, path)),
+    chainOver: (value, path) => void (value === undefined || place(value, path)),
     spawns: list(place, 2),
     exit: sized,
     fallY: number,

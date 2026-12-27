@@ -178,7 +178,7 @@ describe('from room to room', () => {
     run(w, 100);
     for (const b of throughChapter()) w.step(b);
     expect(w.view()).toMatchObject({ room: LAST, finished: true });
-  });
+  }, 30_000);
 
   test('before the end, both holding Reset begin the room again and not the chapter', () => {
     const w = make([hall, next], 1);

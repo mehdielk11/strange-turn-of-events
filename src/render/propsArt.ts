@@ -2,7 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import type { Vec } from '../sim/math';
 import { BROKEN, isLit } from '../sim/props';
 import { distanceTo, type Bell, type Box, type Room } from '../sim/room';
-import { BELL_STRIKE, GLOW_RADIUS, GRAVITY } from '../sim/tuning';
+import { BELL_STRIKE, DT, GLOW_RADIUS, GRAVITY } from '../sim/tuning';
 import type { WorldView } from '../sim/world';
 import { approach, COLOR, dashes, PX } from './look';
 
@@ -12,6 +12,8 @@ const FADE = 1.2;
 const CRACKS = 9;
 /** Seconds for which the pieces of a floor are seen to fall. */
 const FALL_TIME = 0.9;
+/** Seconds for which a bell that has fallen is in the air once more. */
+const BOUNCE_TIME = 0.35;
 /** Seconds for which a stroke of the bell is seen. */
 const RING_TIME = 0.7;
 
@@ -25,17 +27,22 @@ export class PropsArt {
   constructor(room: Room) {
     this.ghosts = room.ghosts.map((b) => new GhostArt(b));
     this.floors = room.cracked.map((b) => new FloorArt(b));
-    this.bell = room.bell ? new BellArt(room.bell) : null;
+    this.bell = room.bell ? new BellArt(room.bell, landingOf(room, room.bell)) : null;
     for (const art of [...this.ghosts, ...this.floors, this.bell]) if (art) this.shape.addChild(art.shape);
   }
 
   /** `isNew`: the heroes have just come here, so what is broken or rung already did not become so before anyone's eyes. */
-  draw({ ghosts, cracked, bell, heroes: [wren] }: WorldView, isNew: boolean, dt: number): void {
+  draw({ ghosts, cracked, bell, turned, heroes: [wren] }: WorldView, isNew: boolean, dt: number): void {
     this.ghosts.forEach((art, i) => art.draw(ghosts[i], wren.pos, wren.glowing));
     this.floors.forEach((art, i) => art.draw(cracked[i], isNew, dt));
     if (bell) this.bell?.draw(bell.angle, bell.rung, isNew, dt);
+    this.bell?.fall(turned * DT);
   }
 }
+
+/** The highest floor below a bell. */
+const landingOf = ({ boxes }: Room, { at }: Bell): number =>
+  Math.max(...boxes.filter((b) => Math.abs(b.x - at.x) < b.hw && b.y + b.hh < at.y).map((b) => b.y + b.hh));
 
 const cornersOf = ({ x, y, hw, hh }: Box): Vec[] =>
   [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([sx, sy]) => ({ x: (x + sx * hw) * PX, y: -(y + sy * hh) * PX }));
@@ -150,12 +157,20 @@ class BellArt {
   private readonly reach: number;
   private readonly drop: number;
 
-  constructor({ at, clapper, swings }: Bell) {
-    const drop = at.y - clapper.y;
+  /** `floor`: the height that it comes to lie on, if it is loose. */
+  constructor(
+    private readonly bell: Bell,
+    private readonly floor: number,
+  ) {
+    const { at, clapper, swings, loose } = bell;
+    // On its side, one that is loose has the mouth to the left.
+    const drop = loose ? at.x - clapper.x : at.y - clapper.y;
+    const hw = loose ? clapper.hh : clapper.hw;
+    const hh = loose ? clapper.hw : clapper.hh;
     this.drop = drop * PX;
     this.shape.position.set(at.x * PX, -at.y * PX);
     /** Where the clapper touches the bell. */
-    this.reach = (drop * Math.sin(BELL_STRIKE) + clapper.hw * Math.cos(BELL_STRIKE)) * PX;
+    this.reach = (drop * Math.sin(BELL_STRIKE) + hw * Math.cos(BELL_STRIKE)) * PX;
     const [w, h] = [this.reach + 9, drop * PX];
     const line = (g: Graphics): Graphics =>
       g
@@ -169,7 +184,7 @@ class BellArt {
     line(this.body).stroke({ width: 14, color: 0xffffff, cap: 'round', join: 'round' });
     this.wave = new Graphics().circle(0, 0, 40).stroke({ width: 6, color: COLOR.bronze });
 
-    const [cw, ch] = [clapper.hw * PX, clapper.hh * PX];
+    const [cw, ch] = [hw * PX, hh * PX];
     this.clapper.addChild(
       new Graphics().moveTo(0, 0).lineTo(0, h).stroke({ width: 12, color: COLOR.ink }).moveTo(0, 0).lineTo(0, h).stroke({ width: 6, color: COLOR.boxEdge }),
       new Graphics().roundRect(-cw, h - ch, cw * 2, ch * 2, 8).fill(COLOR.boxEdge).stroke({ width: 5, color: COLOR.ink }),
@@ -179,6 +194,20 @@ class BellArt {
       new Graphics().circle((i - (swings - 1) / 2) * 32, h * 0.5, 10).fill(0xffffff).stroke({ width: 4, color: 0xffffff }),
     );
     this.shape.addChild(this.body, this.wave, ...this.lights, this.clapper);
+  }
+
+  /** A loose one falls with the tower, `since` seconds long, bounces once, and lies there behind the heroes. */
+  fall(since: number): void {
+    const { at, loose } = this.bell;
+    if (!loose) return;
+    const rest = this.floor + (this.reach + 9) / PX;
+    const time = Math.sqrt((2 * Math.max(0, at.y - rest)) / GRAVITY);
+    const after = since - time;
+    const hop = after > 0 && after < BOUNCE_TIME ? (GRAVITY / 2) * after * (BOUNCE_TIME - after) : 0;
+    const y = after < 0 ? at.y - (GRAVITY / 2) * since * since : rest + hop;
+    this.shape.position.set(at.x * PX, -y * PX);
+    this.shape.rotation = Math.PI / 2 + (after > 0 ? 0.12 * Math.exp(-3 * Math.min(after, 9)) * Math.sin(after * 14) : 0);
+    this.shape.alpha = after > 0 ? Math.max(0.5, 1 - after) : 1;
   }
 
   draw(angle: number, rung: number, isNew: boolean, dt: number): void {

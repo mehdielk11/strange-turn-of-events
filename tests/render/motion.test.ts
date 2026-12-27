@@ -22,7 +22,7 @@ const view = (tick: number, wren: HeroView, bodkin: HeroView): WorldView => ({
   failedAt: null,
   ghosts: [],
   cracked: [],
-  bell: null,
+  bell: null, shaking: 0, turned: 1e6,
 });
 
 test('a frame between two ticks shows the heroes that much further on', () => {

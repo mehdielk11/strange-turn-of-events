@@ -1,5 +1,6 @@
 import { turnAngle, type Vec } from './math';
-import type { Box } from './room';
+import { solidAtFirst } from './props';
+import { propsOf, type Box, type Room } from './room';
 import { CHAIN_CLEARANCE, MAX_BENDS } from './tuning';
 
 /** A corner the chain is wrapped round, as an index into the corners. Side 1 turns left there going from end 0 to end 1. */
@@ -141,6 +142,21 @@ export function releaseBends(bends: Bend[], corners: Vec[], ends: [Vec, Vec], ac
     if (active[corner] && side * cross(before, place, next) >= 0) path.push({ corner, side });
   });
   return moveEnd(path, snapped, start, at, end, active);
+}
+
+/** The bends of the chain when a room begins. `corners` are the room's. */
+export function bendsAtFirst(room: Room, corners: Corner[]): Bend[] {
+  const { boxes, chainOver, spawns } = room;
+  if (!chainOver) return [];
+  const isSolid = solidAtFirst(room);
+  const active = corners.map(({ box }) => box < boxes.length || isSolid[box - boxes.length]);
+  return updateBends([], corners, [chainOver, chainOver], spawns, active);
+}
+
+/** The points that it runs through then, from Wren to Bodkin. */
+export function chainAtFirst(room: Room): Vec[] {
+  const corners = cornersOf(room.boxes, propsOf(room), room.turns);
+  return [room.spawns[0], ...bendsAtFirst(room, corners).map(({ corner }) => ({ x: corners[corner].x, y: corners[corner].y })), room.spawns[1]];
 }
 
 export function pathLength(points: Vec[]): number {

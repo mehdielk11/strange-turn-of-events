@@ -1,5 +1,7 @@
 import type { Vec } from '../sim/math';
-import type { Room } from '../sim/room';
+import { turned, type Room } from '../sim/room';
+import { DT, SHAKE_TICKS } from '../sim/tuning';
+import type { WorldView } from '../sim/world';
 
 /** Metres that are always in view, screen permitting. */
 const VIEW_WIDTH = 12;
@@ -29,6 +31,13 @@ export class Camera {
   constructor(room: Room) {
     this.left = Math.min(...room.boxes.map((b) => b.x - b.hw)) - SIDE_MARGIN;
     this.right = Math.max(...room.boxes.map((b) => b.x + b.hw)) + SIDE_MARGIN;
+  }
+
+  /** Goes on from where `before` looked, after a quarter turn of the room: what was in the middle of the screen stays there. */
+  turnFrom({ shot, middle }: Camera): void {
+    if (!shot) return;
+    this.shot = { ...turned(shot), zoom: shot.zoom };
+    this.middle = turned(middle);
   }
 
   /** `width` and `height` of the screen in pixels, `dt` in seconds. */
@@ -61,5 +70,38 @@ export class Camera {
     return this.shot;
   }
 }
+
+/** Seconds in which the picture turns level after the tower has fallen. */
+const ROLL_TIME = 1.5;
+/** How far it shakes before, in metres, and how fast, in radians a second. */
+const SHAKE = 0.07;
+const SHAKE_SPEED = 47;
+/** Seconds in which it goes dark instead, and in which it gets light again, for who wants no camera movement. */
+const FADE = 0.2;
+
+/** `angle`: how far the picture is turned, in radians, anticlockwise on the screen. `x` and `y`: by how much it is off, in metres. */
+export type Roll = Vec & { angle: number; light: number };
+
+/**
+ * How the camera hides that the tower falls in one step. The room is turned a quarter clockwise, so at that moment the
+ * picture is turned back by as much, and nothing seems to have moved; then it rolls until it is level. `calm`: no shaking and
+ * no rolling, but a short moment in the dark.
+ */
+export function rollOf({ turned: steps, shaking }: Pick<WorldView, 'turned' | 'shaking'>, calm = wantsCalm()): Roll {
+  const since = steps * DT;
+  if (calm) {
+    const left = shaking > 0 ? (SHAKE_TICKS - shaking) * DT : since;
+    return { angle: 0, x: 0, y: 0, light: Math.min(1, left / FADE) };
+  }
+  const t = Math.min(1, since / ROLL_TIME);
+  const angle = (1 - t * t * (3 - 2 * t)) * (Math.PI / 2);
+  // More and more, up to the fall.
+  const wide = (SHAKE * shaking) / SHAKE_TICKS;
+  const at = shaking * DT * SHAKE_SPEED;
+  return { angle, x: wide * Math.sin(at), y: wide * Math.sin(at * 1.7 + 1), light: 1 };
+}
+
+/** Whether the player has told the computer to show less movement. */
+const wantsCalm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const clamp = (n: number, low: number, high: number): number => Math.max(low, Math.min(high, n));

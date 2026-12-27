@@ -52,7 +52,7 @@ test.each([0, 50, 100, 150])('both in the exit is a win in both windows, also if
 
 const at = (tick: number, since: number, finishedAt: number | null): WorldView => {
   const hero = { pos: { x: 11, y: 2.3 }, vel: { x: 0, y: 0 }, grounded: true, bracing: false, heavy: false, grabbing: false, grip: 1, glowing: false, sinceJump: 30, tugWait: 0 };
-  return { tick, heroes: [hero, hero], bends: [], taut: false, chained: true, room: 0, since, restarted: false, finished: finishedAt !== null, finishedAt, ghosts: [], cracked: [], bell: null, fails: 0, failedAt: null };
+  return { tick, heroes: [hero, hero], bends: [], taut: false, chained: true, room: 0, since, restarted: false, finished: finishedAt !== null, finishedAt, ghosts: [], cracked: [], bell: null, fails: 0, failedAt: null, shaking: 0, turned: 1e6 };
 };
 
 test('a win counts once nothing can take it back, and so does the new start', () => {

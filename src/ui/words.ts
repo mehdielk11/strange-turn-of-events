@@ -108,6 +108,15 @@ export const game = {
 
 /** What the heroes say, by the keys that the rooms use. Under ten words each. */
 export const bubbles: Readonly<Record<string, string>> = {
+  liftOver: 'Who hangs people over walls like washing?',
+  liftDown: 'I have been told I’m a heavy conversation partner.',
+  liftLight: 'Again? This tower has no manners.',
+  liftUp: 'Next time I shall ask for the stairs.',
+  bellSign: 'The sign says “Do not swing”. In capitals.',
+  bellJump: 'It’s only a very large spoon.',
+  bellFell: 'I meant to do that. Mostly.',
+  toppleDone: 'That was like that when we came.',
+  toppleSorry: 'I shall write them a letter of apology.',
   snapStart: 'One tiny summoning. What could go wrong?',
   snapGallery: 'Miss? I believe your soup is glowing.',
   snapChained: 'I ordered a familiar, not a wardrobe.',

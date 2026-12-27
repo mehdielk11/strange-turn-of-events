@@ -133,7 +133,7 @@ test('it keeps swinging for a while by itself, comes to rest, and what was rung 
   run(w, 3 * SECOND);
   expect(bell(w).rung).toBe(2);
   run(w, 60 * SECOND);
-  expect(bell(w)).toEqual({ angle: 0, rung: 0, push: 0 });
+  expect(bell(w)).toEqual({ angle: 0, rung: 0, way: 0, push: 0 });
 });
 
 test('once it has rung in full it stays so', () => {
