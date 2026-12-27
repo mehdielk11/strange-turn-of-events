@@ -98,7 +98,16 @@ export class Sketch {
   /** A tone all through a loop. It must fit into that a whole number of times. */
   drone(hz: number, loud: number): this {
     const { data } = this;
-    for (let i = 0; i < data.length; i++) data[i] += loud * Math.sin((2 * Math.PI * hz * i) / RATE);
+    const turn = (2 * Math.PI * hz) / RATE;
+    // As in `strike`, but nothing is lost.
+    const a = 2 * Math.cos(turn);
+    let [before, now] = [-Math.sin(turn), 0];
+    for (let i = 0; i < data.length; i++) {
+      data[i] += loud * now;
+      const next = a * now - before;
+      before = now;
+      now = next;
+    }
     return this;
   }
 

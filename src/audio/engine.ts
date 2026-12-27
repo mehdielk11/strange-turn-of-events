@@ -36,6 +36,9 @@ const gainOf = (volume: number): number => volume * volume;
 
 /** A sound that is playing. */
 export class Voice {
+  /** What was last set: gain, rate and pan. */
+  private last = [-1, 0, 0];
+
   constructor(
     private readonly source: AudioBufferSourceNode,
     private readonly gain: GainNode,
@@ -45,8 +48,11 @@ export class Voice {
     readonly rank: number,
   ) {}
 
-  /** For loops: changes smoothly. */
+  /** For loops: changes smoothly. Call it as often as you like: what nobody would hear is left out. */
   set(gain: number, rate: number, pan: number, at: number): void {
+    const { last } = this;
+    if (Math.abs(gain - last[0]) < 0.01 && Math.abs(rate - last[1]) < 0.01 && Math.abs(pan - last[2]) < 0.03 && (gain > 0 || last[0] === 0)) return;
+    this.last = [gain, rate, pan];
     this.gain.gain.setTargetAtTime(gain, at, 0.05);
     this.source.playbackRate.setTargetAtTime(rate, at, 0.08);
     this.panner.pan.setTargetAtTime(pan, at, 0.08);

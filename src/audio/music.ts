@@ -168,11 +168,11 @@ const LET_GO = 3.5;
 
 /** What each layer is played on, how loud, and which pitch its clip has. */
 const VOICES = {
-  melody: { clip: 'box', gain: 0.8 },
-  bass: { clip: 'felt', gain: 0.75 },
-  tight: { clip: 'pluck', gain: 0.4 },
-  hang: { clip: 'box', gain: 0.2 },
-  exit: { clip: 'swell', gain: 0.42 },
+  melody: { clip: 'box', gain: 1 },
+  bass: { clip: 'felt', gain: 0.95 },
+  tight: { clip: 'pluck', gain: 0.5 },
+  hang: { clip: 'dangle', gain: 0.3 },
+  exit: { clip: 'swell', gain: 0.5 },
 } as const;
 /** Plays the music on an engine. It hands over notes in each frame, a little ahead, and keeps time by the engine's clock. */
 export class Music {

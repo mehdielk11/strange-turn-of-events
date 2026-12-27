@@ -55,6 +55,9 @@ Each player has the whole keyboard:
 | Wren: hold up the lantern, which makes ghost platforms near her solid | `F` |
 | Bodkin: be heavy, for as long as you hold it | `F` |
 | Back to the start of the room, when both hold it for half a second | `Backspace` |
+| All sound off, and on again, in your own window | `M` |
+
+Sound begins when you first press a key or click on the page. With two windows on one computer, turn one of them off.
 
 The ring beside a hero's head is the grip that is left. It fills up again on the ground. Heavy or glowing hands can't hold
 on.

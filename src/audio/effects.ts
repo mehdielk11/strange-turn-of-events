@@ -1,7 +1,7 @@
 import { RATE, Sketch } from './synth';
 
 /** The pitches, as in MIDI, that the clips of the music are made in. Others are the nearest of these, played faster or slower. */
-export const CLIP_PITCHES = { box: [62, 67, 72, 77, 82, 87], felt: [43, 50, 57], pluck: [57, 62, 67], swell: [62, 67, 72] } as const;
+export const CLIP_PITCHES = { box: [62, 67, 72, 77, 82, 87], dangle: [77, 82, 87], felt: [43, 50, 57], pluck: [57, 62, 67], swell: [62, 67, 72] } as const;
 
 /**
  * Every sound in the game, as a recipe. `make` gets a sketch of that many seconds to draw on, and which of its `kinds`
@@ -62,8 +62,8 @@ function syllable(s: Sketch, kind: number, pitch: number, mouth: number, isInArm
 const recipes = {
   // The chain.
   clink: {
-    seconds: 0.3,
-    peak: 0.24,
+    seconds: 0.24,
+    peak: 0.34,
     kinds: 8,
     make(s) {
       clank(s, 0, 1);
@@ -86,7 +86,7 @@ const recipes = {
   },
   /** It catches: a crack, a blow that goes through both, and the links that settle. */
   tight: {
-    seconds: 0.75,
+    seconds: 0.55,
     peak: 0.95,
     kinds: 4,
     make(s) {
@@ -98,7 +98,7 @@ const recipes = {
   },
   /** The same, when it hardly runs out. */
   tightSoft: {
-    seconds: 0.45,
+    seconds: 0.32,
     peak: 0.5,
     kinds: 3,
     make(s) {
@@ -142,7 +142,7 @@ const recipes = {
     },
   },
   stepBodkin: {
-    seconds: 0.22,
+    seconds: 0.38,
     peak: 0.19,
     kinds: 5,
     make(s) {
@@ -161,7 +161,7 @@ const recipes = {
     },
   },
   jumpBodkin: {
-    seconds: 0.34,
+    seconds: 0.5,
     peak: 0.3,
     kinds: 3,
     make(s) {
@@ -176,11 +176,11 @@ const recipes = {
     kinds: 4,
     make(s) {
       thump(s, 0, s.between(105, 120), 1, 0.15);
-      s.noise({ at: 0.012, length: 0.16, from: 1300, to: 500, loud: 0.45 });
+      s.noise({ at: 0.012, length: 0.16, from: 1500, to: 600, loud: 0.95 });
     },
   },
   landBodkin: {
-    seconds: 0.6,
+    seconds: 0.75,
     peak: 0.78,
     kinds: 4,
     make(s) {
@@ -195,14 +195,15 @@ const recipes = {
     kinds: 2,
     make(s) {
       thump(s, 0, 48, 1.3, 0.5);
-      thump(s, 0.015, 92, 0.6, 0.22);
+      thump(s, 0.004, 96, 1, 0.26);
+      thump(s, 0.01, 190, 0.6, 0.12);
       s.noise({ at: 0.03, length: 0.9, swell: 0.04, from: 260, to: 90, low: true, loud: 0.5 });
-      rattle(s, 0.02, 10, 0.4, 0.3);
+      rattle(s, 0.012, 11, 0.45, 0.6);
       for (let i = 0; i < 9; i++) s.noise({ at: s.between(0.15, 0.85), length: 0.03, from: s.between(700, 2200), narrow: 2, loud: 0.12 });
     },
   },
   brace: {
-    seconds: 0.34,
+    seconds: 0.38,
     peak: 0.42,
     kinds: 3,
     make(s) {
@@ -242,7 +243,7 @@ const recipes = {
   },
   /** He takes on weight: everything in him sinks and shuts. */
   heavy: {
-    seconds: 0.7,
+    seconds: 0.95,
     peak: 0.55,
     make(s) {
       s.glide(230, 62, 0.8, 0.5, { swell: 0.05 });
@@ -252,7 +253,7 @@ const recipes = {
     },
   },
   glow: {
-    seconds: 1.5,
+    seconds: 2.2,
     peak: 0.3,
     make(s) {
       s.noise({ length: 0.4, swell: 0.12, from: 900, to: 3800, narrow: 2, loud: 0.3 });
@@ -301,7 +302,7 @@ const recipes = {
   },
   /** One for each step of a chord, as several may turn solid at once. */
   ghost: {
-    seconds: 1.8,
+    seconds: 2.1,
     peak: 0.34,
     kinds: 4,
     make(s, kind) {
@@ -347,7 +348,7 @@ const recipes = {
     make: (s, kind) => void s.glide(kind ? 520 : 780, kind ? 130 : 200, 1, 0.9, { swell: 0.04, shake: 7, depth: 0.02 }),
   },
   back: {
-    seconds: 0.8,
+    seconds: 1.6,
     peak: 0.28,
     kinds: 2,
     make(s, kind) {
@@ -375,9 +376,9 @@ const recipes = {
   mumbleWren: { seconds: 0.2, peak: 0.36, kinds: 8, make: (s, kind) => syllable(s, kind, 285, 1.18, false) },
   mumbleBodkin: { seconds: 0.22, peak: 0.42, kinds: 8, make: (s, kind) => syllable(s, kind, 122, 0.95, true) },
   /** Three, two, one, now: the last one is an octave up. */
-  count: { seconds: 0.9, peak: 0.42, kinds: 2, make: (s, kind) => void s.strikes(hz(kind ? 81 : 69), TINE, 1).noise({ length: 0.01, from: 2000, loud: 0.3 }) },
+  count: { seconds: 1.6, peak: 0.42, kinds: 2, make: (s, kind) => void s.strikes(hz(kind ? 81 : 69), TINE, 1).noise({ length: 0.01, from: 2000, loud: 0.3 }) },
   emote: {
-    seconds: 0.5,
+    seconds: 1.3,
     peak: 0.32,
     kinds: 4,
     make(s, kind) {
@@ -387,13 +388,20 @@ const recipes = {
   },
 
   // The music's instruments. One of each kind for some pitches; those between are played faster or slower.
-  box: { seconds: 3, peak: 0.3, kinds: CLIP_PITCHES.box.length, make: (s, kind) => void s.strikes(hz(CLIP_PITCHES.box[kind]), TINE.map(([times, l, fades]) => [times, l, fades * 1.3] as const)) },
+  box: { seconds: 2.4, peak: 0.3, kinds: CLIP_PITCHES.box.length, make: (s, kind) => void s.strikes(hz(CLIP_PITCHES.box[kind]), TINE.map(([times, l, fades]) => [times, l, fades] as const)) },
+  /** The same, but its tines are held short. */
+  dangle: {
+    seconds: 0.9,
+    peak: 0.3,
+    kinds: CLIP_PITCHES.dangle.length,
+    make: (s, kind) => void s.strikes(hz(CLIP_PITCHES.dangle[kind]), TINE.map(([times, l, fades]) => [times, l, fades * 0.35] as const)),
+  },
   /** A low string behind felt. */
   felt: {
-    seconds: 2.8,
+    seconds: 2.3,
     peak: 0.3,
     kinds: CLIP_PITCHES.felt.length,
-    make: (s, kind) => void s.strikes(hz(CLIP_PITCHES.felt[kind]), [[1, 1, 0.6], [2, 0.5, 0.45], [3, 0.22, 0.3], [4, 0.08, 0.2]]),
+    make: (s, kind) => void s.strikes(hz(CLIP_PITCHES.felt[kind]), [[1, 1, 0.5], [2, 0.5, 0.45], [3, 0.22, 0.3], [4, 0.08, 0.2]]),
   },
   pluck: {
     seconds: 0.8,

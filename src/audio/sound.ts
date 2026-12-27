@@ -150,23 +150,24 @@ export class Sound {
     });
   }
 
-  /** A hero says something: as many syllables as `words` has, more or less, always the same for the same words. */
+  /** A hero says something: as many syllables as `words` has, more or less, always the same for the same words. For speech bubbles. */
   mumble(who: 0 | 1, words: string, x?: number): void {
     const name = who === 0 ? 'mumbleWren' : 'mumbleBodkin';
     const beats = words.toLowerCase().match(/[aeiouy]+|[^\p{L}\s'’]+/gu)?.slice(0, 12) ?? [];
+    // A question goes up at its end.
+    const asks = /\?\s*$/.test(words) ? beats.findLast((beat) => /[a-z]/.test(beat)) : undefined;
+    const last = asks === undefined ? -1 : beats.lastIndexOf(asks);
     let at = 0;
-    for (const beat of beats) {
+    for (const [i, beat] of beats.entries()) {
       // A pause for a comma or a full stop.
       if (!/[a-z]/.test(beat)) {
         at += 0.12;
         continue;
       }
       const code = beat.charCodeAt(0) + 3 * beat.length + Math.round(at * 100);
-      this.play(name, { at, x, kind: code % kindsOf(name), rate: 0.94 + (code % 5) * 0.03 });
+      this.play(name, { at, x, kind: code % kindsOf(name), rate: i === last ? 1.24 : 0.94 + (code % 5) * 0.03 });
       at += who === 0 ? 0.115 : 0.15;
     }
-    // A question goes up at its end.
-    if (/\?\s*$/.test(words)) this.play(name, { at, x, rate: 1.22 });
   }
 
   /** The melody is upside down for as long as this is so. The Topple's event turns it over; the next room turns it back. */
