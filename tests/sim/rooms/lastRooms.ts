@@ -89,14 +89,15 @@ function overBeam(name: string, near: Spot, x: number, y: number, far: number, l
       name: `${name}: he hoists her up`,
       from: [chimney, left],
       steps: [
-        [letGo, walk(x - 0.5)],
+        [letGo, until(walk(x - 0.5), (me) => me.pos.x > x - 0.9 && me.pos.x < x)],
         [light(until(swing(x + 1.8), (me) => me.grounded && me.pos.x > x + 1.7)), heavy()],
         [light(brace), letGo],
         [light(brace), onto([x - 1.3, y - 0.5])],
         [light(brace), onto([x + 0.3, top])],
-        [light(walk(far)), walk(x + 0.4)],
+        // She stays at the edge: there he can climb however he swings.
         [light(brace), until(runOff(1), (me) => me.pos.y < y - 2)],
         [light(brace), climb(ledge)],
+        [light(walk(far)), walk(far - 0.4)],
       ],
     },
   ];
@@ -105,6 +106,9 @@ function overBeam(name: string, near: Spot, x: number, y: number, far: number, l
 export function beams(): Leg[] {
   const [x, y] = [10.7, -2.35];
   const mouth = 23;
+  // Under the wall there is no room to jump.
+  const underWall = (to: number): Act => (me, t, view) =>
+    me.pos.x < 5.2 ? { press: walk(5.4)(me, t, view).press, done: false } : upStairs([[6, -3.55], [to, y]])(me, t, view);
   const ledge = on(1.6, 4.6, -2.25);
   const under = on(2.6, 8.7, -4.75, -2.35);
   const left = on(-8, 0.85, -1.4, 0.7);
@@ -122,14 +126,14 @@ export function beams(): Leg[] {
       name: 'through the floor',
       from: [ledge, ledge],
       steps: [
-        [wait, walk(3.4)],
+        [walk(2.2), walk(3.4)],
         [walk(2.4), until(heavy(), (me) => me.pos.y < -3)],
         [until(runOff(1), (me) => me.pos.y < -3), wait],
         [wait, wait],
       ],
     },
-    { name: 'up to the second floor', from: [under, under], steps: [[upStairs([[6, -3.55], [7.8, y]]), upStairs([[6, -3.55], [7.2, y]])]] },
-    ...overBeam('the second beam', on(6.3, x, y), x, y, 17.9, glow),
+    { name: 'up to the second floor', from: [under, under], steps: [[underWall(7.8), underWall(7.2)]] },
+    ...overBeam('the second beam', on(6.3, x, y), x, y, 18, glow),
     ...helpUp('the end of the ghost', last, walk(17.9), hanging(11, 17.1, -4.6), -4.6),
     ...across('the end of the tower', last, mouth, hill),
     upSlope('up the hill', hill),

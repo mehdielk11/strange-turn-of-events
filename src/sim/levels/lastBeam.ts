@@ -35,7 +35,7 @@ export const lastBeam: Room = {
     box(-7.6, -1.6, DEEP, 0), // floor
     ...hoist(0, 0),
     box(1.8, 2.8, DEEP, WAY_ON), // the way on ends at a wall
-    box(4.4, 5, -3.45, ROOF), // the wall
+    box(4.4, 5, -3.15, ROOF), // the wall
     box(2.8, 5.6, DEEP, -4.75), // the way under it
     box(5.6, 6.5, DEEP, -3.55), // step up
     box(6.5, X - 1.6, DEEP, Y), // second floor
