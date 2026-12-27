@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { expect } from 'vitest';
 import { Btn, type Buttons } from '../../../src/sim/buttons';
 import { solidBoxes, solidIn } from '../../../src/sim/props';
@@ -9,6 +10,9 @@ import { follow, legAt, Pair, record, reset, where, type Leg, type Played } from
 import type { Solution } from './solutions';
 
 /** What every room of the chapter has to pass. A test file for each room calls these. */
+
+/** `npm run test:rooms` checks everything, `npm test` about a tenth. */
+export const isThorough = import.meta.env.MODE === 'rooms';
 
 /** Steps within which two who made a mistake can try again, and those that they are given to come to rest. */
 const RETRY = 600;
@@ -68,7 +72,7 @@ export function forgives(solution: Solution): void {
 }
 
 /**
- * Plays at random from 200 moments of the recording. Both then let go, and nothing else: within 6 s they must have come to
+ * Plays at random from 200 moments of the recording, or a tenth of them. Both then let go, and nothing else: within 6 s they must have come to
  * rest where a part of the way begins, and get from there to the end, without ever holding Reset.
  */
 export function hasNoDeadEnds(solution: Solution): void {
@@ -77,7 +81,7 @@ export function hasNoDeadEnds(solution: Solution): void {
   const world = make(room);
   const stuck: string[] = [];
   let next = 0;
-  for (let n = 0; n < 200; n++) {
+  for (let n = 0; n < 200; n += isThorough ? 1 : 10) {
     const at = Math.floor((script.length * n) / 200);
     play(world, script.slice(next, at));
     next = at;

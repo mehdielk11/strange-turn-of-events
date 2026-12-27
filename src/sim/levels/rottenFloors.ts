@@ -37,6 +37,11 @@ export const rottenFloors: Room = {
   exit: box(9.1, 10.9, -4.1, -2.7),
   fallY: -13.5,
   ghosts: [],
-  bubbles: [],
+  bubbles: [
+    { who: 1, words: 'floorsStart', when: 'start' },
+    { who: 0, words: 'floorsCellar', when: { inside: box(-1.6, 2.4, -4, -2) } },
+    { who: 1, words: 'floorsBlock', when: { inside: box(2.4, 4, -2.8, -1) } },
+    { who: 0, words: 'floorsShaft', when: { inside: box(12.3, 13.6, -1.1, 1) } },
+  ],
   hint: { x: 3.2, y: -2.8 },
 };

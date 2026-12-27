@@ -7,7 +7,7 @@ const CEILING = 7;
 
 /**
  * The stairwell after the fall, lying on its side. The steps are a row of teeth, below and above, and the windows are pits.
- * Over a broad one the chandelier hangs sideways: a bridge, as long as Wren lights its candles. At the last window the other
+ * In a broad one the chandelier has come down: a bridge, as long as Wren lights its candles. At the last window the other
  * side is there only in her light, so this time it is she who swings.
  */
 export const sidewaysStair: Room = {
@@ -25,12 +25,14 @@ export const sidewaysStair: Room = {
     ...rubble(2, -4, 1, 9, DEEP),
     box(3.8, 5.9, DEEP, 0.5), // between the windows
     box(4.6, 5.8, 4.4, CEILING),
-    box(5.9, 6.7, DEEP, -0.75), // the broad window, which has a floor, and steps back up
-    box(6.7, 14.8, DEEP, -2),
-    box(9.4, 11.2, 0, 0.5), // chandelier
+    box(5.9, 6.5, DEEP, -0.4), // the broad window, which has a floor, and steps back up
+    box(6.5, 9.4, DEEP, -1.3),
+    box(9.4, 11.2, DEEP, 0.5), // chandelier
+    box(11.2, 11.9, DEEP, -0.4), // and a piece of it, to get up again
+    box(11.9, 15.4, DEEP, -1.3),
     box(7.4, 8.6, 4.9, CEILING),
     box(12.2, 13.4, 4.9, CEILING),
-    box(14.8, 17, DEEP, 0.5), // after it
+    box(15.4, 17, DEEP, 0.5), // after it
     box(17, 19, 0, 0.5), // the same, with room to swing under it
     box(19, 20.5, 1.2, 1.7), // block at the last window
     box(21.5, 21.9, 0.9, CEILING), // hanging step
@@ -41,7 +43,7 @@ export const sidewaysStair: Room = {
   ],
   ghosts: [
     box(6.6, 8.7, 0.2, 0.5), // candles on both sides of the chandelier
-    box(11.9, 14.1, 0.2, 0.5),
+    box(11.9, 14.7, 0.2, 0.5),
     // The slope beyond the last window.
     ...rubble(22.5, -3.5, 1, 9, -5),
     box(24.3, 25.4, 0, 0.5),

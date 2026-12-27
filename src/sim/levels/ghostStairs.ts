@@ -32,6 +32,10 @@ export const ghostStairs: Room = {
   ],
   exit: box(7, 9, 5.4, 6.9),
   fallY: -7,
-  bubbles: [],
+  bubbles: [
+    { who: 1, words: 'ghostsStart', when: 'start' },
+    { who: 1, words: 'ghostsLanding', when: { inside: box(0, 2.6, 3.75, 5.5) } },
+    { who: 0, words: 'ghostsDoor', when: { inside: box(10, 12.4, 4.3, 7) } },
+  ],
   hint: { x: -2.8, y: 1.2 },
 };

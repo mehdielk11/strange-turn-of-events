@@ -60,7 +60,7 @@ export const helpUp = (name: string, stands: Spot, go: Act, hangs: Spot, top: nu
  * Both hang, one on either side of a block or a landing, and neither is heavier. Until he makes himself heavy: down he goes,
  * and up she comes, whichever side she is on.
  */
-const inBalance = (name: string, near: Spot, far: Spot, top: number): Leg[] => [
+export const inBalance = (name: string, near: Spot, far: Spot, top: number): Leg[] => [
   { name: `${name}: she goes up on the near side`, from: [near, far], steps: [[clamber(1, top), heavy()], [brace, letGo]] },
   { name: `${name}: she goes up on the far side`, from: [far, near], steps: [[clamber(-1, top), heavy()], [brace, letGo]] },
 ];

@@ -1,9 +1,8 @@
-/// <reference types="vite/client" />
 import type { Box } from '../../../src/sim/room';
 import { block } from '../helpers';
 import { expectNoWay, type Search } from '../search';
 import { canBegin } from '../steps';
-import { recordingOf } from './checks';
+import { isThorough, recordingOf } from './checks';
 import { solved, type Solution } from './solutions';
 
 /**
@@ -25,7 +24,6 @@ export const firstStairs: Stretch = { solution: solved.ghostStairs, leg: 'the fi
  * `npm test` searches with the first seed only. `npm run test:rooms` takes all of them, and plays as many steps for each check
  * as 100 searches of half a minute, or more.
  */
-const isThorough = import.meta.env.MODE === 'rooms';
 const THOROUGH = 180_000;
 /** For the time limit of a test. */
 export const LONG = 300_000;

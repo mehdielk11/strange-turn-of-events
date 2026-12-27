@@ -34,9 +34,10 @@ export const lastBeam: Room = {
     box(-8.6, -7.6, DEEP, ROOF), // left wall
     box(-7.6, -1.6, DEEP, 0), // floor
     ...hoist(0, 0),
-    box(1.8, 2.8, DEEP, WAY_ON), // the way on ends at a wall
+    box(1.6, 2.8, DEEP, WAY_ON), // the way on ends at a wall
     box(4.4, 5, -3.15, ROOF), // the wall
-    box(2.8, 5.6, DEEP, -4.75), // the way under it
+    box(2.8, 3.5, DEEP, -3.5), // step below the hole, so that one can come back
+    box(3.5, 5.6, DEEP, -4.75), // the way under the wall
     box(5.6, 6.5, DEEP, -3.55), // step up
     box(6.5, X - 1.6, DEEP, Y), // second floor
     ...hoist(X, Y),
@@ -52,7 +53,7 @@ export const lastBeam: Room = {
     box(MOUTH + 11, MOUTH + 12, DEEP, END + 6),
   ],
   cracked: [overHole(0, 0), box(2.8, 4.4, WAY_ON - 0.4, WAY_ON), overHole(X, Y)],
-  ghosts: [box(X + 1.8, X + 6.4, END - 0.4, END)],
+  ghosts: [box(X + 1.6, X + 6.4, END - 0.4, END)],
   spawns: [
     { x: -4.6, y: 0.5 },
     { x: -5.6, y: 0.5 },
