@@ -1,0 +1,365 @@
+import { Container, Graphics, Sprite } from 'pixi.js';
+import type { Vec } from '../sim/math';
+import { quarterTurn, turned, type Box, type Room } from '../sim/room';
+import { clamp, PX } from './look';
+import { COLOR, mix, moodOf, noiseFrom, seedOf } from './palette';
+import { lightTexture, part } from './paint';
+
+/** Height of a course of stones, in metres. */
+const COURSE = 0.34;
+/** So deep into the stone single ones can be told apart. Further in, all is ink. */
+const SEEN = 1.7;
+/** Metres between two lanterns, at least, and how far the light of one reaches. */
+const LANTERNS_APART = 4.2;
+export const LANTERN_REACH = 3.4;
+/** Nothing of the stone is drawn further than this outside its true edge. */
+const UNEVEN = 0.025;
+
+/** A part of an outer edge: `at` is its height, or its x for the sides. */
+export type Edge = { side: 'top' | 'bottom' | 'left' | 'right'; at: number; from: number; to: number };
+type Lantern = Vec & { kind: 'hangs' | 'wall' | 'post'; facing: -1 | 1; drop: number };
+
+/** What of the boxes' edges is not covered by other boxes: the outline of all of them together. */
+export function edgesOf(boxes: Box[]): Edge[] {
+  const tiny = 1e-4;
+  return boxes.flatMap((b, i) =>
+    (['top', 'bottom', 'left', 'right'] as const).flatMap((side) => {
+      const flat = side === 'top' || side === 'bottom';
+      const out = side === 'top' || side === 'right' ? 1 : -1;
+      const at = (o: Box, way: number): number => (flat ? o.y + way * o.hh : o.x + way * o.hw);
+      const ends = (o: Box): [number, number] => (flat ? [o.x - o.hw, o.x + o.hw] : [o.y - o.hh, o.y + o.hh]);
+      const edge = at(b, out);
+      let left = [ends(b)];
+      boxes.forEach((o, k) => {
+        if (k === i) return;
+        const covers = at(o, -1) < edge + out * tiny && at(o, 1) > edge + out * tiny;
+        const isTwin = k < i && Math.abs(at(o, out) - edge) < tiny;
+        if (!covers && !isTwin) return;
+        const [from, to] = ends(o);
+        left = left.flatMap(([a, z]): [number, number][] => [[a, Math.min(z, from)], [Math.max(a, to), z]]).filter(([a, z]) => z - a > tiny);
+      });
+      return left.map(([from, to]) => ({ side, at: edge, from, to }));
+    }),
+  );
+}
+
+/** The room as it was before it was ever turned. */
+function upright(room: Room): Room {
+  let back = room;
+  for (let i = room.turns ?? 0; i > 0 && i < 4; i++) back = quarterTurn(back);
+  return back;
+}
+
+/** The masonry of one room, its lanterns and what grows on it. All but the light stands still, and is made only once. */
+export class StoneArt {
+  /** Behind everything that moves. */
+  readonly behind = new Container();
+  readonly front = new Container();
+  /** Added to all that lies under it. */
+  readonly light = new Container();
+  /** Where the lanterns are. */
+  readonly lanterns: Vec[];
+  private readonly pools: { shape: Sprite; phase: number; alpha: number }[];
+  private time = 0;
+
+  constructor(room: Room) {
+    const base = upright(room);
+    const turns = room.turns ?? 0;
+    const rotation = (turns * Math.PI) / 2;
+    const noise = noiseFrom(seedOf(room.name));
+    const edges = edgesOf(base.boxes);
+    const lanterns = placeLanterns(base, edges, noise);
+    this.lanterns = lanterns.map((l) => {
+      let at: Vec = l;
+      for (let i = 0; i < turns; i++) at = turned(at);
+      return { x: at.x, y: at.y };
+    });
+
+    const growing = new Container({ rotation });
+    growing.addChild(ivy(edges, noise), ...lanterns.map(drawLantern));
+    this.behind.addChild(growing);
+
+    // Stones and lanterns lie on their sides in a turned room, but light and moss are on what is up now.
+    const stone = new Container({ rotation });
+    stone.addChild(masonry(base.boxes, edges, noise));
+    const now = edgesOf(room.boxes);
+    this.front.addChild(stone, rims(now, this.lanterns, moodOf(room.name).rim, noise), moss(now, noise));
+
+    this.pools = this.lanterns.flatMap(({ x, y }, i) =>
+      [
+        { size: 2 * LANTERN_REACH, alpha: 0.5 },
+        { size: 1.1, alpha: 0.75 },
+      ].map(({ size, alpha }) => {
+        const shape = new Sprite({ texture: lightTexture(), anchor: 0.5, tint: COLOR.glow, blendMode: 'add', alpha });
+        shape.position.set(x * PX, -y * PX);
+        shape.setSize(size * PX);
+        this.light.addChild(shape);
+        return { shape, alpha, phase: i * 2.4 };
+      }),
+    );
+  }
+
+  draw(dt: number): void {
+    this.time += dt;
+    const t = this.time;
+    for (const { shape, phase, alpha } of this.pools) {
+      const flicker = Math.sin(t * 7 + phase) * 0.4 + Math.sin(t * 11.3 + phase * 3) * 0.35 + Math.sin(t * 2.1 + phase) * 0.6;
+      shape.alpha = alpha + 0.045 * flicker;
+    }
+  }
+}
+
+const inside = (boxes: Box[], x: number, y: number): boolean => boxes.some((b) => Math.abs(b.x - x) < b.hw && Math.abs(b.y - y) < b.hh);
+const isFree = (room: Room, x0: number, x1: number, y0: number, y1: number): boolean =>
+  ![...room.boxes, ...room.ghosts, ...room.cracked, ...(room.bell ? [room.bell.clapper] : [])].some(
+    (b) => b.x + b.hw > x0 && b.x - b.hw < x1 && b.y + b.hh > y0 && b.y - b.hh < y1,
+  );
+
+/** On walls, under ledges and on wide floors, never close together, and not where the way out has its own. */
+function placeLanterns(room: Room, edges: Edge[], noise: () => number): Lantern[] {
+  const spots: (Lantern & { worth: number })[] = [];
+  const low = Math.min(...room.spawns.map((s) => s.y)) - 3.5;
+  for (const { side, at, from, to } of edges) {
+    if (side === 'top') {
+      if (to - from < 1.8 || at < low) continue;
+      for (const share of [0.2, 0.5, 0.8]) {
+        const x = from + (to - from) * share;
+        const facing = noise() < 0.5 ? -1 : 1;
+        if (isFree(room, x - 0.5, x + 0.5, at + 0.05, at + 2.2)) {
+          spots.push({ kind: 'post', x: x + facing * 0.32, y: at + 1.42, facing, drop: 1.42, worth: 0.5 + noise() });
+        }
+      }
+    } else if (side === 'bottom') {
+      if (to - from < 0.9 || at < low + 1.5) continue;
+      const x = from + (to - from) * (0.3 + 0.4 * noise());
+      const drop = 0.45 + 0.35 * noise();
+      if (isFree(room, x - 0.3, x + 0.3, at - drop - 1.6, at - 0.05)) spots.push({ kind: 'hangs', x, y: at - drop, facing: 1, drop, worth: 1 + noise() });
+    } else {
+      const way = side === 'right' ? 1 : -1;
+      for (let y = Math.max(from, low) + 2.1; y < Math.min(to, 7) - 0.5; y += 2.6) {
+        const [near, far] = [at + way * 0.05, at + way];
+        if (isFree(room, Math.min(near, far), Math.max(near, far), y - 0.6, y + 0.5)) {
+          spots.push({ kind: 'wall', x: at + way * 0.36, y, facing: way, drop: 0, worth: 0.7 + noise() });
+        }
+      }
+    }
+  }
+  const chosen: Lantern[] = [];
+  for (const spot of spots.sort((a, b) => b.worth - a.worth)) {
+    if (chosen.length >= 7) break;
+    if ([...chosen, room.exit].every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) > LANTERNS_APART)) chosen.push(spot);
+  }
+  return chosen;
+}
+
+function drawLantern({ x, y, kind, facing, drop }: Lantern): Container {
+  const shape = new Container({ x: x * PX, y: -y * PX });
+  const iron = new Graphics();
+  if (kind === 'hangs') {
+    iron.moveTo(0, -drop * PX).lineTo(0, -14).stroke({ width: 3, color: COLOR.ink });
+  } else if (kind === 'wall') {
+    const from = -facing * 36;
+    iron.moveTo(from, 16).quadraticCurveTo(from * 0.9, -26, 0, -24).lineTo(0, -14).stroke({ width: 5, color: COLOR.ink, cap: 'round' });
+    iron.moveTo(from, -20).lineTo(from * 0.5, -23).stroke({ width: 4, color: COLOR.ink });
+  } else {
+    // A crooked post, with the lantern on its arm.
+    const [foot, ground] = [-facing * 32, drop * PX];
+    iron
+      .moveTo(foot, ground)
+      .bezierCurveTo(foot + facing * 9, ground * 0.6, foot - facing * 10, ground * 0.2, foot, -20)
+      .quadraticCurveTo(foot + facing * 6, -36, 0, -30)
+      .lineTo(0, -14)
+      .stroke({ width: 6, color: COLOR.ink, cap: 'round', join: 'round' });
+    iron.poly([foot - 10, ground + 2, foot + 10, ground + 2, foot + 4, ground - 12, foot - 4, ground - 12]).fill(COLOR.ink);
+  }
+  shape.addChild(iron, lanternSprite());
+  return shape;
+}
+
+/** Glass and iron, 34 high, hanging from its ring at the top; the flame is at 0, 0. */
+export const lanternSprite = (): Sprite =>
+  part('lantern', 32, 48, 16, 24, (c) => {
+    const fall = c.createRadialGradient(0, 2, 1, 0, 2, 14);
+    fall.addColorStop(0, '#fffbe6');
+    fall.addColorStop(0.45, '#ffd877');
+    fall.addColorStop(1, '#f08c2c');
+    c.fillStyle = fall;
+    c.strokeStyle = '#0b1019';
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.moveTo(-7, -9);
+    c.lineTo(7, -9);
+    c.lineTo(9.5, 12);
+    c.lineTo(-9.5, 12);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.moveTo(-2.4, -9);
+    c.lineTo(-3.2, 12);
+    c.moveTo(2.4, -9);
+    c.lineTo(3.2, 12);
+    c.stroke();
+    c.fillStyle = '#0b1019';
+    c.beginPath();
+    c.moveTo(-10.5, -8);
+    c.quadraticCurveTo(-2, -11, 0, -18);
+    c.quadraticCurveTo(2, -11, 10.5, -8);
+    c.closePath();
+    c.fill();
+    c.fillRect(-11, 11, 22, 4);
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, -19, 2.6, 0, 7);
+    c.stroke();
+  }, 4);
+
+const gapTo = ({ side, at, from, to }: Edge, x: number, y: number): number => {
+  const [along, off] = side === 'top' || side === 'bottom' ? [x, y - at] : [y, x - at];
+  return Math.hypot(Math.max(0, from - along, along - to), off);
+};
+
+/** Ink, with single stones near its edges. */
+function masonry(boxes: Box[], edges: Edge[], noise: () => number): Graphics {
+  const g = new Graphics();
+  for (const b of boxes) g.rect((b.x - b.hw) * PX, -(b.y + b.hh) * PX, b.hw * 2 * PX, b.hh * 2 * PX);
+  g.fill(COLOR.ink);
+
+  // Stones that stand out a little, along all the edges.
+  for (const { side, at, from, to } of edges) {
+    const out = side === 'top' || side === 'right' ? 1 : -1;
+    const flat = side === 'top' || side === 'bottom';
+    for (let s = from; s < to - 0.05; ) {
+      const w = 0.3 + noise() * 0.5;
+      const end = to - s - w < 0.2 ? to : s + w;
+      const deep = side === 'top' ? 0.15 + noise() * 0.05 : 0.1 + noise() * 0.12;
+      const [a, z] = [at - out * deep, at + out * noise() * UNEVEN];
+      const [x0, x1, y0, y1] = flat ? [s, end, Math.min(a, z), Math.max(a, z)] : [Math.min(a, z), Math.max(a, z), s, end];
+      if (inside(boxes, flat ? (x0 + x1) / 2 : a, flat ? a : (y0 + y1) / 2)) {
+        const shows = side === 'top' ? 0.75 + 0.25 * noise() : 0.35 + 0.4 * noise();
+        g.roundRect(x0 * PX + 1, -y1 * PX, Math.max(3, (x1 - x0) * PX - 2), Math.max(3, (y1 - y0) * PX), 5).fill(mix(COLOR.ink, COLOR.brick, shows));
+      }
+      s = end;
+    }
+  }
+
+  // Courses behind them, that fade into the dark. A stone is only where the whole of it is in the wall.
+  const [left, right] = [Math.min(...boxes.map((b) => b.x - b.hw)), Math.max(...boxes.map((b) => b.x + b.hw))];
+  const [bottom, top] = [Math.min(...boxes.map((b) => b.y - b.hh)), Math.max(...boxes.map((b) => b.y + b.hh))];
+  for (let y = Math.max(bottom, -40); y < top; y += COURSE) {
+    const [y0, y1] = [y + 0.02, y + COURSE - 0.02];
+    const spans = joined(boxes.filter((b) => b.y - b.hh <= y0 && b.y + b.hh >= y1).map((b): [number, number] => [b.x - b.hw, b.x + b.hw]));
+    for (let x = Math.max(left, -60) - noise() * 0.4; x < right; ) {
+      const w = 0.35 + noise() * 0.55;
+      const [x0, x1] = [x + 0.02, x + w - 0.02];
+      const [light, skew, isHere] = [noise(), (noise() - 0.5) * 0.05, noise() < 0.8];
+      x += w;
+      if (!isHere || !spans.some(([a, z]) => a <= x0 && z >= x1)) continue;
+      const middle = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+      const depth = Math.min(...edges.map((e) => gapTo(e, middle.x, middle.y)));
+      const shows = 1 - depth / SEEN;
+      if (shows <= 0 || depth < 0.2) continue;
+      const c = 0.04;
+      const s = Math.abs(skew);
+      const corners = [x0 + c, y1 + skew / 2, x1 - c, y1, x1, y1 - c, x1 - s, y0 + c, x1 - c, y0, x0 + c, y0 + s, x0, y0 + c, x0, y1 - c];
+      g.poly(corners.map((n, i) => (i % 2 ? -n : n) * PX)).fill(mix(COLOR.ink, COLOR.brick, shows * (0.35 + 0.65 * light)));
+      if (light > 0.86 && shows > 0.4) crack(g, middle, noise);
+    }
+  }
+  return g;
+}
+
+function crack(g: Graphics, { x, y }: Vec, noise: () => number): void {
+  let at = { x: x - 0.12, y: y + 0.15 };
+  g.moveTo(at.x * PX, -at.y * PX);
+  for (let i = 0; i < 4; i++) {
+    at = { x: at.x + 0.12 * noise() - 0.01, y: at.y - 0.11 * noise() - 0.02 };
+    g.lineTo(at.x * PX, -at.y * PX);
+  }
+  g.stroke({ width: 2.5, color: COLOR.ink });
+}
+
+function joined(spans: [number, number][]): [number, number][] {
+  const all: [number, number][] = [];
+  for (const [a, z] of spans.sort((s, t) => s[0] - t[0])) {
+    const last = all.at(-1);
+    if (last && a <= last[1] + 1e-4) last[1] = Math.max(last[1], z);
+    else all.push([a, z]);
+  }
+  return all;
+}
+
+/** Light on the edges: the brightest where one can stand, warm near the lanterns. */
+function rims(edges: Edge[], lanterns: Vec[], rim: number, noise: () => number): Graphics {
+  const g = new Graphics();
+  for (const { side, at, from, to } of edges) {
+    if (side === 'bottom') continue;
+    const isTop = side === 'top';
+    const out = side === 'left' ? -1 : 1;
+    const steps = Math.max(1, Math.round((to - from) / 0.35));
+    const wobble = (): number => at + out * noise() * UNEVEN * 0.7;
+    let was = wobble();
+    for (let i = 0; i < steps; i++) {
+      const [a, z] = [from + ((to - from) * i) / steps, from + ((to - from) * (i + 1)) / steps];
+      const next = wobble();
+      const [p, q] = isTop ? [{ x: a, y: was }, { x: z, y: next }] : [{ x: was, y: a }, { x: next, y: z }];
+      const middle = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      const near = Math.max(0, ...lanterns.map((l) => 1 - Math.hypot(l.x - middle.x, l.y - middle.y) / LANTERN_REACH));
+      const color = mix(rim, COLOR.lamp, clamp(near * 1.6, 0, 1));
+      const alpha = isTop ? 0.92 : clamp(0.16 + near * 0.9, 0, 0.8);
+      g.moveTo(p.x * PX, -p.y * PX).lineTo(q.x * PX, -q.y * PX).stroke({ width: isTop ? 4 : 2.5, color, alpha, cap: 'round' });
+      was = next;
+    }
+  }
+  return g;
+}
+
+/** Moss hangs over some edges, with a few blades of grass that are too low to be taken for a step. */
+function moss(edges: Edge[], noise: () => number): Graphics {
+  const g = new Graphics();
+  for (const { side, at, from, to } of edges) {
+    if (side !== 'top' || to - from < 0.5) continue;
+    for (let x = from + noise() * 1.6; x < to - 0.25; x += 1.2 + noise() * 3) {
+      const end = Math.min(to - 0.02, x + 0.4 + noise() * 1.1);
+      const line: number[] = [x * PX, -at * PX - 1];
+      for (let s = x; s < end; s += 0.09) {
+        const fade = Math.min(1, (s - x) / 0.2, (end - s) / 0.2);
+        line.push(s * PX, -(at - 0.03 - fade * (0.03 + 0.13 * noise())) * PX);
+      }
+      line.push(end * PX, -at * PX - 1);
+      g.poly(line).fill(COLOR.mossDeep);
+      g.moveTo(x * PX, -at * PX - 1).lineTo(end * PX, -at * PX - 1).stroke({ width: 5, color: COLOR.moss, cap: 'round' });
+      for (let s = x + 0.04; s < end; s += 0.05 + noise() * 0.12) {
+        g.moveTo(s * PX, -at * PX).lineTo((s + (noise() - 0.5) * 0.05) * PX, -(at + 0.03 + 0.05 * noise()) * PX);
+      }
+      g.stroke({ width: 1.8, color: COLOR.moss, cap: 'round' });
+    }
+  }
+  return g;
+}
+
+/** Thin strands with leaves, under the ledges. */
+function ivy(edges: Edge[], noise: () => number): Graphics {
+  const g = new Graphics();
+  for (const { side, at, from, to } of edges) {
+    if (side !== 'bottom') continue;
+    for (let x = from + 0.1 + noise() * 0.5; x < to - 0.08; x += 0.25 + noise() * 1.1) {
+      if (noise() < 0.35) continue;
+      const long = 0.2 + noise() ** 2 * 1.1;
+      const sway = (noise() - 0.5) * 0.3;
+      g.moveTo(x * PX, -at * PX)
+        .quadraticCurveTo((x + sway) * PX, -(at - long / 2) * PX, (x + sway * 0.4) * PX, -(at - long) * PX)
+        .stroke({ width: 2.5, color: COLOR.ink });
+      for (let s = 0.06; s < long; s += 0.09) {
+        const u = s / long;
+        const r = 5.5 * (1 - 0.5 * u);
+        const way = Math.round(s / 0.09) % 2 ? r : -r;
+        const [lx, ly] = [(x + sway * 2 * u * (1 - u) + sway * 0.4 * u * u) * PX + way, -(at - s) * PX];
+        g.poly([lx - way, ly, lx, ly - r * 0.7, lx + way, ly + 2, lx, ly + r * 0.8]);
+      }
+      g.fill(noise() < 0.5 ? COLOR.ink : mix(COLOR.ink, COLOR.mossDeep, 0.55));
+    }
+  }
+  return g;
+}
