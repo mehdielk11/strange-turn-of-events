@@ -14,16 +14,19 @@ import type { HeroView, WorldView } from '../sim/world';
  * - `tug`: by the pull that came through to the partner: 1 for all of TUG_SPEED, 0 if the partner stands firm.
  * - `chainTight`: by how suddenly it caught: the speed at which it was running out, 1 at CHAIN_FULL.
  * - `chainSlack`: by the speed at which its ends come together, on the same scale.
+ * - `push`: 1 if it is the way that the clapper goes, or if that hangs still, and 0 if it is against it.
  * - all others: always 1.
  *
  * `slip`: the grip is gone, and the hero slides down the wall. `heavy` and `glow`: the skill was taken up. `fall`: a hero
  * is below the room; `return`: a hero was put back, after a fall or by Reset. `crack`: a floor gives way. `ring`: the
- * clapper strikes the bell. `room`: the game went on to another room, or to the first one again after the end.
+ * clapper strikes the bell. `push`: both hang from the clapper and begin to push it the same way, which counts. `snap`:
+ * the chain is there from now on, and `at` is midway between the heroes. `room`: the game went on to another room, or to the first one again after the end.
  */
 export type GameEvent =
   | { t: 'jump' | 'land' | 'brace' | 'tug' | 'grab' | 'slip' | 'heavy' | 'glow' | 'fall' | 'return'; who: 0 | 1; at: Vec; strength: number }
   | { t: 'chainTight' | 'chainSlack'; strength: number }
-  | { t: 'crack' | 'ghostSolid' | 'ring'; at: Vec }
+  | { t: 'crack' | 'ghostSolid' | 'ring' | 'snap'; at: Vec }
+  | { t: 'push'; at: Vec; strength: number }
   | { t: 'room'; room: number }
   /** Not told yet: the world has no Topple. */
   | { t: 'topple' }
@@ -146,6 +149,10 @@ export class Events {
       for (const { event, tick } of actions(last, now, who)) if (who !== this.player || !this.wasTold(event.t, tick)) events.push(event);
       events.push(...accidents(last.heroes[who], now.heroes[who], who, room));
     }
+    if (now.chained && !last.chained) {
+      const [wren, bodkin] = now.heroes;
+      events.push({ t: 'snap', at: { x: (wren.pos.x + bodkin.pos.x) / 2, y: (wren.pos.y + bodkin.pos.y) / 2 } });
+    }
     events.push(...this.chain(last, now));
     now.ghosts.forEach((isSolid, g) => {
       if (isSolid && !last.ghosts[g]) events.push({ t: 'ghostSolid', at: middle(room.ghosts[g]) });
@@ -154,6 +161,10 @@ export class Events {
       if (crack === BROKEN && last.cracked[f] !== BROKEN) events.push({ t: 'crack', at: middle(room.cracked[f]) });
     });
     if (strikes(now) && !strikes(last)) events.push({ t: 'ring', at: room.bell!.at });
+    if (now.bell && last.bell && now.bell.push !== 0 && now.bell.push !== last.bell.push) {
+      const isWith = now.bell.push * (now.bell.angle - last.bell.angle) >= 0;
+      events.push({ t: 'push', at: middle(room.bell!.clapper), strength: isWith ? 1 : 0 });
+    }
     if (now.finished && !last.finished) events.push({ t: 'finished' });
     return events;
   }

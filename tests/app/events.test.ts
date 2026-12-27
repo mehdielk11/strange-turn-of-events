@@ -386,6 +386,24 @@ describe('what the events say', () => {
     expect(kinds(hearStraight(end, [...hold(60), ...hold(50, Reset, Reset)]))).toEqual(['finished', 'room']);
   });
 
+  test('the chain snaps on once, in the first room of the story', () => {
+    const heard = hearStraight(crookedSteeple.rooms, [...hold(150, Right, Right), ...hold(60)]);
+    const snaps = only(heard, 'snap');
+    expect(snaps).toHaveLength(1);
+    expect(snaps[0]).toMatchObject({ at: { x: expect.any(Number), y: expect.any(Number) } });
+    expect(only(hearStraight([flat], hold(60)), 'snap')).toEqual([]);
+  });
+
+  test('a push on the clapper that counts is told once, with whether it is in time', () => {
+    const bell = { at: { x: 0, y: 8 }, clapper: block(-0.15, 0.15, 5, 5.5), swings: 2 };
+    const room = roomOf([block(-9, 9, -3, -2), block(-9, -8, -2, 9), block(8, 9, -2, 9)], [side(-0.1, 6), side(0.1, 6)], { bell });
+    const pushes = (wren: Buttons, bodkin: Buttons): GameEvent[] =>
+      only(hearStraight([room], [...hold(12, Left, Right), ...hold(240), ...hold(30, wren, bodkin), ...hold(30)]), 'push');
+    expect(pushes(Right, Right)).toEqual([{ t: 'push', at: { x: bell.clapper.x, y: bell.clapper.y }, strength: 1 }]);
+    expect(pushes(Right, Left)).toEqual([]);
+    expect(pushes(Right, 0)).toEqual([]);
+  });
+
   test('each stroke of the bell rings once, also when it has rung in full', () => {
     const bell = { at: { x: 0, y: 8 }, clapper: block(-0.15, 0.15, 5, 5.5), swings: 2 };
     const room = roomOf([block(-9, 9, -3, -2), block(-9, -8, -2, 9), block(8, 9, -2, 9)], [side(-0.1, 6), side(0.1, 6)], { bell });

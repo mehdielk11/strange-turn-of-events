@@ -79,8 +79,8 @@ export type WorldView = {
   ghosts: boolean[];
   /** For each cracked floor, how far it has cracked under Heavy, from 0 to 1, or `BROKEN`. */
   cracked: number[];
-  /** `angle` of the clapper in radians, above 0 on the right; `rung` counts good swings, up to those that the room asks for. */
-  bell: { angle: number; rung: number } | null;
+  /** `angle` of the clapper in radians, above 0 on the right; `rung` counts good swings, up to those that the room asks for; `push` is the way in which both push it: -1, 0 or 1. */
+  bell: { angle: number; rung: number; push: number } | null;
 };
 
 // Collision groups: membership in the high 16 bits, what it collides with in the low 16.
@@ -372,7 +372,7 @@ export class SimWorld {
       finishedAt,
       ghosts: ghosts.map((_, g) => solid[g]),
       cracked: cracks.map((steps, f) => (solid[ghosts.length + f] ? steps / T.CRACK_TICKS : BROKEN)),
-      bell: bell && { angle: bell.angle, rung: bell.rung },
+      bell: bell && { angle: bell.angle, rung: bell.rung, push: bell.push },
     };
   }
 

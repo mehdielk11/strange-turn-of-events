@@ -10,11 +10,11 @@ export type Screen = { root: HTMLElement; title: HTMLElement };
 /** For how long a player waits for a friend who is there but not ready before being told what may be the reason. */
 const PATIENCE_MS = 20_000;
 
-function settingsPanel(settings: Settings, save: (s: Settings) => void): HTMLElement {
+function settingsPanel(settings: Settings, save: (s: Partial<Settings>) => void): HTMLElement {
   const about = el('p', { id: 'hide-about' }, words.settings.hideAddressAbout);
   const hide = el('input', { type: 'checkbox', checked: settings.hideAddress });
   hide.setAttribute('aria-describedby', about.id);
-  hide.addEventListener('change', () => save({ ...settings, hideAddress: hide.checked }));
+  hide.addEventListener('change', () => save({ hideAddress: hide.checked }));
   return el(
     'details',
     { className: 'settings' },
@@ -25,7 +25,7 @@ function settingsPanel(settings: Settings, save: (s: Settings) => void): HTMLEle
 }
 
 /** The first page. `play` gives the words for what went wrong, if it did. */
-export function startScreen(settings: Settings, save: (s: Settings) => void, play: () => Promise<string | null>): Screen {
+export function startScreen(settings: Settings, save: (s: Partial<Settings>) => void, play: () => Promise<string | null>): Screen {
   const title = heading(words.TITLE);
   const problem = el('p', { className: 'problem' });
   const go = button(
@@ -49,7 +49,7 @@ export function startScreen(settings: Settings, save: (s: Settings) => void, pla
 }
 
 /** What a link leads to. Only pressing Join takes a seat, as chat programs open links by themselves. */
-export function joinScreen(settings: Settings, save: (s: Settings) => void, join: () => void): Screen {
+export function joinScreen(settings: Settings, save: (s: Partial<Settings>) => void, join: () => void): Screen {
   const title = heading(words.join.title);
   const root = el(
     'div',
