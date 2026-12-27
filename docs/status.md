@@ -1,27 +1,26 @@
 # Where the game stands
 
-Paused on 26 December 2026 at the user's wish, with a game that can be played to its end. Branch `2026-12-26-chapter-one`.
+Being worked on again since 27 December 2026; the game can be played to its end. Branch `2026-12-26-chapter-one`.
 How to start and play it: `README.md`. Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
 ## Done
 
 - Movement, chain, swinging, climbing, hoisting, Heavy, Grab, Glow, cracked floors, the bell. Reviewed.
 - Playing by link: lobby, heroes, pauses, reconnecting, rooms one after another, saved progress. Reviewed.
-- Five rooms: The Snap, First Steps, Rotten Floors, Ghost Stairs and a small room to try the bell. Played from a recording in two Chrome windows over the room server, both copies the same to the end. **Not reviewed, and never played by people.**
+- Four rooms: The Snap, First Steps, Rotten Floors, Ghost Stairs, and a small room to try the bell. Checked: a swing works wherever the partner braces, letting go is always enough to go on, both copies stay the same at 100 ms ping and 2% loss, and at one stretch of each room after The Snap one hero alone, or both without the skill, did not get through in long searches. **Never played by people.** Speech bubbles are written, but not drawn until Task 6.
 
 ## Next, in this order
 
 1. **Two people play the rooms.** Do they find out where to brace? Is swinging fun? Does hoisting go where they expect? Do they want another go after a fall? Change the rooms by the answers.
-2. Finish Task 3 of `docs/superpowers/plans/2026-12-26-chapter-one.md`: take the better search from branch `grab-fix` (`git cherry-pick 9ce14bf`), do the 14 checks marked todo in `tests/sim/rooms`, add `npm run test:rooms` and speech bubbles, then review Tasks 2 (climbing fix) and 3.
+2. Review Tasks 2 (climbing fix) and 3 of `docs/superpowers/plans/2026-12-26-chapter-one.md`.
 3. Tasks 4 to 6: Bell Lift, The Great Bell, Topple, Sideways Stair, Last Beam; signals, help, gamepads and the leftovers of the online part.
 4. `docs/superpowers/plans/2026-12-26-look-sound-polish.md`: pictures, sound, menus, publishing. Then the final review of the whole game.
 
 ## Known faults
 
-- First Steps: before the climbing fix, a search got one hero over the first gap with the other doing nothing. Not looked into since.
-- A swing only reaches the stairs when the partner braces about 0.3 to 1 m from the edge (0.75 to 1.35 m at the second gap). Nothing in the game says so.
-- Rotten Floors leads down, although the tower is climbed upwards. There is no sound, and the art is a sketch.
-- On a busy computer a few checks fail now and then and pass alone: `warmUp`, `chainPath`, and in e2e the ones that hide and close a tab. In one failure of the hiding check the game ran on for about 4 s after the pause was shown; the cause is not known.
+- Ghost Stairs: whether Wren gets both of them up the first stairs while Bodkin does nothing is not settled. The search found no way, but it missed the way for two who both play as well.
+- Rotten Floors leads down, although the tower is climbed upwards; the heroes joke about it. There is no sound, and the art is a sketch.
+- On a busy computer a few checks in e2e fail now and then and pass alone: the ones that hide and close a tab. In one failure of the hiding check the game ran on for about 4 s after the pause was shown; the cause is not known.
 - A partner with a doctored copy of the game can freeze the other one's tab.
 
 ## Decisions made without asking

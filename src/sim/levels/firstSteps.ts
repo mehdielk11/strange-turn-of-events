@@ -36,6 +36,11 @@ export const firstSteps: Room = {
   fallY: -10,
   ghosts: [],
   cracked: [],
-  bubbles: [],
+  bubbles: [
+    { who: 1, words: 'stepsStart', when: 'start' },
+    { who: 1, words: 'stepsBlock', when: { inside: box(-1.5, 0, 1.2, 3) } },
+    { who: 0, words: 'stepsIsland', when: { inside: box(3.8, 5.4, 0.5, 2.5) } },
+    { who: 0, words: 'stepsEnd', when: { inside: box(11.9, 14, 2.1, 5) } },
+  ],
   hint: { x: -0.7, y: 1.2 },
 };

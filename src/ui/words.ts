@@ -113,6 +113,21 @@ export const bubbles: Readonly<Record<string, string>> = {
   bellFell: 'I meant to do that. Mostly.',
   toppleDone: 'That was like that when we came.',
   toppleSorry: 'I shall write them a letter of apology.',
+  snapStart: 'One tiny summoning. What could go wrong?',
+  snapGallery: 'Miss? I believe your soup is glowing.',
+  snapChained: 'I ordered a familiar, not a wardrobe.',
+  snapStairs: 'Pleased to meet you. We appear to be attached.',
+  stepsStart: 'After you. No, really. I insist.',
+  stepsBlock: 'I shall simply not look down. Oh. I looked.',
+  stepsIsland: 'Again! Again!',
+  stepsEnd: 'Whoever built this owes us some stairs.',
+  floorsStart: 'We want to go up, yes?',
+  floorsCellar: 'Down is just up with less effort.',
+  floorsBlock: 'I have been on a diet of rust, honestly.',
+  floorsShaft: 'Even further down. You must be so proud.',
+  ghostsStart: 'These stairs are only pretending to be here.',
+  ghostsLanding: 'Is it rude to step on a ghost?',
+  ghostsDoor: 'Haunted door. Very shy. Bless it.',
 };
 
 /** What each key does. `game` has them all; a player is shown the own ones only. */

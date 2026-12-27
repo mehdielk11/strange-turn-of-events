@@ -341,5 +341,5 @@ describe('the grey room', () => {
       expect(bends).toEqual([]);
     }
     expect(mostUndone).toBeGreaterThanOrEqual(4);
-  });
+  }, 60_000);
 });
