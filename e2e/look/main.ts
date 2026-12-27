@@ -36,9 +36,6 @@ declare global {
 
 const asked = new URLSearchParams(location.search);
 const stage = document.getElementById('stage')!;
-if (asked.has('poses')) await showPoses();
-else await showRoom(Number(asked.get('room') ?? 1) - 1);
-
 async function showRoom(n: number): Promise<void> {
   await initSim();
   const room = crookedSteeple.rooms[n];
@@ -169,3 +166,6 @@ async function showPoses(): Promise<void> {
   else app.ticker.stop();
   window.__poses = true;
 }
+
+if (asked.has('poses')) await showPoses();
+else await showRoom(Number(asked.get('room') ?? 1) - 1);

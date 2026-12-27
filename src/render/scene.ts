@@ -4,15 +4,15 @@ import { solidBoxes, solidIn } from '../sim/props';
 import { distanceTo, wallBeside, type Bell, type Box, type Room } from '../sim/room';
 import { CHAIN_CLEARANCE, CHAIN_LENGTH, GLOW_RADIUS } from '../sim/tuning';
 import type { WorldView } from '../sim/world';
-import { Backdrop, Motes } from './backdrop';
+import { Backdrop, Motes, Paintings } from './backdrop';
 import { Camera } from './camera';
 import { ChainView, LINKS, layLinks } from './chainView';
 import { HeroArt } from './heroArt';
-import { loadKits, type Kit } from './heroParts';
+import { loadKits, type Kits } from './heroParts';
 import type { Around } from './heroPose';
 import { approach, clamp, COLOR, dashes, PX } from './look';
 import { lightTexture, paint, part } from './paint';
-import { mix } from './palette';
+import { mix, moodOf } from './palette';
 import { Particles, type GameEvent } from './particles';
 import { PropsArt } from './props';
 import type { Picture } from './roomChange';
@@ -25,6 +25,8 @@ const LINK_LENGTH = (CHAIN_LENGTH / LINKS) * PX;
 const LINK_OVERLAP = 6;
 /** Sparks fly where the chain slides over a corner faster than this, in m/s. */
 const SPARKS_FROM = 2.2;
+/** Longest wait for the first painting, in ms. */
+const PATIENCE = 1500;
 
 /** What is ready of each room before the heroes come into it. `chain` hangs between the places where they start. */
 type Ready = { room: Room; behind: Container; front: Container; stone: StoneArt; backdrop: Backdrop; props: PropsArt; chain: ChainView };
@@ -39,6 +41,7 @@ export class Scene {
   roll = 0;
   private readonly app: Application;
   private readonly host: HTMLElement;
+  private readonly paintings: Paintings;
   private readonly rooms: Ready[];
   private place: Place;
   private readonly backdrops = new Container();
@@ -70,8 +73,11 @@ export class Scene {
       loadKits(),
       app.init({ background: COLOR.back, antialias: true, autoDensity: true, autoStart: false, preference: ['webgl', 'webgpu'] }),
     ]);
+    const paintings = new Paintings(app.renderer);
+    // The painting is wanted at once, but the game does not wait for long.
+    await Promise.race([paintings.load(moodOf(rooms[0].name)), new Promise((resolve) => setTimeout(resolve, PATIENCE))]);
     host.append(app.canvas);
-    return new Scene(app, host, rooms, kits);
+    return new Scene(app, host, rooms, kits, paintings);
   }
 
   /** Makes and drops an empty picture. */
@@ -83,12 +89,13 @@ export class Scene {
     await loadKits();
   }
 
-  private constructor(app: Application, host: HTMLElement, rooms: Room[], kits: { wren: Kit; bodkin: Kit }) {
+  private constructor(app: Application, host: HTMLElement, rooms: Room[], kits: Kits, paintings: Paintings) {
     this.app = app;
     this.host = host;
+    this.paintings = paintings;
     this.heroes = [new HeroArt('wren', kits.wren), new HeroArt('bodkin', kits.bodkin)];
     this.rooms = rooms.map((room) => {
-      const [stone, props, backdrop] = [new StoneArt(room), new PropsArt(room), new Backdrop(room.name, room.turns)];
+      const [stone, props, backdrop] = [new StoneArt(room), new PropsArt(room), new Backdrop(room, paintings)];
       const behind = new Container({ visible: false });
       const front = new Container({ visible: false });
       behind.addChild(props.door.shape, stone.behind);
@@ -162,6 +169,8 @@ export class Scene {
       this.showPlace(true);
       this.particles.clear();
       this.slid = null;
+      // This room's and the next one's.
+      for (const { room } of this.rooms.slice(v.room, v.room + 2)) void this.paintings.load(moodOf(room.name));
     }
     const { width, height } = this.fitToHost();
     if (width === 0 || height === 0) return;
@@ -180,7 +189,7 @@ export class Scene {
     this.world.scale.set(shot.zoom / PX);
     this.world.rotation = roll;
     this.world.position.copyFrom(onScreen({ x: 0, y: 0 }));
-    backdrop.draw(shot, width, height, isNew, roll);
+    backdrop.draw(shot, width, height, isNew, roll, dt);
     this.motes.draw(shot, width, height, dt);
     this.vignette.setSize(width, height);
 
@@ -237,6 +246,7 @@ export class Scene {
   }
 
   destroy(): void {
+    this.paintings.destroy();
     this.app.destroy({ removeView: true }, { children: true });
   }
 

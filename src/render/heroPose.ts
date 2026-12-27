@@ -18,7 +18,9 @@ const BORED = 0.5;
 export type Build = {
   hip: number;
   spine: number;
-  neck: number;
+  /** Where the near and the far shoulder are beside the neck. */
+  near: number;
+  far: number;
   thigh: number;
   shin: number;
   ankle: number;
@@ -28,8 +30,8 @@ export type Build = {
   stride: number;
 };
 
-export const WREN: Build = { hip: 12, spine: 21, neck: 16, thigh: 17, shin: 17, ankle: 5, upper: 12.5, fore: 12.5, stride: 0.38 };
-export const BODKIN: Build = { hip: 6, spine: 29, neck: 16, thigh: 20.5, shin: 20.5, ankle: 5, upper: 16, fore: 16, stride: 0.45 };
+export const WREN: Build = { hip: 14, spine: 25, near: -5.5, far: 5.5, thigh: 15.5, shin: 15.5, ankle: 6.6, upper: 12.5, fore: 13, stride: 0.36 };
+export const BODKIN: Build = { hip: -1, spine: 30, near: -7.5, far: 7.5, thigh: 21, shin: 26, ankle: 5.4, upper: 16, fore: 20, stride: 0.5 };
 
 export type Doing = 'ground' | 'jump' | 'fall' | 'brace' | 'hang' | 'climb' | 'grab' | 'slip' | 'cheer';
 
@@ -70,8 +72,8 @@ type Pose = {
 export type Limb = { root: Vec; joint: Vec; end: Vec };
 export type Body = {
   hip: Vec;
+  /** Between the shoulders, where the neck begins. */
   shoulder: Vec;
-  head: Vec;
   /** Of the back and of the head, in radians. */
   lean: number;
   tilt: number;
@@ -396,18 +398,16 @@ export class HeroPose {
   }
 
   private bodyOf(p: Pose): Body {
-    const { spine, neck, thigh, shin, upper, fore } = this.build;
+    const { spine, near, far, thigh, shin, upper, fore } = this.build;
     const hip = at(p.hipX, p.hipY);
     const up = at(Math.sin(p.lean), -Math.cos(p.lean));
     const shoulder = at(hip.x + up.x * spine, hip.y + up.y * spine);
-    const tilt = p.lean * 0.4 + p.head;
-    const head = at(shoulder.x + Math.sin(p.lean * 0.7 + p.head * 0.4) * neck, shoulder.y - Math.cos(p.lean * 0.7) * neck);
     const leg = (dx: number, x: number, y: number): Limb => reach(at(hip.x + dx, hip.y), at(x, y), thigh, shin, 1);
     const arm = (dx: number, x: number, y: number): Limb => reach(at(shoulder.x + dx, shoulder.y + 3), at(x, y), upper, fore, -1);
     return {
-      hip, shoulder, head, tilt, lean: p.lean, turn: p.turn,
+      hip, shoulder, tilt: p.lean * 0.4 + p.head, lean: p.lean, turn: p.turn,
       nearLeg: leg(1.5, p.nearFootX, p.nearFootY), farLeg: leg(-1.5, p.farFootX, p.farFootY),
-      nearArm: arm(-3, p.nearHandX, p.nearHandY), farArm: arm(4, p.farHandX, p.farHandY),
+      nearArm: arm(near, p.nearHandX, p.nearHandY), farArm: arm(far, p.farHandX, p.farHandY),
       nearToe: p.nearToe, farToe: p.farToe,
     };
   }

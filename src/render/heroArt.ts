@@ -1,9 +1,11 @@
 import { Container, Graphics, MeshPlane, Sprite, Text } from 'pixi.js';
 import type { Vec } from '../sim/math';
 import type { HeroView } from '../sim/world';
+import { DETAIL } from './heroAtlas';
 import type { Cut, Kit, PartName } from './heroParts';
 import { BODKIN, HeroPose, WREN, type Around, type Body, type Limb } from './heroPose';
 import { approach, clamp, ease, PX } from './look';
+import { lightTexture } from './paint';
 import { COLOR } from './palette';
 
 /** Seconds in which a hero turns round. */
@@ -23,6 +25,10 @@ type Looks = {
   eyes: { x: number; y: number; w: number; h: number }[];
   /** What the eyes look like when they are shut. */
   lid: { fill: number; line: number };
+  /** Eyes that shine. */
+  shine: boolean;
+  /** Shins go over the thighs and what is on the feet, like plates, or under them, like stockings. */
+  shinsOver: boolean;
   /** The line of light round the hero. */
   halo: number;
 };
@@ -32,18 +38,22 @@ const LOOKS: Record<'wren' | 'bodkin', Looks> = {
     title: 'Wren',
     color: COLOR.wren,
     build: WREN,
-    hat: { x: 2, y: -23 },
-    eyes: [{ x: 3.6, y: -14, w: 3, h: 4.2 }, { x: 11, y: -14, w: 3, h: 4.2 }],
-    lid: { fill: COLOR.skin, line: 0x5a2a1c },
+    hat: { x: -1.3, y: -21.3 },
+    eyes: [{ x: 7.4, y: -12.6, w: 1.6, h: 1.9 }],
+    lid: { fill: 0xf3bd93, line: 0x3a1a14 },
+    shine: false,
+    shinsOver: false,
     halo: 0xffd9a0,
   },
   bodkin: {
     title: 'Bodkin',
     color: COLOR.bodkin,
     build: BODKIN,
-    hat: { x: 1, y: -33 },
-    eyes: [{ x: 2.8, y: -16.3, w: 3, h: 3.2 }, { x: 9.6, y: -16.3, w: 3, h: 3.2 }],
-    lid: { fill: COLOR.ink, line: 0xb9ae88 },
+    hat: { x: 0.8, y: -21.4 },
+    eyes: [{ x: 2.8, y: -10.9, w: 1.5, h: 1.7 }, { x: 7, y: -10.9, w: 1.1, h: 1.6 }],
+    lid: { fill: 0x0a1018, line: 0x8fd6e6 },
+    shine: true,
+    shinsOver: true,
     halo: 0xcfe6ff,
   },
 };
@@ -63,17 +73,17 @@ class PartArt {
     this.shape = new Sprite({ texture, anchor, tint: isFar ? FAR : 0xffffff });
     this.halo = new Sprite({ texture: cut.halo, anchor });
     this.way = to ? Math.atan2(to.y - from.y, to.x - from.x) : 0;
-    this.scale(cut.scale);
+    this.scale(1 / DETAIL);
   }
 
   set iron(on: boolean) {
     this.shape.texture = on ? this.cut.iron : this.cut.texture;
   }
 
-  /** From one joint to the next. */
-  along(from: Vec, to: Vec): void {
+  /** From one joint to the next. `fits`: the picture is made as long as the way. */
+  along(from: Vec, to: Vec, fits = true): void {
     const { cut, way } = this;
-    if (cut.to) this.scale(Math.hypot(to.x - from.x, to.y - from.y) / Math.hypot(cut.to.x - cut.from.x, cut.to.y - cut.from.y));
+    if (cut.to && fits) this.scale(Math.hypot(to.x - from.x, to.y - from.y) / Math.hypot(cut.to.x - cut.from.x, cut.to.y - cut.from.y));
     this.put(from, Math.atan2(to.y - from.y, to.x - from.x) - way);
   }
 
@@ -114,7 +124,7 @@ class SoftArt {
     }
     for (const mesh of [this.shape, this.halo]) {
       mesh.autoResize = false;
-      mesh.scale.set(cut.scale);
+      mesh.scale.set(1 / DETAIL);
     }
   }
 
@@ -155,6 +165,10 @@ export class HeroArt {
   private readonly head: PartArt;
   private readonly hat: SoftArt;
   private readonly cloak: SoftArt | null;
+  private readonly cape: PartArt | null;
+  private readonly pads: Pair | null;
+  /** The light of eyes that shine. */
+  private readonly shine: Sprite[] = [];
   private readonly limbs: Record<'upper' | 'fore' | 'thigh' | 'shin' | 'foot', Pair>;
   private readonly lantern: PartArt | null;
   private readonly lids = new Graphics();
@@ -169,6 +183,7 @@ export class HeroArt {
   /** Where loose things are blown to: late after the hero's speed, and past it before they come to rest. */
   private readonly wind = { x: 0, y: 0, vx: 0, vy: 0 };
   private carried: Vec = { x: 0, y: 0 };
+  private isHeavy = false;
 
   constructor(who: 'wren' | 'bodkin', kit: Kit) {
     const looks = (this.looks = LOOKS[who]);
@@ -179,21 +194,25 @@ export class HeroArt {
     const pair = (name: PartName): Pair => ({ far: part(name, true), near: part(name) });
     this.limbs = { upper: pair('upper'), fore: pair('fore'), thigh: pair('thigh'), shin: pair('shin'), foot: pair('foot') };
     this.cloak = kit.cloak ? this.add(new SoftArt(kit.cloak)) : null;
+    this.cape = kit.cape ? part('cape') : null;
+    this.pads = kit.shoulder ? pair('shoulder') : null;
     this.torso = part('torso');
     this.head = part('head');
     this.hat = this.add(new SoftArt(kit.hat!));
     this.lantern = kit.lantern ? part('lantern') : null;
 
     const { upper, fore, thigh, shin, foot } = this.limbs;
+    const leg = (side: 'near' | 'far'): PartArt[] => (looks.shinsOver ? [foot[side], thigh[side], shin[side]] : [shin[side], foot[side], thigh[side]]);
     // From the back to the front. A plume comes out behind the helmet, a hat sits on the head.
     const isHat = who === 'wren';
+    if (looks.shine) this.shine = looks.eyes.map(() => new Sprite({ texture: lightTexture(), anchor: 0.5, tint: 0x8fe9ff, blendMode: 'add' }));
     const order = [
-      upper.far, fore.far, thigh.far, shin.far, foot.far, thigh.near, shin.near, foot.near, this.torso, this.cloak, this.ring,
-      isHat ? null : this.hat, this.head, this.lids, isHat ? this.hat : null, this.lantern, upper.near, fore.near,
+      this.cloak, upper.far, this.pads?.far, fore.far, ...leg('far'), ...leg('near'), this.torso, this.ring, upper.near, this.pads?.near, this.cape,
+      isHat ? null : this.hat, this.head, ...this.shine, this.lids, isHat ? this.hat : null, this.lantern, fore.near,
     ];
     for (const p of this.parts) this.halos.addChild(p.halo);
     this.body.addChild(this.halos);
-    for (const p of order) if (p) this.body.addChild(p instanceof Graphics ? p : p.shape);
+    for (const p of order) if (p) this.body.addChild(p instanceof Container ? p : p.shape);
     this.figure.addChild(this.body, this.grip);
   }
 
@@ -211,6 +230,7 @@ export class HeroArt {
     // Never quite edge on.
     this.body.scale.x = Math.abs(this.facing) < 0.25 ? 0.25 * side : this.facing;
     this.body.rotation = body.turn * side;
+    this.isHeavy = hero.heavy;
     for (const p of this.parts) p.iron = hero.heavy;
     this.halos.tint = hero.heavy ? 0xffc38a : hero.glowing ? COLOR.lamp : this.looks.halo;
     this.halos.alpha = hero.heavy ? 1 : 0.62;
@@ -239,6 +259,12 @@ export class HeroArt {
     foot.near.put(body.nearLeg.end, body.nearToe);
     foot.far.put(body.farLeg.end, body.farToe);
     this.torso.along(body.hip, body.shoulder);
+    this.cape?.put(body.shoulder, body.lean * 0.6);
+    for (const [pad, { root, joint }] of [[this.pads?.near, body.nearArm], [this.pads?.far, body.farArm]] as const) {
+      // They follow the arm, but only some of the way.
+      const down = { x: root.x + (joint.x - root.x) * 0.55 - 2, y: root.y + Math.abs(joint.y - root.y) * 0.5 + 7 };
+      pad?.along(root, down, false);
+    }
     const { wind } = this;
     this.cloak?.put(body.shoulder, body.lean * 0.5, clamp(-wind.x * 0.055 - wind.y * 0.035 * Math.sign(-wind.x || 1), -0.5, 1.5));
   }
@@ -261,13 +287,26 @@ export class HeroArt {
 
     this.nextBlink -= dt;
     if (this.nextBlink < -0.13) this.nextBlink = 1.4 + Math.random() * 3.4;
-    this.lids.visible = this.nextBlink < 0 || pose.doing === 'cheer';
-    if (!this.lids.visible) return;
+    const isGlad = pose.doing === 'cheer';
+    const isShut = this.nextBlink < 0 || isGlad;
+    // Under strain the eyes narrow, in a fall they are wide open.
+    const strain = pose.busy || this.isHeavy ? 0.42 : 0;
+    this.shine.forEach((light, i) => {
+      const { x, y, w } = looks.eyes[i];
+      light.position.copyFrom(on({ x, y }));
+      light.setSize(w * (6.5 + 5 * pose.fright), w * (6.5 + 6 * pose.fright - 5 * strain));
+      light.alpha = isShut ? 0.15 : 0.6 + 0.4 * pose.fright;
+      light.tint = this.isHeavy ? 0xffa85a : 0x8fe9ff;
+    });
     this.lids.clear();
+    if (!isShut && strain === 0) return;
     for (const { x, y, w, h } of looks.eyes) {
-      const [at, left, right, low] = [on({ x, y }), on({ x: x - w, y }), on({ x: x + w, y }), on({ x, y: y + h * (pose.doing === 'cheer' ? -0.8 : 0.6) })];
-      this.lids.ellipse(at.x, at.y, w, h).fill(looks.lid.fill);
-      this.lids.moveTo(left.x, left.y).quadraticCurveTo(low.x, low.y, right.x, right.y).stroke({ width: 1.7, color: looks.lid.line, cap: 'round' });
+      const shut = isShut ? 1 : strain;
+      const [top, bottom] = [y - h * 1.15, y - h * 1.15 + 2.3 * h * shut];
+      const corner = (cx: number, cy: number): number[] => Object.values(on({ x: cx, y: cy }));
+      this.lids.poly([...corner(x - w * 1.2, top), ...corner(x + w * 1.2, top), ...corner(x + w * 1.2, bottom), ...corner(x - w * 1.2, bottom)]).fill(looks.lid.fill);
+      const [left, right, low] = [on({ x: x - w * 1.3, y: isGlad ? y + h * 0.5 : bottom - h * 0.3 }), on({ x: x + w * 1.3, y: isGlad ? y + h * 0.5 : bottom - h * 0.3 }), on({ x, y: isGlad ? y - h : bottom + h * 0.25 })];
+      this.lids.moveTo(left.x, left.y).quadraticCurveTo(low.x, low.y, right.x, right.y).stroke({ width: 0.9, color: looks.lid.line, cap: 'round' });
     }
   }
 
@@ -278,7 +317,7 @@ export class HeroArt {
     const time = isHeld ? 0.02 : 0.05;
     this.carried = { x: ease(this.carried.x, to.x, dt, time), y: ease(this.carried.y, to.y, dt, time) };
     // It hangs straight down, whatever the hero does, but for its swinging.
-    const size = hero.glowing ? 20 : 14.5;
+    const size = hero.glowing ? 21 : 17;
     const a = -body.turn + clamp(-this.wind.x * 0.03, -0.9, 0.9);
     this.lantern!.along(this.carried, { x: this.carried.x - size * Math.sin(a), y: this.carried.y + size * Math.cos(a) });
   }

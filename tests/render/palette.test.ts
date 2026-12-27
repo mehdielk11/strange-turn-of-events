@@ -1,15 +1,13 @@
+import { existsSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { COLOR, lightness, mix, moods, WALL_DARKEST } from '../../src/render/palette';
+import { BACKDROP_TONES, HERO_TONES } from '../../src/render/heroAtlas';
+import { COLOR, lightness, mix, moodOf, moods, tinted } from '../../src/render/palette';
 
 const APART = 25;
+/** The darkest that a stone along an edge gets: see `masonry`. */
+const EDGE_DARKEST = 0.86;
 
-/** Everything that is behind the heroes, but for the moon: that is small, and the ink round the heroes stands out from it. */
-const backdrops = Object.entries(moods).flatMap(([name, { sky, town, wall }]) => [
-  ...sky.map((color, i) => [`${name}: sky ${i}`, color] as const),
-  [`${name}: town`, town] as const,
-  [`${name}: wall`, wall] as const,
-  [`${name}: wall in the shade`, mix(0, wall, WALL_DARKEST)] as const,
-]);
+const apart = (a: number, b: number): number => Math.abs(lightness(a) - lightness(b));
 
 test('lightness is that of CIELAB', () => {
   expect(lightness(0xffffff)).toBeCloseTo(100);
@@ -17,27 +15,28 @@ test('lightness is that of CIELAB', () => {
   expect(lightness(0x777777)).toBeCloseTo(50, 0);
 });
 
-test.each(backdrops)('heroes, chain and floor stand out from the backdrop: %s', (_, back) => {
-  const behind = lightness(back);
-  const things = { floor: COLOR.ink, wren: COLOR.wren, bodkin: COLOR.bodkin, chain: COLOR.chain, 'tight chain': COLOR.tight };
-  for (const [name, color] of Object.entries(things)) {
-    expect(Math.abs(lightness(color) - behind), `${name} at ${lightness(color).toFixed(1)}, backdrop at ${behind.toFixed(1)}`).toBeGreaterThanOrEqual(APART);
+test.each(Object.entries(moods))('heroes, chain and floor stand out from the backdrop: %s', (_, { picture, tint, sky, stone, rim }) => {
+  const things = { floor: mix(COLOR.ink, stone, EDGE_DARKEST), rim, ...HERO_TONES, chain: COLOR.chain, 'tight chain': COLOR.tight };
+  // Of the painting: what is usual in it. The few lighter spots are windows, and there the light round the heroes helps.
+  for (const back of [tinted(BACKDROP_TONES[picture][0], tint), ...(picture === 'dawn' ? [] : sky)]) {
+    for (const [name, color] of Object.entries(things)) {
+      expect(apart(color, back), `${name} at ${lightness(color).toFixed(1)}, backdrop at ${lightness(back).toFixed(1)}`).toBeGreaterThanOrEqual(APART);
+    }
   }
+  // Three quarters of it leave the chain and the edge that can be stood on clear by far.
+  const bright = tinted(BACKDROP_TONES[picture][1], tint);
+  for (const color of [rim, COLOR.chain, COLOR.tight]) expect(apart(color, bright)).toBeGreaterThanOrEqual(40);
 });
 
 test('heroes, chain and floor stand out from each other where they meet', () => {
-  // Heroes and links have a line of ink around them, so a hero meets the other only over that.
-  const meet = [
-    [COLOR.ink, COLOR.wren],
-    [COLOR.ink, COLOR.bodkin],
-    [COLOR.ink, COLOR.chain],
-    [COLOR.brick, COLOR.wren],
-    [COLOR.brick, COLOR.bodkin],
-    [COLOR.brick, COLOR.chain],
-    [COLOR.chain, COLOR.wren],
-    [COLOR.chain, COLOR.bodkin],
-    // Wren's face is pale, Bodkin's visor is ink.
-    [COLOR.skin, COLOR.ink],
-  ];
-  for (const [a, b] of meet) expect(Math.abs(lightness(a) - lightness(b)), `${a.toString(16)} and ${b.toString(16)}`).toBeGreaterThanOrEqual(APART);
+  // All of them have a line of ink around them, so that is what they meet in; the chain lies on heroes and on stone.
+  for (const color of [...Object.values(HERO_TONES), COLOR.chain, COLOR.tight]) expect(apart(color, COLOR.ink)).toBeGreaterThanOrEqual(APART);
+  for (const color of [...Object.values(HERO_TONES), ...Object.values(moods).map((m) => m.stone)]) {
+    expect(apart(color, COLOR.chain)).toBeGreaterThanOrEqual(APART);
+  }
+});
+
+test('every room has a painting that is there', () => {
+  for (const name of ['The Snap', 'Rotten Floors', 'somewhere new']) expect(existsSync(`public/art/${moodOf(name).picture}.webp`)).toBe(true);
+  for (const { picture } of Object.values(moods)) expect(existsSync(`public/art/${picture}.webp`)).toBe(true);
 });

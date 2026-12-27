@@ -5,10 +5,13 @@ import { clamp, PX } from './look';
 import { COLOR, mix, moodOf, noiseFrom, seedOf } from './palette';
 import { lightTexture, part } from './paint';
 
+/** The stones right at an edge have at least this much of their colour, the rest is ink: `palette.test.ts` counts on it. */
+const EDGE = 0.86;
+
 /** Height of a course of stones, in metres. */
 const COURSE = 0.34;
 /** So deep into the stone single ones can be told apart. Further in, all is ink. */
-const SEEN = 1.7;
+const SEEN = 1.15;
 /** Metres between two lanterns, at least, and how far the light of one reaches. */
 const LANTERNS_APART = 4.2;
 export const LANTERN_REACH = 3.4;
@@ -81,9 +84,10 @@ export class StoneArt {
 
     // Stones and lanterns lie on their sides in a turned room, but light and moss are on what is up now.
     const stone = new Container({ rotation });
-    stone.addChild(masonry(base.boxes, edges, noise));
+    const { stone: color, rim } = moodOf(room.name);
+    stone.addChild(masonry(base.boxes, edges, color, noise));
     const now = edgesOf(room.boxes);
-    this.front.addChild(stone, rims(now, this.lanterns, moodOf(room.name).rim, noise), moss(now, noise));
+    this.front.addChild(stone, rims(now, this.lanterns, rim, noise), moss(now, noise));
 
     this.pools = this.lanterns.flatMap(({ x, y }, i) =>
       [
@@ -215,31 +219,55 @@ export const lanternSprite = (): Sprite =>
     c.stroke();
   }, 4);
 
-const gapTo = ({ side, at, from, to }: Edge, x: number, y: number): number => {
-  const [along, off] = side === 'top' || side === 'bottom' ? [x, y - at] : [y, x - at];
-  return Math.hypot(Math.max(0, from - along, along - to), off);
-};
+/** Colours that some stones have a little of: rust, moss and dusk. */
+const TOUCHES = [0x9a6a4a, 0x5f7f5a, 0x5a6a94, 0xa8a090];
 
-/** Ink, with single stones near its edges. */
-function masonry(boxes: Box[], edges: Edge[], noise: () => number): Graphics {
+/** Ink, with stones along its edges, as if painted with a wet brush: a lighter top, a darker foot, and a line of ink around. */
+function masonry(boxes: Box[], edges: Edge[], color: number, noise: () => number): Graphics {
   const g = new Graphics();
-  for (const b of boxes) g.rect((b.x - b.hw) * PX, -(b.y + b.hh) * PX, b.hw * 2 * PX, b.hh * 2 * PX);
+  const rect = (b: Box): Graphics => g.rect((b.x - b.hw) * PX, -(b.y + b.hh) * PX, b.hw * 2 * PX, b.hh * 2 * PX);
+  // The line around all of it, first, so that boxes which touch look like one.
+  for (const b of boxes) rect(b).stroke({ width: 7, color: COLOR.ink, join: 'round' });
+  for (const b of boxes) rect(b);
   g.fill(COLOR.ink);
 
-  // Stones that stand out a little, along all the edges.
-  for (const { side, at, from, to } of edges) {
+  const stone = (x0: number, x1: number, y0: number, y1: number, shows: number): void => {
+    const [w, h] = [x1 - x0, y1 - y0];
+    if (w < 0.04 || h < 0.04) return;
+    const own = mix(color, TOUCHES[Math.floor(noise() * TOUCHES.length)], noise() ** 2 * 0.32);
+    const base = mix(COLOR.ink, own, shows);
+    const c = Math.min(0.045, w / 4, h / 4);
+    const off = (): number => (noise() - 0.5) * 0.022;
+    const corners = [x0 + c, y1, x1 - c + off(), y1, x1, y1 - c, x1, y0 + c + off(), x1 - c, y0, x0 + c + off(), y0, x0, y0 + c, x0, y1 - c + off()];
+    g.poly(corners.map((n, i) => (i % 2 ? -n : n) * PX)).fill(base);
+    // Light from above, and shade below.
+    const [dx, dy] = [c * 0.9, Math.min(0.07, h * 0.28)];
+    g.poly([x0 + dx, y1 - 0.012, x1 - dx, y1 - 0.012, x1 - dx - w * 0.2 * noise(), y1 - dy, x0 + dx + w * 0.25 * noise(), y1 - dy * 0.7].map((n, i) => (i % 2 ? -n : n) * PX)).fill({ color: mix(base, 0xffffff, 0.3), alpha: 0.55 });
+    g.poly([x0 + dx, y0 + 0.01, x1 - dx, y0 + 0.01, x1 - 0.012, y0 + dy * 1.5, x0 + dx + w * 0.4 * noise(), y0 + dy * 0.8].map((n, i) => (i % 2 ? -n : n) * PX)).fill({ color: COLOR.ink, alpha: 0.3 });
+    // A dry stroke across it.
+    if (w > 0.25 && h > 0.15 && noise() < 0.6) {
+      const [sx, sy] = [x0 + w * (0.15 + 0.3 * noise()), y0 + h * (0.35 + 0.3 * noise())];
+      g.moveTo(sx * PX, -sy * PX).lineTo((sx + w * 0.35) * PX, -(sy + 0.02) * PX).stroke({ width: 4, color: mix(base, noise() < 0.5 ? 0xffffff : COLOR.ink, 0.22), alpha: 0.6, cap: 'round' });
+    }
+  };
+
+  // Along all the edges. Those on top go over the ones at the sides.
+  const inkLine = 0.012;
+  const isTop = ({ side }: Edge): boolean => side === 'top';
+  for (const { side, at, from, to } of edges.toSorted((a, b) => Number(isTop(a)) - Number(isTop(b)))) {
     const out = side === 'top' || side === 'right' ? 1 : -1;
     const flat = side === 'top' || side === 'bottom';
-    for (let s = from; s < to - 0.05; ) {
-      const w = 0.3 + noise() * 0.5;
-      const end = to - s - w < 0.2 ? to : s + w;
-      const deep = side === 'top' ? 0.15 + noise() * 0.05 : 0.1 + noise() * 0.12;
-      const [a, z] = [at - out * deep, at + out * noise() * UNEVEN];
-      const [x0, x1, y0, y1] = flat ? [s, end, Math.min(a, z), Math.max(a, z)] : [Math.min(a, z), Math.max(a, z), s, end];
-      if (inside(boxes, flat ? (x0 + x1) / 2 : a, flat ? a : (y0 + y1) / 2)) {
-        const shows = side === 'top' ? 0.75 + 0.25 * noise() : 0.35 + 0.4 * noise();
-        g.roundRect(x0 * PX + 1, -y1 * PX, Math.max(3, (x1 - x0) * PX - 2), Math.max(3, (y1 - y0) * PX), 5).fill(mix(COLOR.ink, COLOR.brick, shows));
-      }
+    for (let s = from; s < to - 0.03; ) {
+      const w = 0.32 + noise() * 0.5;
+      const end = to - s - w < 0.22 ? to : s + w;
+      let deep = side === 'top' ? 0.19 + noise() * 0.05 : 0.17 + noise() * 0.12;
+      const half = (s + end) / 2;
+      // In a thin wall the stones of both sides meet in the middle.
+      while (deep > 0.08 && !inside(boxes, flat ? half : at - 2 * out * deep, flat ? at - 2 * out * deep : half)) deep -= 0.02;
+      const [a, z] = [at - out * deep, at + out * noise() * UNEVEN * 0.6];
+      const shows = EDGE + (1 - EDGE) * noise();
+      if (flat) stone(s + inkLine, end - inkLine, Math.min(a, z), Math.max(a, z), shows);
+      else stone(Math.min(a, z), Math.max(a, z), s + inkLine, end - inkLine, shows);
       s = end;
     }
   }
@@ -248,26 +276,30 @@ function masonry(boxes: Box[], edges: Edge[], noise: () => number): Graphics {
   const [left, right] = [Math.min(...boxes.map((b) => b.x - b.hw)), Math.max(...boxes.map((b) => b.x + b.hw))];
   const [bottom, top] = [Math.min(...boxes.map((b) => b.y - b.hh)), Math.max(...boxes.map((b) => b.y + b.hh))];
   for (let y = Math.max(bottom, -40); y < top; y += COURSE) {
-    const [y0, y1] = [y + 0.02, y + COURSE - 0.02];
+    const [y0, y1] = [y + 0.015, y + COURSE - 0.015];
     const spans = joined(boxes.filter((b) => b.y - b.hh <= y0 && b.y + b.hh >= y1).map((b): [number, number] => [b.x - b.hw, b.x + b.hw]));
     for (let x = Math.max(left, -60) - noise() * 0.4; x < right; ) {
       const w = 0.35 + noise() * 0.55;
-      const [x0, x1] = [x + 0.02, x + w - 0.02];
-      const [light, skew, isHere] = [noise(), (noise() - 0.5) * 0.05, noise() < 0.8];
+      const [x0, x1] = [x + 0.015, x + w - 0.015];
       x += w;
-      if (!isHere || !spans.some(([a, z]) => a <= x0 && z >= x1)) continue;
-      const middle = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
-      const depth = Math.min(...edges.map((e) => gapTo(e, middle.x, middle.y)));
-      const shows = 1 - depth / SEEN;
-      if (shows <= 0 || depth < 0.2) continue;
-      const c = 0.04;
-      const s = Math.abs(skew);
-      const corners = [x0 + c, y1 + skew / 2, x1 - c, y1, x1, y1 - c, x1 - s, y0 + c, x1 - c, y0, x0 + c, y0 + s, x0, y0 + c, x0, y1 - c];
-      g.poly(corners.map((n, i) => (i % 2 ? -n : n) * PX)).fill(mix(COLOR.ink, COLOR.brick, shows * (0.35 + 0.65 * light)));
-      if (light > 0.86 && shows > 0.4) crack(g, middle, noise);
+      const [light, middle] = [noise(), { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }];
+      if (!spans.some(([a, z]) => a <= x0 && z >= x1)) continue;
+      const clear = Math.min(...edges.map((e) => boxGap(e, x0, x1, y0, y1)));
+      const shows = 1 - (clear - 0.2) / SEEN;
+      // None that would lie half under those along the edge.
+      if (shows <= 0.03 || clear < 0.2) continue;
+      stone(x0, x1, y0, y1, 0.62 * shows ** 1.5 * (0.65 + 0.35 * light));
+      if (light > 0.86 && shows > 0.5) crack(g, middle, noise);
     }
   }
   return g;
+}
+
+/** How far a stone is from an edge. */
+function boxGap({ side, at, from, to }: Edge, x0: number, x1: number, y0: number, y1: number): number {
+  const flat = side === 'top' || side === 'bottom';
+  const [a0, a1, b0, b1] = flat ? [x0, x1, y0, y1] : [y0, y1, x0, x1];
+  return Math.hypot(Math.max(0, from - a1, a0 - to), Math.max(0, b0 - at, at - b1));
 }
 
 function crack(g: Graphics, { x, y }: Vec, noise: () => number): void {

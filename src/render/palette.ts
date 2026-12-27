@@ -1,79 +1,77 @@
 /**
- * The colours of the night. Lightness (CIELAB L) keeps things apart, also for those who see no colours: the stone is ink,
- * at about 5, what is behind it lies between 30 and 41, the heroes are near 66 and the chain above 90. A new colour for any
- * of these has to pass `palette.test.ts`.
+ * The colours of the night. Lightness (CIELAB L) keeps things apart, also for those who see no colours: the painted
+ * backdrops are dark, the stones along every edge are at least 25 lighter than those, so are the heroes, and the chain is
+ * the lightest of all. A new colour for any of these has to pass `palette.test.ts`.
  */
 export const COLOR = {
-  /** What is under and around everything: outlines, the inside of the stone. */
+  /** Outlines, and the inside of the stone. */
   ink: 0x0b1019,
-  /** Single stones near the edges of the ink. */
-  brick: 0x1f2a38,
-  back: 0x101722,
-  wren: 0xf08a35,
-  wrenDeep: 0xc25a22,
-  wrenLight: 0xffbe63,
-  skin: 0xffdfb8,
-  hair: 0x8c3a1e,
-  bodkin: 0x5fa5ea,
-  bodkinDeep: 0x2f6cb0,
-  bodkinLight: 0xb4dcff,
-  iron: 0x434d60,
-  plume: 0xf3f1e4,
+  back: 0x0b1019,
+  /** The heroes' names. */
+  wren: 0xff9a47,
+  bodkin: 0x9cc8ee,
   light: 0xfff6df,
   chain: 0xffe9bf,
   tight: 0xeafaff,
   lamp: 0xffc766,
   /** What lanterns pour out: added to what is there. */
   glow: 0xffa63d,
-  moss: 0x4c7a4a,
-  mossDeep: 0x24443a,
+  moss: 0x6f9450,
+  mossDeep: 0x34543c,
   ghost: 0xb7f0e0,
-  wood: 0x6f4a32,
-  woodLight: 0xd9a26b,
+  wood: 0x7d5636,
+  woodLight: 0xe0ad78,
   bronze: 0xc98a3a,
   bronzeDeep: 0x6b431f,
   bronzeLight: 0xffdc8a,
   danger: 0xff6b5e,
 };
 
-/** The hour and the weather of a room: what lies behind everything. */
+export type Backdrops = 'tower' | 'tower-low' | 'belfry' | 'cellar' | 'dawn';
+
+/** The hour and the place of a room. */
 export type Mood = {
-  /** The sky, from the top to the horizon. */
-  sky: [number, number, number];
-  /** Roofs far away. */
-  town: number;
-  /** The inside of the tower's wall, at its lightest. */
-  wall: number;
-  /** The light on upper edges of stone. */
+  /** The painting behind it: a file in `public/art`, without its ending. */
+  picture: Backdrops;
+  /** The painting is dimmed with this, which is multiplied with it. */
+  tint: number;
+  /** From the top to the bottom, for as long as the painting is not there. */
+  sky: [number, number];
+  /** The stones along the edges: they fade into ink further in. */
+  stone: number;
+  /** The light on their upper edges. */
   rim: number;
-  moon: number;
 };
 
-/** The wall is painted in greys from this much of its colour up to all of it. */
-export const WALL_DARKEST = 0.86;
-
+const NIGHT = { sky: [0x1b2d42, 0x0f1a26], stone: 0x74889a, rim: 0xd3e6ee } as const;
 const MOODS = {
-  dusk: { sky: [0x4a4a78, 0x744a6e, 0x8c4b50], town: 0x54405f, wall: 0x5d5068, rim: 0xd9b7b0, moon: 0xffe6bd },
-  petrol: { sky: [0x1d5468, 0x2a6473, 0x3a6468], town: 0x23505c, wall: 0x2d5a66, rim: 0xa9d6d2, moon: 0xfff0c4 },
-  moss: { sky: [0x2b5a52, 0x47684f, 0x605c40], town: 0x31544a, wall: 0x3f5b4b, rim: 0xc2d8a6, moon: 0xf7f2c0 },
-  midnight: { sky: [0x35508c, 0x3a588c, 0x466080], town: 0x35497c, wall: 0x42518a, rim: 0xb0c4f2, moon: 0xf4f4e2 },
-  dawn: { sky: [0x4b5688, 0x744a72, 0x8e4745], town: 0x5d4a70, wall: 0x6a4f6c, rim: 0xf2c1ae, moon: 0xffe0c8 },
+  towerLow: { ...NIGHT, sky: [0x1b2d42, 0x0f1a26], picture: 'tower-low', tint: 0xd8dce0 },
+  tower: { ...NIGHT, sky: [0x1b2d42, 0x0f1a26], picture: 'tower', tint: 0xd8dce0 },
+  belfry: { ...NIGHT, sky: [0x1b2d42, 0x0f1a26], picture: 'belfry', tint: 0xc4c8d0, stone: 0x7a8c9c },
+  cellar: { sky: [0x26302c, 0x131a18], picture: 'cellar', tint: 0xc8ccc4, stone: 0x86897a, rim: 0xe6e2bf },
+  dawn: { sky: [0x4b4560, 0x3a3440], picture: 'dawn', tint: 0x74708a, stone: 0x9a8f96, rim: 0xffdcc0 },
 } satisfies Record<string, Mood>;
 export const moods: Record<string, Mood> = MOODS;
 
-/** The chapter goes from dusk to dawn. A room that is not named here gets an hour by its name, always the same. */
-const HOURS: Record<string, keyof typeof MOODS> = {
-  'The Snap': 'petrol',
-  'First Steps': 'midnight',
-  'Rotten Floors': 'moss',
-  'Ghost Stairs': 'dusk',
-  'Try-out: the bell': 'dawn',
+/** Which room has which. One that is not named here has the first. */
+const ROOMS: Record<string, keyof typeof MOODS> = {
+  'The Snap': 'towerLow',
+  'First Steps': 'towerLow',
+  'Rotten Floors': 'cellar',
+  'Ghost Stairs': 'tower',
+  'Bell Lift': 'tower',
+  'Try-out: the bell': 'belfry',
+  'The Great Bell': 'belfry',
+  'Great Bell': 'belfry',
+  'The Topple': 'belfry',
+  'Topple': 'belfry',
+  'Sideways Stair': 'tower',
+  'The Sideways Stair': 'tower',
+  'Last Beam': 'tower',
+  'The Last Beam': 'tower',
 };
 
-export function moodOf(name: string): Mood {
-  const all = Object.values(MOODS);
-  return HOURS[name] ? MOODS[HOURS[name]] : all[seedOf(name) % all.length];
-}
+export const moodOf = (name: string): Mood => moods[ROOMS[name] ?? 'towerLow'];
 
 export const seedOf = (words: string): number => [...words].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0, 7);
 
@@ -83,6 +81,12 @@ export function mix(a: number, b: number, share: number): number {
     const from = (a >> shift) & 255;
     return Math.round(from + (((b >> shift) & 255) - from) * share) << shift;
   };
+  return part(16) | part(8) | part(0);
+}
+
+/** `color` as it looks with `tint`: both multiplied, as Pixi does it. */
+export function tinted(color: number, tint: number): number {
+  const part = (shift: number): number => Math.round((((color >> shift) & 255) * ((tint >> shift) & 255)) / 255) << shift;
   return part(16) | part(8) | part(0);
 }
 
