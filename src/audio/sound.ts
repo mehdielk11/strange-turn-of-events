@@ -30,8 +30,8 @@ const CLINKS = 9;
 const CLINKS_AT = 3;
 /** Links slower than this make no noise. */
 const STIRS = 0.35;
-/** From this share of its length on the chain creaks. */
-const CREAKS_FROM = 0.86;
+/** From this share of its length on the links are heard to be pulled into line. */
+const PULLS_FROM = 0.86;
 /** How long nobody may be there before it gets quiet, in seconds. Shorter gaps happen on any line. */
 const WAITING = 0.5;
 /** Metres from the exit from which it is near. */
@@ -73,7 +73,7 @@ export class Sound {
   private readonly listening = new AbortController();
   private readonly engineNow: () => Engine | null;
   private music: Music | null = null;
-  private readonly creak = new Loop('creak');
+  private readonly pull = new Loop('pull');
   private readonly hum = new Loop('hum');
   private broken = false;
   private stopped = false;
@@ -95,7 +95,7 @@ export class Sound {
   private cracks: number[] = [];
   private pushedAt = -1;
   /** What was shown at the last frame. */
-  private said: Pick<Signs, 'count' | 'emotes'> & { words: string | null } = { count: null, emotes: [null, null], words: null };
+  private said: Pick<Signs, 'count' | 'emotes'> = { count: null, emotes: [null, null] };
 
   /** `engine` is for the checks. */
   constructor(player: 0 | 1, rooms: readonly Room[], engine?: Engine) {
@@ -154,36 +154,15 @@ export class Sound {
     });
   }
 
-  /** A hero says something: as many syllables as `words` has, more or less, always the same for the same words. For speech bubbles. */
-  mumble(who: 0 | 1, words: string, x?: number): void {
-    const name = who === 0 ? 'mumbleWren' : 'mumbleBodkin';
-    const beats = words.toLowerCase().match(/[aeiouy]+|[^\p{L}\s'’]+/gu)?.slice(0, 12) ?? [];
-    // A question goes up at its end.
-    const asks = /\?\s*$/.test(words) ? beats.findLast((beat) => /[a-z]/.test(beat)) : undefined;
-    const last = asks === undefined ? -1 : beats.lastIndexOf(asks);
-    let at = 0;
-    for (const [i, beat] of beats.entries()) {
-      // A pause for a comma or a full stop.
-      if (!/[a-z]/.test(beat)) {
-        at += 0.12;
-        continue;
-      }
-      const code = beat.charCodeAt(0) + 3 * beat.length + Math.round(at * 100);
-      this.play(name, { at, x, kind: code % kindsOf(name), rate: i === last ? 1.24 : 0.94 + (code % 5) * 0.03 });
-      at += who === 0 ? 0.115 : 0.15;
-    }
-  }
-
-  /** What the players and the heroes say to each other, each once. Call every frame. */
-  signs({ count, emotes, bubble }: Pick<Signs, 'count' | 'emotes' | 'bubble'>, { heroes }: Pick<WorldView, 'heroes'>): void {
+  /** What the players tell each other, each once. Call every frame. */
+  signs({ count, emotes }: Pick<Signs, 'count' | 'emotes'>, { heroes }: Pick<WorldView, 'heroes'>): void {
     const { said } = this;
     if (count !== null && count !== said.count) this.play('count', { kind: count === 'GO!' ? 1 : 0 });
     for (const who of BOTH) {
       const emote = emotes[who];
       if (emote && emote !== said.emotes[who]) this.play('emote', { kind: EMOTES.indexOf(emote), x: heroes[who].pos.x });
     }
-    if (bubble && bubble.words !== said.words) this.mumble(bubble.who, bubble.words, heroes[bubble.who].pos.x);
-    this.said = { count, emotes, words: bubble?.words ?? null };
+    this.said = { count, emotes };
   }
 
   /** The melody is upside down for as long as this is so. The Topple's event turns it over; the next room turns it back. */
@@ -255,7 +234,7 @@ export class Sound {
     const [a, b] = heroes;
     this.middle = (a.pos.x + b.pos.x) / 2;
     const share = chained ? pathLength([a.pos, ...bends, b.pos]) / CHAIN_LENGTH : 0;
-    const near = Math.max(0, Math.min(1, (share - CREAKS_FROM) / (1 - CREAKS_FROM)));
+    const near = Math.max(0, Math.min(1, (share - PULLS_FROM) / (1 - PULLS_FROM)));
 
     // Slack: single clinks, by chance, as many and as loud as the links are fast.
     if (chained && !taut && speed > STIRS) {
@@ -268,10 +247,10 @@ export class Sound {
       }
     }
 
-    // Tightening: iron groans, higher and louder the less there is left. Held still, it is silent.
+    // Tightening: link after link is pulled into line, faster and louder the less there is left. Held still, it is silent.
     const stir = Math.min(1, (Math.hypot(a.vel.x, a.vel.y) + Math.hypot(b.vel.x, b.vel.y)) / 6);
     const gain = near * near * (stir < 0.03 ? 0 : 0.2 + 0.8 * stir) * (taut ? 0.75 : 1);
-    this.creak.set(engine, gain, 0.7 + 0.55 * near + 0.2 * stir, this.panOf(this.middle), dt);
+    this.pull.set(engine, gain, 0.85 + 0.15 * near + 0.1 * stir, this.panOf(this.middle), dt);
   }
 
   private walk(who: 0 | 1, { heroes, tick }: WorldView): void {
@@ -316,7 +295,7 @@ export class Sound {
 
   /** The loops are not heard now, and need not run. */
   private hush(engine: Engine): void {
-    this.creak.end(engine);
+    this.pull.end(engine);
     this.hum.end(engine);
   }
 

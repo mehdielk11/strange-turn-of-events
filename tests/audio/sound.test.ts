@@ -83,16 +83,16 @@ test('a jump and its landing sound once each, to the side where they are', () =>
   expect(pan).toBeLessThan(0.3);
 });
 
-test('the chain clinks as fast as its links move while it is slack, and creaks as it tightens', () => {
+test('the chain clinks as fast as its links move while it is slack, and is heard to be pulled as it tightens', () => {
   const clinks = (speed: number): number => play([[0, 0, 600]], () => speed).count('clink');
   expect(clinks(0.2)).toBe(0);
   expect(clinks(1)).toBeGreaterThan(5);
   expect(clinks(6)).toBeGreaterThan(1.8 * clinks(1));
   expect(clinks(20)).toBeLessThan(120);
   const apart = play([[Btn.Left, Btn.Right, 60]]);
-  expect(apart.count('creak')).toBe(1);
+  expect(apart.count('pull')).toBe(1);
   expect(apart.count('tight') + apart.count('tightSoft')).toBe(1);
-  expect(play([[0, 0, 60]]).count('creak')).toBe(0);
+  expect(play([[0, 0, 60]]).count('pull')).toBe(0);
 });
 
 test('in a pause nothing sounds, and the music goes on where it was', () => {
@@ -128,16 +128,12 @@ test('the Topple turns the music upside down, and the next room turns it back', 
   expect((sound as unknown as { music: { upsideDown: boolean } }).music.upsideDown).toBe(false);
 });
 
-test('mumbling takes as long as the words, and is the same each time', () => {
-  const said = (words: string): string[] => {
-    const { played, sound } = play([[0, 0, 1]]);
-    sound.mumble(1, words);
-    return played.filter((p) => p.name === 'mumbleBodkin').map(({ at, play }) => `${at.toFixed(2)} ${play.rate}`);
-  };
-  expect(said('Oh dear. Must we?')).toHaveLength(4);
-  expect(said('Oh dear. Must we?').at(-1)).toMatch(/ 1.24$/);
-  expect(said('Oh dear. Must we?')).toEqual(said('Oh dear. Must we?'));
-  expect(said('No')).toHaveLength(1);
+test('a count and an emote are heard once each, and nobody talks', () => {
+  const { played, sound, session } = play([[0, 0, 1]]);
+  const before = played.length;
+  const signs = { marks: [], count: '3', emotes: [null, 'laugh'] as [null, 'laugh'], bubble: { who: 0 as const, words: 'Oh dear. Must we?' }, crow: false };
+  for (let i = 0; i < 30; i++) sound.signs(signs, session.confirmed);
+  expect(played.slice(before).map((p) => p.name)).toEqual(['count', 'emote']);
 });
 
 test('a fault in the sound does not end the game', () => {

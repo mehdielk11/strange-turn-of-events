@@ -333,7 +333,7 @@ describe('what the events say', () => {
     const random = randomButtons(4, ALL & ~Reset);
     let shortest = 0;
     let catches = 0;
-    for (let i = 0; i < 7200; i++) {
+    for (let i = 0; i < 14_400; i++) {
       world.step(random());
       const view = world.view();
       shortest = Math.min(shortest, chainLength(world));

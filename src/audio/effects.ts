@@ -12,7 +12,7 @@ type Recipe = { seconds: number; peak: number; kinds?: number; loop?: true; make
 
 const hz = (pitch: number): number => 440 * 2 ** ((pitch - 69) / 12);
 
-/** One link of iron against another. `size` 1 is a link of the chain; larger ones are lower and ring longer. */
+/** One small piece of iron against another; the larger, the lower, and the longer it rings. */
 function clank(s: Sketch, at: number, loud: number, size = 1): void {
   const base = s.between(1500, 2100) / size;
   for (const [times, l, fades] of [[1, 0.8, 0.05], [1.51, 1, 0.045], [2.33, 0.7, 0.03], [3.13, 0.45, 0.02], [4.2, 0.25, 0.012]]) {
@@ -40,94 +40,103 @@ const BELL = [[0.5, 0.55, 1.7], [1, 0.8, 1.15], [1.2, 0.75, 0.95], [1.5, 0.35, 0
 /** Glass that is lit from inside. */
 const GLASS = [[1, 1, 0.45], [2.003, 0.35, 0.3], [2.76, 0.18, 0.2], [5.4, 0.06, 0.06]] as const;
 
-/** Where a voice has its strongest tones, by vowel: a, o, e, u, i. */
-const VOWELS = [[750, 1200, 2500], [480, 850, 2400], [480, 1800, 2500], [340, 750, 2300], [310, 2200, 2900]];
+/**
+ * The tones of five steel links, in Hz. A bent rod rings in tones that fit no scale, which is what tells iron from a bell, and
+ * no two links of a chain are quite alike.
+ */
+const LINKS = [
+  [1840, 2710, 3890, 5230, 6980, 9150],
+  [2060, 3140, 4260, 5890, 7640, 10300],
+  [1690, 2480, 3560, 4820, 6410, 8570],
+  [2290, 3380, 4710, 6350, 8230, 11200],
+  [1950, 2890, 4070, 5560, 7300, 9720],
+];
 
-/** A syllable that is no word: a throat that beats, heard through a mouth. */
-function syllable(s: Sketch, kind: number, pitch: number, mouth: number, isInArmour: boolean): void {
-  const length = s.between(0.11, 0.16);
-  const [vowel, next] = [VOWELS[kind % VOWELS.length], VOWELS[(kind * 2 + 1) % VOWELS.length]];
-  const [rise, high] = [s.between(-0.14, 0.12), pitch * s.between(0.94, 1.1)];
-  for (let t = 0.004; t < length; ) {
-    const share = t / length;
-    const loud = Math.min(1, t / 0.022) * Math.min(1, (length - t) / 0.05);
-    [1, 0.5, 0.2].forEach((l, f) => s.strike(mouth * (vowel[f] + (next[f] - vowel[f]) * share * 0.6), l * loud, [0.004, 0.003, 0.002][f], t));
-    s.strike(high, 0.35 * loud, 0.006, t);
-    // His helmet rings along.
-    if (isInArmour) s.strike(1130, 0.1 * loud, 0.02, t);
-    t += 1 / (high * (1 + rise * share) * s.between(0.985, 1.015));
+/** Two links that meet: a hard tick, a short ring that the links beside them soon choke, and a few small bounces. */
+function link(s: Sketch, at: number, loud: number, size = 1): void {
+  const tones = LINKS[Math.floor(s.chance() * LINKS.length)];
+  const [hung, off] = [s.between(0.5, 1.2), s.between(0.97, 1.03) / size];
+  let [t, l] = [at, loud];
+  for (let bounce = 0; bounce < 3; bounce++) {
+    s.noise({ at: t, length: 0.0035 * size, swell: 0.0004, from: 5200 / size, narrow: 0.6, loud: l * 0.9 });
+    // Where it is hit decides which tones are loud. The higher ones die first.
+    tones.forEach((hz, i) => s.strike(hz * off, l * s.between(0.15, 1) * [0.55, 0.9, 1, 0.75, 0.5, 0.3][i], (hung * size * 0.05) / (1 + 0.55 * i), t));
+    t += s.between(0.004, 0.013) * size;
+    l *= s.between(0.2, 0.5);
+    if (s.chance() < 0.3) return;
+  }
+}
+
+/** Many links one after the other, `over` so many seconds: close together at first, then fewer and softer, as chain settles. */
+function run(s: Sketch, at: number, links: number, over: number, loud: number, size = 1): void {
+  for (let i = 0; i < links; i++) {
+    const share = i / links;
+    link(s, at + over * share ** 1.5 + s.between(0, over / links), loud * (1 - share) ** 1.3 * s.between(0.3, 1), size * s.between(0.92, 1.15));
   }
 }
 
 const recipes = {
   // The chain.
   clink: {
-    seconds: 0.24,
-    peak: 0.34,
-    kinds: 8,
-    make(s) {
-      clank(s, 0, 1);
-      if (s.chance() < 0.6) clank(s, s.between(0.018, 0.05), s.between(0.25, 0.55));
+    seconds: 0.34,
+    peak: 0.24,
+    kinds: 10,
+    make(s, kind) {
+      run(s, 0, 1 + (kind % 4), 0.1, 1);
     },
   },
-  /** Iron that is pulled slowly: it sticks and gives, fifty times a second, in groans. */
-  creak: {
-    seconds: 3,
-    peak: 0.42,
+  /** Links that are pulled into line and turn over each other, one by one. */
+  pull: {
+    seconds: 4,
+    peak: 0.2,
     loop: true,
     make(s) {
-      for (let t = 0; t < 3; ) {
-        const groan = Math.max(0, Math.sin(2 * Math.PI * (t / 3) * 2) * 0.55 + Math.sin(2 * Math.PI * (t / 3) * 5 + 1) * 0.45);
-        const loud = (0.12 + groan) * s.between(0.55, 1);
-        for (const [f, l, fades] of [[410, 1, 0.009], [790, 0.75, 0.007], [1370, 0.5, 0.005], [2150, 0.28, 0.003]]) s.strike(f * s.between(0.985, 1.015), loud * l, fades, t);
-        t += s.between(0.85, 1.15) / (44 + 26 * groan);
-      }
+      for (let t = 0; t < 4; t += s.between(0.03, 0.15)) link(s, t, s.between(0.15, 1) ** 2, s.between(0.95, 1.2));
     },
   },
-  /** It catches: a crack, a blow that goes through both, and the links that settle. */
+  /** The slack runs out: the links clap together along the whole chain within a moment, and tremble. */
   tight: {
-    seconds: 0.55,
-    peak: 0.95,
-    kinds: 4,
+    seconds: 0.6,
+    peak: 0.55,
+    kinds: 5,
     make(s) {
-      thump(s, 0, 74, 0.85, 0.24);
-      s.noise({ length: 0.02, from: 2600, narrow: 0.6, loud: 1 });
-      for (const f of [523, 811, 1187, 1730, 2390, 3370]) s.strike(f * s.between(0.96, 1.04), s.between(0.25, 0.5), 0.07 + 40 / f, 0);
-      for (let i = 0; i < 6; i++) clank(s, 0.03 + 0.045 * i * s.between(0.8, 1.3), 0.4 * 0.72 ** i, s.between(1, 1.5));
+      for (let i = 0; i < 8; i++) link(s, 0.0025 * i + s.between(0, 0.003), s.between(0.5, 1) * (1 - 0.06 * i), s.between(1.05, 1.5));
+      // The weight that hangs on it, more felt than heard.
+      s.glide(170, 110, 0.5, 0.07, { swell: 0.002 });
+      run(s, 0.035, 9, 0.28, 0.4, 1.1);
     },
   },
   /** The same, when it hardly runs out. */
   tightSoft: {
-    seconds: 0.32,
-    peak: 0.5,
-    kinds: 3,
+    seconds: 0.4,
+    peak: 0.32,
+    kinds: 4,
     make(s) {
-      thump(s, 0, 95, 0.5, 0.14);
-      for (const f of [640, 930, 1420, 2100]) s.strike(f * s.between(0.96, 1.04), s.between(0.25, 0.45), 0.05, 0);
-      for (let i = 0; i < 3; i++) clank(s, 0.02 + 0.05 * i * s.between(0.8, 1.3), 0.35 * 0.6 ** i);
+      for (let i = 0; i < 4; i++) link(s, 0.004 * i + s.between(0, 0.003), s.between(0.5, 1) * (1 - 0.1 * i), s.between(1, 1.3));
+      run(s, 0.03, 4, 0.16, 0.35);
     },
   },
+  /** It drops onto itself in a heap. */
   slack: {
-    seconds: 0.5,
+    seconds: 0.95,
     peak: 0.3,
-    kinds: 3,
+    kinds: 4,
     make(s) {
-      for (let i = 0, t = 0; i < 6; i++, t += s.between(0.03, 0.075)) clank(s, t, 0.9 * 0.75 ** i, 0.9 + 0.08 * i);
+      run(s, 0, 18, 0.62, 1);
     },
   },
-  /** The chain is there for the first time: cuffs fall shut, one after the other, and the spell that did it goes up in sparks. */
+  /** The chain is there for the first time: it runs out, two cuffs fall shut, and the spell that did it goes up in sparks. */
   snap: {
     seconds: 2.4,
-    peak: 0.95,
+    peak: 0.7,
     make(s) {
-      s.noise({ length: 0.28, swell: 0.26, from: 500, to: 3500, narrow: 1.5, loud: 0.5 });
+      for (let i = 0; i < 16; i++) link(s, 0.25 * (i / 16) ** 0.8, 0.15 + 0.35 * (i / 16), 1.1);
       for (const at of [0.27, 0.43]) {
-        thump(s, at, 68, 0.9, 0.28);
-        s.noise({ at, length: 0.02, from: 2400, narrow: 0.6, loud: 0.9 });
-        for (const f of [467, 740, 1244, 1865, 2790]) s.strike(f * s.between(0.98, 1.02), 0.35, 0.16, at);
+        for (let i = 0; i < 3; i++) link(s, at + 0.006 * i, 1 - 0.2 * i, 2.1);
+        s.glide(190, 120, 0.6, 0.08, { at, swell: 0.002 });
       }
-      for (let i = 0; i < 9; i++) clank(s, 0.47 + 0.05 * i, 0.4 * 0.8 ** i, 1.2);
-      [74, 77, 81, 86, 89, 93, 98].forEach((p, i) => s.strikes(hz(p), GLASS, 0.17, 0.62 + 0.075 * i));
+      run(s, 0.47, 14, 0.5, 0.45, 1.1);
+      [74, 77, 81, 86, 89, 93, 98].forEach((p, i) => s.strikes(hz(p), GLASS, 0.12, 0.62 + 0.075 * i));
     },
   },
 
@@ -372,10 +381,7 @@ const recipes = {
     },
   },
 
-  // What they say, one syllable at a time, and what players tell each other.
-  mumbleWren: { seconds: 0.2, peak: 0.36, kinds: 8, make: (s, kind) => syllable(s, kind, 285, 1.18, false) },
-  mumbleBodkin: { seconds: 0.22, peak: 0.42, kinds: 8, make: (s, kind) => syllable(s, kind, 122, 0.95, true) },
-  /** Three, two, one, now: the last one is an octave up. */
+  // What players tell each other.
   count: { seconds: 1.6, peak: 0.42, kinds: 2, make: (s, kind) => void s.strikes(hz(kind ? 81 : 69), TINE, 1).noise({ length: 0.01, from: 2000, loud: 0.3 }) },
   emote: {
     seconds: 1.3,
