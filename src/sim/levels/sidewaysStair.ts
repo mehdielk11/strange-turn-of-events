@@ -20,7 +20,7 @@ export const sidewaysStair: Room = {
     box(-9, -7.6, 5.8, CEILING),
     box(-6.2, -4.8, 5, CEILING),
     box(-3.4, -2, 4.2, CEILING),
-    box(-1.5, 0, 0.7, 1.2), // block at the first window
+    box(-1.3, 0, 0.7, 1.2), // block at the first window
     box(1, 1.4, 0.4, CEILING), // hanging step
     ...rubble(2, -4, 1, 9, DEEP),
     box(3.8, 5.9, DEEP, 0.5), // between the windows
@@ -33,8 +33,8 @@ export const sidewaysStair: Room = {
     box(7.4, 8.6, 4.9, CEILING),
     box(12.2, 13.4, 4.9, CEILING),
     box(15.4, 17, DEEP, 0.5), // after it
-    box(17, 19, 0, 0.5), // the same, with room to swing under it
-    box(19, 20.5, 1.2, 1.7), // block at the last window
+    box(17, 19.2, 0, 0.5), // the same, with room to swing under it
+    box(19.2, 20.5, 1.2, 1.7), // block at the last window
     box(21.5, 21.9, 0.9, CEILING), // hanging step
     box(25.4, 26.8, DEEP, 1), // stairs to the way out
     box(26.8, 28.2, DEEP, 2.1),

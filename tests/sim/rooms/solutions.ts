@@ -241,7 +241,7 @@ const inCell = ({ x, top, left, right }: Lift, side: -1 | 1, { pos }: HeroView):
   (pos.x - x) * side > 0.4 && pos.x > left && pos.x < right && pos.y < top + 0.3;
 const onWall = ({ x, top }: Lift): Spot => on(x - 0.55, x + 0.55, top);
 /** Breaks what he stands on and sinks beside the wall, as deep as he can. */
-const sink = ({ x, low }: Lift, side: -1 | 1): Act => until(heavy(walk(x + side * 0.65)), (me) => me.grounded && me.pos.y < low + 0.7);
+const sink = ({ x, low }: Lift, side: -1 | 1): Act => until(heavy(walk(x + side * 0.65)), (me, { taut }) => (me.grounded || taut) && me.pos.y < low + 0.7);
 /** Onto the wall from the side, and no further. */
 const getOnto = ({ x, top }: Lift, side: -1 | 1): Act => {
   const up = clamber(side === 1 ? -1 : 1, top);
@@ -257,7 +257,8 @@ const hoist = (name: string, lift: Lift): Leg[] => [
       inCell(lift, side, wren) && inCell(lift, side === 1 ? -1 : 1, bodkin) && bends.some((b) => Math.abs(b.x - lift.x) < 0.4 && b.y > lift.top),
     steps: [
       [letGo, sink(lift, side === 1 ? -1 : 1)],
-      [getOnto(lift, side), heavy()],
+      // Close to the wall, or the chain is too short for her to get onto it.
+      [getOnto(lift, side), heavy(walk(lift.x - side * 0.65))],
     ],
   })),
   // Too close together to be of use to each other: down with both, and once more from above.

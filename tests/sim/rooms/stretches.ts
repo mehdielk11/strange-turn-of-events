@@ -37,7 +37,9 @@ type Limits = Partial<Pick<Search, 'idle' | 'never' | 'reached'>>;
 /** Nobody passes under these limits, while the same search does find the way with the `control` ones, by default none. */
 export function cannotPass({ solution, leg: name, goal, seeds, steps }: Stretch, limits: Limits, control: Limits = {}): void {
   const { script, legs } = recordingOf(solution);
-  const { leg, at } = legs.find((l) => l.leg.name === name)!;
+  const found = legs.find((l) => l.leg.name === name);
+  if (!found) throw new Error(`The solution of ${solution.room.name} has no "${name}", but ${legs.map((l) => l.leg.name).join(', ')}`);
+  const { leg, at } = found;
   const after = { script: script.slice(0, at), ends: (view: Parameters<typeof canBegin>[0]) => canBegin(view, leg) };
   const none: Limits = { idle: undefined, never: 0 };
   expectNoWay({ ...solution.room, exit: goal }, {

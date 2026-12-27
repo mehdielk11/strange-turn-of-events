@@ -15,12 +15,12 @@ export const firstSteps: Room = {
     box(-6.5, -3.5, DEEP, 0), // floor
     box(-3.5, -1.5, -0.5, 0), // the same, with room to swing under it
     // Both jump up on it. A partner who does nothing stays below, and there the chain is too short.
-    box(-1.5, 0, 0.7, 1.2), // first block
+    box(-1.3, 0, 0.7, 1.2), // first block
     box(1, 1.4, 0.4, CEILING), // first hanging wall
     ...rubble(2, -4, 1, 9, DEEP),
     box(3.8, 3.9, DEEP, 0.5), // island in the middle
-    box(3.9, 5.4, 0, 0.5),
-    box(5.4, 6.9, 1.2, 1.7), // second block
+    box(3.9, 5.6, 0, 0.5),
+    box(5.6, 6.9, 1.2, 1.7), // second block
     box(7.9, 8.3, 0.9, CEILING), // second hanging wall
     ...rubble(8.9, -3.5, 1, 9, DEEP),
     box(10.7, 11.9, DEEP, 1), // stairs to the way out

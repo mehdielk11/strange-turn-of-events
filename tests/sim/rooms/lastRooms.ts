@@ -19,11 +19,12 @@ export function sideways(): Leg[] {
     upSlope('up between the windows', between),
     ...helpUp('between the windows', on(3.7, 9.4, -1.3, 0.5), onto([6.2, -0.4], [4.6, 0.5]), hanging(1.5, 3.8, 0.5), 0.5),
     ...eitherWay(
-      { name: 'down again to the other', from: [on(3.7, 15.6, -1.3, 0.5), beyond], steps: [[wait, runOff(-1)], [wait, wait]] },
+      { name: 'down again to the other', from: [on(3.7, 15.6, -1.3, 0.5), beyond], steps: [[wait, walk(16)], [wait, runOff(-1)], [wait, wait]] },
       { name: 'down from the chandelier', from: [on(3.7, 9.4, -1.3, 0.5), chandelier], steps: [[wait, runOff(-1)], [wait, wait]] },
       { name: 'up to the chandelier', from: [on(3.7, 11.4, -1.3, 0.5), behind], steps: [[wait, ontoIt(10)]] },
       { name: 'out of the broad window, after the other', from: [below, near], steps: back },
     ),
+    ...eitherWay({ name: 'up the slope to the other', from: [on(3.7, 9.4, -1.3, 0.5), on(1.9, 3.8, -4, 0.4)], steps: [[wait, up(between)]] }),
     { name: 'both up to the chandelier', from: [behind, behind], steps: [[ontoIt(10.6), ontoIt(10)]] },
     { name: 'out of the broad window', from: [below, below], steps: back },
     {
@@ -44,6 +45,7 @@ export function sideways(): Leg[] {
         [glow(jump(16.4)), jump(15.9)],
       ],
     },
+    ...inBalance('the last window', hanging(18, 19.2, 1.7), hanging(19.2, 25.4, 1.7), 1.7),
     ...helpUp('the last window', beyond, onto([19.7, 1.7]), hanging(15.5, 25.4, 1.7), 1.7),
     ...helpUp('the last stairs', on(25.2, 32, 1, 3.2), walk(25.8), hanging(20.5, 25.4, 1), 1),
     {

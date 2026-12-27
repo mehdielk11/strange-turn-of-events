@@ -59,9 +59,11 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
   let undrawn: Grey['frames'][number] | null = null;
   const draw = scene.draw.bind(scene);
   let signs: Signs | null = null;
+  let shown: WorldView | null = null;
   scene.draw = (...args) => {
     draw(...args);
     signs = args[2] ?? null;
+    shown = world.view();
     if (undrawn) frames.push(undrawn);
     undrawn = null;
   };
@@ -73,8 +75,9 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
     stats: session.stats,
     prints,
     frames,
+    /** The last one that was drawn, once the game is over and its world is gone. */
     get view() {
-      return world.view();
+      return scene.isOver ? shown! : world.view();
     },
     get signs() {
       return signs;

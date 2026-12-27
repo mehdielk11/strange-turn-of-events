@@ -40,6 +40,8 @@ type Place = Ready & { camera: Camera; chainView: ChainView };
 export class Scene {
   /** No shaking, no looking ahead and no more zooming than it takes to see both. At first, what the computer asks for. */
   calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Whether it was destroyed. */
+  isOver = false;
   private readonly app: Application;
   private readonly host: HTMLElement;
   private readonly paintings: Paintings;
@@ -285,6 +287,7 @@ export class Scene {
   }
 
   destroy(): void {
+    this.isOver = true;
     this.paintings.destroy();
     this.app.destroy({ removeView: true }, { children: true });
   }
