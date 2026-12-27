@@ -105,6 +105,20 @@ export const upStairs = (stair: Stair): Act => (me, t, view) => {
   return { press: me.grounded || me.vel.y > 0 ? jumps | (me.grounded ? 0 : towards(next[0] - me.pos.x)) : steer(me, next[0]), done: false };
 };
 
+/** Up a stair that turns back on itself: to each step from the one before it, and at the end to the place `x` on the last. */
+export function zigzag(stair: Stair, x: number): Act {
+  let at = -1;
+  return (me, t, view) => {
+    const feet = me.pos.y - 0.5;
+    if (me.grounded) at = stair.findLastIndex(([, y]) => Math.abs(feet - y) < 0.1);
+    if (at === stair.length - 1) return walk(x)(me, 0, view);
+    const [next, y] = stair[at + 1];
+    // Off the wall of the next step until the feet are as high; the last has a gap before it.
+    if (me.grounded) return { press: t % 10 === 0 ? 0 : Jump, done: false };
+    return { press: (me.vel.y > 0 ? Jump : 0) | (feet > y - 0.3 || at + 2 === stair.length ? steer(me, next) : 0), done: false };
+  };
+}
+
 /** Climbs up the chain, from hanging or with a jump first, until standing with the feet at `y`. */
 export const climb = (y: number): Act => (me) => {
   const isUp = me.grounded && me.pos.y - 0.5 > y - 0.2;

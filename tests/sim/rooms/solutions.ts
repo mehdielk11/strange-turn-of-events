@@ -6,7 +6,7 @@ import { rottenFloors } from '../../../src/sim/levels/rottenFloors';
 import { snap } from '../../../src/sim/levels/snap';
 import type { Room } from '../../../src/sim/room';
 import type { HeroView, WorldView } from '../../../src/sim/world';
-import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair, type Step } from '../steps';
+import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair, type Step, zigzag } from '../steps';
 
 /** How each room of the chapter is solved, in words. `record` makes of it what is pressed. */
 
@@ -230,7 +230,10 @@ const belfry = on(-6.6, -1, 4.1);
 const underTheBell = on(-9, 5.3, 0, 3);
 const anywhere = on(-9, 5.3, 0, 6);
 /** From the floor to the ledge, up the stairs beside the wall. */
-const backUp = (x: number): Act => upStairs([[-5.9, 1], [-7.1, 2], [-8.4, 3], [-5.5, 4.1], [x, 4.1]]);
+const backUp = (x: number): Act => {
+  const up = zigzag([[-5.9, 1], [-7.1, 2], [-8, 3], [-5.6, 4.1]], x);
+  return (me, t, view) => (me.grounded && me.pos.y < 0.7 && Math.abs(me.pos.x + 4.8) > 0.3 ? { ...walk(-4.8)(me, t, view), done: false } : up(me, t, view));
+};
 /** Whether the chain hangs over the clapper with both on it, however uneven that is. */
 const onTheBell = ({ heroes, bends, taut }: WorldView): boolean =>
   taut && heroes.every((h) => !h.grounded) && bends.some((b) => Math.abs(b.x) < 0.3 && b.y > 4.4);
@@ -240,6 +243,7 @@ const theBell = (): Leg[] => [
   { name: 'back up', from: [underTheBell, underTheBell], steps: [[backUp(-3), backUp(-4)]] },
   // Whoever has not fallen off comes down as well.
   ...eitherWay({ name: 'down to the other', from: [belfry, underTheBell], steps: [[runOff(1), wait]] }),
+  ...eitherWay({ name: 'up to the other', from: [belfry, on(-9, -5, 1, 3)], steps: [[walk(-5), backUp(-4)]] }),
   ...eitherWay({ name: 'down to who hangs', from: [belfry, hanging(-6, 5, 4)], steps: [[runOff(1), letGo]] }),
   ...eitherWay({ name: 'under who hangs', from: [underTheBell, hanging(-6, 5, 4)], steps: [[walk(-1), letGo], [wait, wait]] }),
   {
