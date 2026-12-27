@@ -9,8 +9,11 @@ import { sidewaysStair } from '../../../src/sim/levels/sidewaysStair';
 import { snap } from '../../../src/sim/levels/snap';
 import type { Room } from '../../../src/sim/room';
 import type { HeroView, WorldView } from '../../../src/sim/world';
-import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, pause, ring, runOff, stay, swapped, swing, until, upStairs, wait, walk, zigzag, type Act, type Leg, type Spot, type Stair, type Step } from '../steps';
+import { Btn } from '../../../src/sim/buttons';
+import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, pause, ring, runOff, stay, swapped, swing, towards, until, upStairs, wait, walk, zigzag, type Act, type Leg, type Spot, type Stair, type Step } from '../steps';
 import { beams, sideways } from './lastRooms';
+
+const { Jump, Grab } = Btn;
 
 /** How each room of the chapter is solved, in words. `record` makes of it what is pressed. */
 
@@ -249,6 +252,15 @@ const getOnto = ({ x, top }: Lift, side: -1 | 1): Act => {
 };
 /** Until one of them is so far down that both are about to be brought back. */
 const untilDeep = (act: Act): Act => (me, t, view) => ({ press: act(me, t, view).press, done: view.heroes.some(({ pos }) => pos.y < -3.8) });
+/**
+ * Lets her down again: each jump of his, and each hop along the wall, gives her chain. He holds on only once he goes up no
+ * more, as that stops both.
+ */
+const letDown = ({ x }: Lift): Act => (me, t, { heroes: [wren] }) => {
+  if (wren.grounded) return { press: 0, done: wren.grip > 0.9 };
+  const hops = me.grounded || me.grabbing ? (t % 10 < 2 ? Jump : Grab) : me.vel.y > 1 ? 0 : Grab;
+  return { press: towards(x - me.pos.x) | hops, done: false };
+};
 const hoist = (name: string, lift: Lift): Leg[] => [
   ...([1, -1] as const).map((side): Leg => ({
     name: `${name}: she goes up on the ${side === 1 ? 'right' : 'left'}`,
@@ -260,6 +272,14 @@ const hoist = (name: string, lift: Lift): Leg[] => [
       // Close to the wall, or the chain is too short for her to get onto it.
       [getOnto(lift, side), heavy(walk(lift.x - side * 0.65))],
     ],
+  })),
+  // He stands below already, and her hands are too tired to get her over the edge: they rest only on the ground.
+  ...([1, -1] as const).map((side): Leg => ({
+    name: `${name}: down again to rest, on the ${side === 1 ? 'right' : 'left'}`,
+    from: [onWall(lift), onWall(lift)],
+    when: ({ heroes: [wren, bodkin], taut }) =>
+      taut && !wren.grounded && wren.grip < 0.3 && bodkin.grounded && bodkin.pos.y < lift.low + 0.7 && inCell(lift, side, wren) && inCell(lift, side === 1 ? -1 : 1, bodkin),
+    steps: [[(me, _, view) => ({ press: 0, done: view.heroes[0].grip > 0.9 || me.grip > 0.9 }), letDown(lift)]],
   })),
   // Too close together to be of use to each other: down with both, and once more from above.
   ...([1, -1] as const).map((side): Leg => ({
@@ -346,13 +366,13 @@ const theLift = (): Leg[] => [
     name: 'over in her light',
     from: [on(8.3, 13.1, 2.6, 2.8), on(8.3, 13.1, 2.6, 2.8)],
     steps: [
-      [glow(wait), jump(12.3)],
-      [glow(jump(11.9)), wait],
+      [glow(wait), jump(12.3, 9)],
+      [glow(jump(11.9, 9)), wait],
       [glow(wait), jump(15.2)],
       [glow(jump(14.9)), wait],
     ],
   },
-  { name: 'she comes after him', from: [on(8.3, 13.1, 2.6, 2.8), on(13.9, 17, 2.6)], steps: [[glow(jump(11.9)), walk(14.6)], [glow(jump(14.9)), walk(15.4)]] },
+  { name: 'she comes after him', from: [on(8.3, 13.1, 2.6, 2.8), on(13.9, 17, 2.6)], steps: [[glow(jump(11.9, 9)), walk(14.6)], [glow(jump(14.9)), walk(15.4)]] },
   ...comeUp('the way out', on(13.9, 17, 2.6), 14.5, 2.6, ({ pos }) => pos.y < 2.9 && pos.x < 14.1),
   { name: 'to the way out', from: [on(13.9, 17, 2.6), on(13.9, 17, 2.6)], steps: [[walk(15.4), walk(16)], [stay, stay]] },
 ];

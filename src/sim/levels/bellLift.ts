@@ -15,14 +15,16 @@ export const bellLift: Room = {
   name: 'The Bell Lift',
   boxes: [
     box(-4.2, -3.2, DEEP, CEILING), // left wall
-    // So far down that he stands on it when she is up at the edge: hanging there, he would pull her back.
+    // To stand on, on either side of the wall: so far down that he does when she is up at the edge. Hanging there, he would
+    // pull her back.
     box(-1, -0.3, DEEP, -2.05),
+    box(0.3, 1, DEEP, -2.05),
     box(-0.3, 0.3, DEEP, 2.5), // first wall
     box(2.2, 4.8, DEEP, 2.3), // up from there
     box(4.8, 6.2, DEEP, 3.6),
     box(6.2, 6.9, DEEP, 4.8),
     box(6.9, 7.8, 4.4, 4.8),
-    box(7.9, 8.6, DEEP, -1.75), // to stand on, on either side of it
+    box(7.9, 8.6, DEEP, -1.75), // the same again
     box(8.6, 9.2, DEEP, 2.8), // second wall
     box(9.2, 9.9, DEEP, -1.75),
     // Roof over it: high enough for a jump from the wall, too low over the floor above for anyone to pass.
