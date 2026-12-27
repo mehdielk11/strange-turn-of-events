@@ -16,6 +16,8 @@ export class Network {
   dropped = 0;
   /** How much longer each packet between the pages takes, in ms. */
   delayMs = 0;
+  /** How many of a hundred packets between the pages get lost. */
+  lossPercent = 0;
   /** Who is cut off: everybody, or one page's computer. */
   private isCut: boolean | Page = false;
   private serverIsDown = false;
@@ -109,7 +111,8 @@ export class Network {
       // A port that a browser has closed answers with an error.
       s.on('error', () => {});
       s.on('message', (packet, from) => {
-        if (this.isCut || this.blocked.has(port) || this.blocked.has(from.port)) return void this.dropped++;
+        const isLost = Math.random() * 100 < this.lossPercent;
+        if (isLost || this.isCut || this.blocked.has(port) || this.blocked.has(from.port)) return void this.dropped++;
         this.passed++;
         // From the one that stands for the sender, as that is whom the other browser knows.
         const send = () => void this.standIn(from.port).then((sender) => sender.send(packet, port, HERE)).catch(() => {});

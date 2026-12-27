@@ -20,10 +20,10 @@ export default defineConfig({
   },
   // The speed checks must have the computer to themselves: when all are run, they wait until the others are done.
   projects: [
-    { name: 'checks', testIgnore: ['**/speed.spec.ts', '**/rtc.spec.ts', '**/lobby.spec.ts', '**/signals.spec.ts'] },
+    { name: 'checks', testIgnore: ['**/speed.spec.ts', '**/rtc.spec.ts', '**/lobby.spec.ts', '**/signals.spec.ts', '**/release.spec.ts'] },
     {
       name: 'online',
-      testMatch: ['**/rtc.spec.ts', '**/lobby.spec.ts', '**/signals.spec.ts'],
+      testMatch: ['**/rtc.spec.ts', '**/lobby.spec.ts', '**/signals.spec.ts', '**/release.spec.ts'],
       use: {
         baseURL: `http://127.0.0.1:${ONLINE_PORT}`,
         // Lets the browsers meet at 127.0.0.1, where e2e/network.ts can come between them.
