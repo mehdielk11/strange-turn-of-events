@@ -1,7 +1,9 @@
 import type { GameEvent } from '../app/events';
 import { loadSettings, saveSettings } from '../app/settings';
+import { EMOTES } from '../net/link';
 import type { Session } from '../net/session';
 import type { Scene } from '../render/scene';
+import type { Signs } from '../render/signalsArt';
 import { pathLength } from '../sim/chainPath';
 import type { Vec } from '../sim/math';
 import { BROKEN } from '../sim/props';
@@ -92,6 +94,8 @@ export class Sound {
   /** How far each floor had cracked at the last crackle. */
   private cracks: number[] = [];
   private pushedAt = -1;
+  /** What was shown at the last frame. */
+  private said: Pick<Signs, 'count' | 'emotes'> & { words: string | null } = { count: null, emotes: [null, null], words: null };
 
   /** `engine` is for the checks. */
   constructor(player: 0 | 1, rooms: readonly Room[], engine?: Engine) {
@@ -168,6 +172,18 @@ export class Sound {
       this.play(name, { at, x, kind: code % kindsOf(name), rate: i === last ? 1.24 : 0.94 + (code % 5) * 0.03 });
       at += who === 0 ? 0.115 : 0.15;
     }
+  }
+
+  /** What the players and the heroes say to each other, each once. Call every frame. */
+  signs({ count, emotes, bubble }: Pick<Signs, 'count' | 'emotes' | 'bubble'>, { heroes }: Pick<WorldView, 'heroes'>): void {
+    const { said } = this;
+    if (count !== null && count !== said.count) this.play('count', { kind: count === 'GO!' ? 1 : 0 });
+    for (const who of BOTH) {
+      const emote = emotes[who];
+      if (emote && emote !== said.emotes[who]) this.play('emote', { kind: EMOTES.indexOf(emote), x: heroes[who].pos.x });
+    }
+    if (bubble && bubble.words !== said.words) this.mumble(bubble.who, bubble.words, heroes[bubble.who].pos.x);
+    this.said = { count, emotes, words: bubble?.words ?? null };
   }
 
   /** The melody is upside down for as long as this is so. The Topple's event turns it over; the next room turns it back. */

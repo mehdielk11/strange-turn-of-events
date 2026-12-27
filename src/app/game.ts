@@ -98,7 +98,7 @@ export class Game {
     this.picture = new RoomChange(rooms);
     this.news = new News(player, rooms);
     this.sound = new Sound(player, rooms);
-    this.news.listeners.push((event) => this.sound.hear(event));
+    this.news.listeners.push((event) => this.sound.hear(event), (event) => scene.happened(event));
     this.session = new Session({
       world: this.world,
       link: this.guard(link),
@@ -145,8 +145,10 @@ export class Game {
       this.win.see(view, session.certain);
       this.news.tell(view, session);
       const picture = this.picture.draw(view, session.ahead, session.certain, dt);
-      opts.scene.draw(picture, dt, this.signals.see(view, picture.view, session.certain));
+      const signs = this.signals.see(view, picture.view, session.certain);
+      opts.scene.draw(picture, dt, signs);
       this.sound.frame(view, session, opts.scene, dt);
+      this.sound.signs(signs, view);
       opts.drawn(time);
     });
   }

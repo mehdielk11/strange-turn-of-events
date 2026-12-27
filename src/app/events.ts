@@ -28,7 +28,6 @@ export type GameEvent =
   | { t: 'crack' | 'ghostSolid' | 'ring' | 'snap'; at: Vec }
   | { t: 'push'; at: Vec; strength: number }
   | { t: 'room'; room: number }
-  /** Not told yet: the world has no Topple. */
   | { t: 'topple' }
   | { t: 'finished' };
 
@@ -139,7 +138,7 @@ export class Events {
     if (isElsewhere || now.since <= FIRST_STEPS) this.base = goOn(last, now);
     if (isElsewhere) {
       this.isTight = now.taut;
-      if (!isSameStay(last, now)) return [{ t: 'room', room: now.room }];
+      if (!isSameStay(last, now)) return [{ t: 'room', room: now.room }, ...(hasToppled(last, now, rooms) ? [{ t: 'topple' } as const] : [])];
       return BOTH.map((who) => ({ t: 'return', who, at: now.heroes[who].pos, strength: 1 }));
     }
 
@@ -269,3 +268,7 @@ const strikes = ({ bell }: WorldView): boolean => bell !== null && Math.abs(bell
 const middle = ({ x, y }: Vec): Vec => ({ x, y });
 /** `value` as a share of `full`, from 0 to 1. */
 const share = (value: number, full: number): number => Math.min(1, Math.max(0, value / full));
+
+/** Whether the tower has fallen over between the two. */
+const hasToppled = (last: WorldView, now: WorldView, rooms: readonly Room[]): boolean =>
+  rooms[last.room].topples !== undefined && now.turned === now.since;

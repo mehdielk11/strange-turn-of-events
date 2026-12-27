@@ -4,8 +4,8 @@ import { DT, SHAKE_TICKS } from '../sim/tuning';
 import type { WorldView } from '../sim/world';
 
 /** Metres that are always in view, screen permitting. */
-const VIEW_WIDTH = 12;
-const VIEW_HEIGHT = 8.5;
+const VIEW_WIDTH = 11.5;
+const VIEW_HEIGHT = 7.8;
 /** Metres kept free around the heroes: wished for, and at the very least. */
 const ROOM_AROUND = 2;
 const LEAST_AROUND = 1.2;
@@ -17,6 +17,10 @@ const LAG = 0.2;
 const JUMP = 3;
 /** Metres shown beyond the room's sides. */
 const SIDE_MARGIN = 1;
+/** The camera looks as far ahead as the heroes get in this many seconds, and gets there slowly. */
+const AHEAD = 0.26;
+const AHEAD_LAG = 0.55;
+const MOST_AHEAD = 1.1;
 
 /** `x` and `y`: the point of the room in the middle of the screen. `zoom`: pixels per metre. */
 export type Shot = { x: number; y: number; zoom: number };
@@ -27,6 +31,7 @@ export class Camera {
   private readonly right: number;
   private shot: Shot | null = null;
   private middle: Vec = { x: 0, y: 0 };
+  private ahead = 0;
 
   constructor(room: Room) {
     this.left = Math.min(...room.boxes.map((b) => b.x - b.hw)) - SIDE_MARGIN;
@@ -40,8 +45,11 @@ export class Camera {
     this.middle = turned(middle);
   }
 
-  /** `width` and `height` of the screen in pixels, `dt` in seconds. */
-  follow(heroes: Vec[], width: number, height: number, dt: number): Shot {
+  /**
+   * `width` and `height` of the screen in pixels, `dt` in seconds, `speed` how fast both go sideways on average. `calm`: no
+   * looking ahead, and the zoom stays as it is for as long as both can be seen.
+   */
+  follow(heroes: Vec[], width: number, height: number, dt: number, speed = 0, calm = false): Shot {
     const xs = heroes.map((h) => h.x);
     const ys = heroes.map((h) => h.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -54,11 +62,13 @@ export class Camera {
     this.middle = middle;
     const from = this.shot ?? { ...middle, zoom: 1 };
 
-    let zoom = from.zoom + (zoomFor(ROOM_AROUND, VIEW_WIDTH, VIEW_HEIGHT) - from.zoom) * share;
+    let zoom = from.zoom + (zoomFor(calm ? 0 : ROOM_AROUND, VIEW_WIDTH, VIEW_HEIGHT) - from.zoom) * share;
     zoom = Math.min(zoom, zoomFor(LEAST_AROUND, 0, 0));
     const [hw, hh] = [width / 2 / zoom, height / 2 / zoom];
     const wide = this.right - this.left > 2 * hw;
-    const aim = wide ? clamp(middle.x, this.left + hw, this.right - hw) : (this.left + this.right) / 2;
+    const wish = calm ? 0 : clamp(speed * AHEAD, -MOST_AHEAD, MOST_AHEAD);
+    this.ahead = jumped ? 0 : wish + (this.ahead - wish) * Math.exp(-dt / AHEAD_LAG);
+    const aim = wide ? clamp(middle.x + this.ahead, this.left + hw, this.right - hw) : (this.left + this.right) / 2;
 
     const x = from.x + (aim - from.x) * share;
     const y = from.y + (middle.y + LOOK_UP - from.y) * share;

@@ -45,8 +45,8 @@ export class SignalsArt {
     this.shape.addChild(this.crow.shape, ...this.marks, ...this.emotes.map((e) => e.shape), this.bubble.shape, this.count);
   }
 
-  /** `heads` are the middles of the heroes on the screen, `names` and `exit` the words that stand there already. */
-  draw(signs: Signs, hint: Vec, heads: Vec[], names: Text[], exit: Text, onScreen: (p: Vec) => Vec, screen: Size, dt: number): void {
+  /** `heads` are the middles of the heroes on the screen, `names` the words that stand there already. */
+  draw(signs: Signs, hint: Vec, heads: Vec[], names: Text[], onScreen: (p: Vec) => Vec, screen: Size, dt: number): void {
     this.time += dt;
     this.marks.forEach((art, who) => {
       const mark = signs.marks.find((m) => m.who === who);
@@ -57,7 +57,7 @@ export class SignalsArt {
       art.children[0].y = -6 * Math.abs(Math.sin(this.time * 5));
     });
 
-    const taken = [...names, exit].filter((t) => t.visible).map(rectOf);
+    const taken = names.filter((t) => t.visible).map(rectOf);
     this.bubble.shape.visible = signs.bubble !== null;
     if (signs.bubble) taken.push(this.bubble.draw(signs.bubble.words, heads[signs.bubble.who], taken, screen));
     this.emotes.forEach((art, who) => {
@@ -72,7 +72,7 @@ export class SignalsArt {
     this.count.visible = signs.count !== null;
     if (signs.count !== null) {
       this.count.text = signs.count;
-      this.count.style.fill = signs.count === 'GO!' ? COLOR.exit : COLOR.light;
+      this.count.style.fill = signs.count === 'GO!' ? COLOR.lamp : COLOR.light;
       this.count.position.set(screen.width / 2, screen.height * 0.36);
     }
   }
