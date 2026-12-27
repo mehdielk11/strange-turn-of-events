@@ -94,9 +94,11 @@ class PartArt {
     }
   }
 
+  /** All bones are upright in their pictures. One that is stretched gets longer, but not much thicker. */
   private scale(units: number): void {
-    this.shape.scale.set(units);
-    this.halo.scale.set(units);
+    const wide = Math.min(units, 1.12 / DETAIL);
+    this.shape.scale.set(wide, units);
+    this.halo.scale.set(wide, units);
   }
 }
 
@@ -173,7 +175,7 @@ export class HeroArt {
   private readonly lantern: PartArt | null;
   private readonly lids = new Graphics();
   /** On the belt: here the chain ends. */
-  private readonly ring = new Graphics().circle(0, 0, 4.6).fill(COLOR.ink).circle(0, 0, 2.8).stroke({ width: 2.2, color: COLOR.chain });
+  private readonly ring = new Graphics().circle(0, 0, 3.4).fill(COLOR.ink).circle(0, 0, 2.3).stroke({ width: 1.5, color: COLOR.chain });
   /** How much of the grip is left, beside the head. */
   private readonly grip = new Graphics();
   private time = 0;
@@ -183,7 +185,11 @@ export class HeroArt {
   /** Where loose things are blown to: late after the hero's speed, and past it before they come to rest. */
   private readonly wind = { x: 0, y: 0, vx: 0, vy: 0 };
   private carried: Vec = { x: 0, y: 0 };
+  /** What is in front of what: with the hands down, and with the hands up, before the face. */
+  private readonly orders: Container[][];
+  private areHandsUp = false;
   private isHeavy = false;
+  private belt: Vec = { x: 0, y: 0 };
 
   constructor(who: 'wren' | 'bodkin', kit: Kit) {
     const looks = (this.looks = LOOKS[who]);
@@ -206,13 +212,14 @@ export class HeroArt {
     // From the back to the front. A plume comes out behind the helmet, a hat sits on the head.
     const isHat = who === 'wren';
     if (looks.shine) this.shine = looks.eyes.map(() => new Sprite({ texture: lightTexture(), anchor: 0.5, tint: 0x8fe9ff, blendMode: 'add' }));
-    const order = [
-      this.cloak, upper.far, this.pads?.far, fore.far, ...leg('far'), ...leg('near'), this.torso, this.ring, upper.near, this.pads?.near, this.cape,
-      isHat ? null : this.hat, this.head, ...this.shine, this.lids, isHat ? this.hat : null, this.lantern, fore.near,
+    const order = (isUp: boolean) => [
+      this.cloak, upper.far, this.pads?.far, isUp ? null : fore.far, ...leg('far'), ...leg('near'), this.torso, this.ring, upper.near, this.pads?.near, this.cape,
+      isHat ? null : this.hat, this.head, ...this.shine, this.lids, isHat ? this.hat : null, isUp ? fore.far : null, this.lantern, fore.near,
     ];
     for (const p of this.parts) this.halos.addChild(p.halo);
     this.body.addChild(this.halos);
-    for (const p of order) if (p) this.body.addChild(p instanceof Container ? p : p.shape);
+    this.orders = [false, true].map((isUp) => order(isUp).flatMap((p) => (p ? [p instanceof Container ? p : p.shape] : [])));
+    this.body.addChild(...this.orders[0]);
     this.figure.addChild(this.body, this.grip);
   }
 
@@ -235,6 +242,9 @@ export class HeroArt {
     this.halos.tint = hero.heavy ? 0xffc38a : hero.glowing ? COLOR.lamp : this.looks.halo;
     this.halos.alpha = hero.heavy ? 1 : 0.62;
     this.dress(body);
+    const isUp = body.farArm.end.y < body.shoulder.y;
+    if (isUp !== this.areHandsUp) this.body.addChild(...this.orders[Number(isUp)]);
+    this.areHandsUp = isUp;
     this.look(body, dt);
     if (this.lantern) this.carry(hero, body, dt);
     this.drawGrip(hero, -side);
@@ -259,6 +269,10 @@ export class HeroArt {
     foot.near.put(body.nearLeg.end, body.nearToe);
     foot.far.put(body.farLeg.end, body.farToe);
     this.torso.along(body.hip, body.shoulder);
+    // On the belt, a third of the way up.
+    const belt = { x: body.hip.x + (body.shoulder.x - body.hip.x) * 0.3 + 2, y: body.hip.y + (body.shoulder.y - body.hip.y) * 0.3 };
+    this.ring.position.copyFrom(belt);
+    this.belt = belt;
     this.cape?.put(body.shoulder, body.lean * 0.6);
     for (const [pad, { root, joint }] of [[this.pads?.near, body.nearArm], [this.pads?.far, body.farArm]] as const) {
       // They follow the arm, but only some of the way.
@@ -275,7 +289,7 @@ export class HeroArt {
     const flip = Math.abs(this.turned) < 0.3 ? 0.3 * Math.sign(this.turned || 1) : this.turned;
     const tilt = (body.tilt + pose.gaze.y * 0.22) * Math.sign(flip);
     head.put(body.shoulder, tilt * Math.sign(flip));
-    for (const s of [head.shape, head.halo]) s.scale.x = Math.abs(s.scale.y) * flip;
+    for (const s of [head.shape, head.halo]) s.scale.x = flip / DETAIL;
     /** A place on the head. */
     const on = ({ x, y }: Vec): Vec => {
       const [cos, sin] = [Math.cos(tilt * Math.sign(flip)), Math.sin(tilt * Math.sign(flip))];
@@ -283,7 +297,7 @@ export class HeroArt {
     };
     const sway = Math.sin(this.time * 2.1) * 0.05;
     hat.put(on(looks.hat), tilt * Math.sign(flip), clamp(wind.x * 0.05 + wind.y * 0.022, -0.8, 0.8) * Math.sign(flip) + sway);
-    for (const s of [hat.shape, hat.halo]) s.scale.x = Math.abs(s.scale.y) * flip;
+    for (const s of [hat.shape, hat.halo]) s.scale.x = flip / DETAIL;
 
     this.nextBlink -= dt;
     if (this.nextBlink < -0.13) this.nextBlink = 1.4 + Math.random() * 3.4;
@@ -294,8 +308,8 @@ export class HeroArt {
     this.shine.forEach((light, i) => {
       const { x, y, w } = looks.eyes[i];
       light.position.copyFrom(on({ x, y }));
-      light.setSize(w * (6.5 + 5 * pose.fright), w * (6.5 + 6 * pose.fright - 5 * strain));
-      light.alpha = isShut ? 0.15 : 0.6 + 0.4 * pose.fright;
+      light.setSize(w * (6 + 1.6 * pose.fright), w * (6 + 2.4 * pose.fright - 4 * strain));
+      light.alpha = isShut ? 0.1 : 0.55 + 0.2 * pose.fright;
       light.tint = this.isHeavy ? 0xffa85a : 0x8fe9ff;
     });
     this.lids.clear();
@@ -322,12 +336,20 @@ export class HeroArt {
     this.lantern!.along(this.carried, { x: this.carried.x - size * Math.sin(a), y: this.carried.y + size * Math.cos(a) });
   }
 
-  /** Where the flame is, in the room; without a lantern, the middle. */
-  flame({ pos }: HeroView): Vec {
-    if (!this.lantern) return pos;
+  /** Where the flame is, from the middle, in metres. */
+  get flame(): Vec {
+    return this.inRoom({ x: this.carried.x, y: this.carried.y + 14 });
+  }
+
+  /** Where the chain is fastened, from the middle, in metres. */
+  get fastening(): Vec {
+    return this.inRoom(this.belt);
+  }
+
+  private inRoom(at: Vec): Vec {
     const [cos, sin] = [Math.cos(this.body.rotation), Math.sin(this.body.rotation)];
-    const [x, y] = [this.carried.x * this.body.scale.x, this.carried.y + 14];
-    return { x: pos.x + (x * cos - y * sin) / PX, y: pos.y - (x * sin + y * cos) / PX };
+    const [x, y] = [at.x * this.body.scale.x, at.y];
+    return { x: (x * cos - y * sin) / PX, y: -(x * sin + y * cos) / PX };
   }
 
   private blow(hero: HeroView, dt: number): void {

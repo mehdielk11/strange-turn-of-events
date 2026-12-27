@@ -2,8 +2,8 @@ import type { Vec } from '../sim/math';
 import type { Room } from '../sim/room';
 
 /** Metres that are always in view, screen permitting. */
-const VIEW_WIDTH = 12;
-const VIEW_HEIGHT = 8.5;
+const VIEW_WIDTH = 11.5;
+const VIEW_HEIGHT = 7.8;
 /** Metres kept free around the heroes: wished for, and at the very least. */
 const ROOM_AROUND = 2;
 const LEAST_AROUND = 1.2;

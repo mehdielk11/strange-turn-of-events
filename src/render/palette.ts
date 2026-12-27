@@ -16,8 +16,8 @@ export const COLOR = {
   lamp: 0xffc766,
   /** What lanterns pour out: added to what is there. */
   glow: 0xffa63d,
-  moss: 0x6f9450,
-  mossDeep: 0x34543c,
+  moss: 0x66824a,
+  mossDeep: 0x3a5238,
   ghost: 0xb7f0e0,
   wood: 0x7d5636,
   woodLight: 0xe0ad78,

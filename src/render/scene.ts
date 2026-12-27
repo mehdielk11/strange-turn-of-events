@@ -6,7 +6,7 @@ import { CHAIN_CLEARANCE, CHAIN_LENGTH, GLOW_RADIUS } from '../sim/tuning';
 import type { WorldView } from '../sim/world';
 import { Backdrop, Motes, Paintings } from './backdrop';
 import { Camera } from './camera';
-import { ChainView, LINKS, layLinks } from './chainView';
+import { ChainView, layLinks } from './chainView';
 import { HeroArt } from './heroArt';
 import { loadKits, type Kits } from './heroParts';
 import type { Around } from './heroPose';
@@ -20,9 +20,11 @@ import { StoneArt } from './stone';
 
 export type { GameEvent } from './particles';
 
-const LINK_LENGTH = (CHAIN_LENGTH / LINKS) * PX;
+/** Links that are drawn: more and finer ones than the chain has joints. */
+const SHOWN = 42;
+const LINK_LENGTH = (CHAIN_LENGTH / SHOWN) * PX;
 /** How far each link reaches over the next, in pixels. */
-const LINK_OVERLAP = 6;
+const LINK_OVERLAP = 5;
 /** Sparks fly where the chain slides over a corner faster than this, in m/s. */
 const SPARKS_FROM = 2.2;
 /** Longest wait for the first painting, in ms. */
@@ -55,7 +57,7 @@ export class Scene {
   private glowing = 0;
   private readonly chainLine = new Graphics();
   private readonly chainLight = new Graphics({ blendMode: 'add' });
-  private readonly links = Array.from({ length: LINKS }, (_, i) => new LinkArt(i % 2 === 0));
+  private readonly links = Array.from({ length: SHOWN }, (_, i) => new LinkArt(i % 2 === 0));
   private readonly chain = new Container();
   /** How long the chain was to its first and its last bend, to see it slide. */
   private slid: { bends: number; first: number } | null = null;
@@ -232,8 +234,8 @@ export class Scene {
     this.glow.position.set(wren.pos.x * PX, -wren.pos.y * PX);
     this.glow.scale.set(0.75 + 0.25 * this.glowing);
     this.glowLight.alpha = 0.5 * flicker;
-    const flame = this.heroes[0].flame(wren);
-    this.flame.position.set(flame.x * PX, -flame.y * PX);
+    const { flame } = this.heroes[0];
+    this.flame.position.set((wren.pos.x + flame.x) * PX, -(wren.pos.y + flame.y) * PX);
     this.flame.setSize((1.7 + 1.1 * this.glowing) * PX);
     this.flame.alpha = (0.55 + 0.35 * this.glowing) * flicker;
     this.particles.draw(dt);
@@ -265,6 +267,12 @@ export class Scene {
   private drawChain(points: Vec[], taut: boolean, dt: number, boxes: Box[]): void {
     const { chainView } = this.place;
     const line = chainView.update(points, taut, dt, boxes);
+    // From belt to belt, and not from the middles of the heroes. The belts are where they were in the last frame.
+    for (const [i, end] of [line[0], line[line.length - 1]].entries()) {
+      const { x, y } = this.heroes[i].fastening;
+      end.x += x;
+      end.y += y;
+    }
     const { tightness } = chainView;
     const color = mix(COLOR.chain, COLOR.tight, tightness);
     for (const g of [this.chainLine, this.chainLight]) {
@@ -276,8 +284,8 @@ export class Scene {
     const glow = mix(COLOR.glow, 0x9fdcff, tightness);
     this.chainLight.stroke({ width: 44, color: glow, alpha: 0.07 + 0.08 * tightness, cap: 'round', join: 'round' });
     this.chainLight.stroke({ width: 26, color: glow, alpha: 0.12 + 0.2 * tightness, cap: 'round', join: 'round' });
-    this.chainLine.stroke({ width: 7, color: COLOR.ink, cap: 'round', join: 'round' });
-    layLinks(line, LINKS).forEach((place, i) => {
+    this.chainLine.stroke({ width: 5, color: COLOR.ink, cap: 'round', join: 'round' });
+    layLinks(line, SHOWN).forEach((place, i) => {
       const { shape, length } = this.links[i];
       shape.position.set(place.x * PX, -place.y * PX);
       shape.rotation = -place.angle;
@@ -318,35 +326,33 @@ class LinkArt {
 
   constructor(front: boolean) {
     const long = LINK_LENGTH + LINK_OVERLAP;
-    const [w, h] = [long + 10, 24];
+    const [w, h] = [long + 8, 18];
     this.shape = part(front ? 'ring' : 'bar', w, h, w / 2, h / 2, (c) => {
       const bar = (width: number, height: number): void => {
         c.beginPath();
         c.roundRect(-width / 2, -height / 2, width, height, height / 2);
       };
+      // Light from above. The chain's colour is multiplied with these greys.
+      const metal = c.createLinearGradient(0, -5, 0, 5);
+      metal.addColorStop(0, '#ffffff');
+      metal.addColorStop(0.55, '#f1ece6');
+      metal.addColorStop(1, '#b9a898');
       c.strokeStyle = c.fillStyle = '#0b1019';
       if (front) {
-        bar(long - 3, 11);
-        c.lineWidth = 9;
+        bar(long - 3, 7.6);
+        c.lineWidth = 6.6;
         c.stroke();
-        c.strokeStyle = '#ffffff';
-        c.lineWidth = 4.6;
-        c.stroke();
-        // The lower side is in its own shadow.
-        c.beginPath();
-        c.moveTo(-long / 2 + 7, 5.8);
-        c.lineTo(long / 2 - 7, 5.8);
-        c.strokeStyle = 'rgb(130 110 100 / 0.55)';
-        c.lineWidth = 2;
+        c.strokeStyle = metal;
+        c.lineWidth = 3.3;
         c.stroke();
       } else {
-        bar(long + 4, 10);
+        bar(long + 3, 7.4);
         c.fill();
-        c.fillStyle = '#ffffff';
-        bar(long, 5.4);
+        c.fillStyle = metal;
+        bar(long, 4);
         c.fill();
       }
-    }, 4);
+    }, 5);
     this.length = this.shape.scale.x;
   }
 }

@@ -14,6 +14,7 @@ const BLEND = 0.13;
 /** Seconds a hero stands about before looking round for the partner. */
 const BORED = 0.5;
 
+
 /** The lengths of a body. `hip` is where the hips are when it stands, `ankle` how high the ankles are above the soles. */
 export type Build = {
   hip: number;
@@ -28,10 +29,12 @@ export type Build = {
   fore: number;
   /** Metres that a foot stays on the ground for in a run. */
   stride: number;
+  /** How much longer arms get when they are up: cartoon arms, so that the hands are seen above the head and its hat. */
+  stretch: number;
 };
 
-export const WREN: Build = { hip: 14, spine: 25, near: -5.5, far: 5.5, thigh: 15.5, shin: 15.5, ankle: 6.6, upper: 12.5, fore: 13, stride: 0.36 };
-export const BODKIN: Build = { hip: -1, spine: 30, near: -7.5, far: 7.5, thigh: 21, shin: 26, ankle: 5.4, upper: 16, fore: 20, stride: 0.5 };
+export const WREN: Build = { hip: 14, spine: 25, near: -5.5, far: 5.5, thigh: 15.5, shin: 15.5, ankle: 6.6, upper: 12.5, fore: 13, stride: 0.36, stretch: 1.6 };
+export const BODKIN: Build = { hip: -1, spine: 30, near: -7, far: 5.5, thigh: 21, shin: 26, ankle: 5.4, upper: 16, fore: 20, stride: 0.5, stretch: 1.24 };
 
 export type Doing = 'ground' | 'jump' | 'fall' | 'brace' | 'hang' | 'climb' | 'grab' | 'slip' | 'cheer';
 
@@ -67,6 +70,10 @@ type Pose = {
   nearHandY: number;
   farHandX: number;
   farHandY: number;
+  /** The side to which the elbows go: -1 is down for arms held forwards, 1 for arms held up. */
+  elbow: number;
+  /** Arms that hold a body's weight are longer than others. */
+  stretch: number;
 };
 
 export type Limb = { root: Vec; joint: Vec; end: Vec };
@@ -90,7 +97,7 @@ export type Body = {
 const at = (x: number, y: number): Vec => ({ x, y });
 
 /** Two bones from `root` towards `target`. `bend` says to which side the joint goes. */
-export function reach(root: Vec, target: Vec, first: number, second: number, bend: 1 | -1): Limb {
+export function reach(root: Vec, target: Vec, first: number, second: number, bend: number): Limb {
   const [dx, dy] = [target.x - root.x, target.y - root.y];
   const far = Math.hypot(dx, dy) || 1e-6;
   const d = clamp(far, Math.abs(first - second) + 0.5, first + second - 0.01);
@@ -247,7 +254,7 @@ export class HeroPose {
       const hipX = p.hipX ?? 0;
       const [sx, sy] = [hipX + spine * Math.sin(p.lean), p.hipY - spine * Math.cos(p.lean)];
       return {
-        hipX, turn: 0, head: 0,
+        hipX, turn: 0, head: 0, elbow: -1, stretch: 1,
         nearFootX: 6, nearFootY: ground, nearToe: 0, farFootX: -7, farFootY: ground, farToe: 0,
         ...p,
         nearHandX: sx + near.x, nearHandY: sy + near.y, farHandX: sx + far.x, farHandY: sy + far.y,
@@ -255,10 +262,13 @@ export class HeroPose {
     };
     /** Hands that are at a place, whatever the shoulders do. */
     const hold = (pose: Pose, near: Vec, far: Vec): Pose => ({ ...pose, nearHandX: near.x, nearHandY: near.y, farHandX: far.x, farHandY: far.y });
+    /** How high the hands get when the arms are up. */
+    const high = build.hip - spine + 3 - arm * build.stretch * 0.96;
     const lantern = (pose: Pose): Pose => {
       if (this.lifted === 0) return pose;
-      const [x, y] = [9, build.hip - spine - arm * 0.93];
-      return { ...pose, nearHandX: pose.nearHandX + (x - pose.nearHandX) * this.lifted, nearHandY: pose.nearHandY + (y - pose.nearHandY) * this.lifted };
+      // Out in front, clear of the hat.
+      const [x, y] = [arm * 0.95, build.hip - spine - arm * 0.72];
+      return { ...pose, stretch: 1 + 0.3 * this.lifted, nearHandX: pose.nearHandX + (x - pose.nearHandX) * this.lifted, nearHandY: pose.nearHandY + (y - pose.nearHandY) * this.lifted };
     };
     const vx = hero.vel.x * side;
     const chain = around.chain && at(around.chain.x * side, -around.chain.y);
@@ -301,9 +311,9 @@ export class HeroPose {
         const hop = Math.abs(Math.sin(time * 6.5));
         const wave = Math.sin(time * 13) * 4;
         return make(
-          { hipY: build.hip + 4 - hop * 7, lean: -0.08, head: -0.12, nearFootX: 7, nearFootY: ground - hop * 5, farFootX: -8, farFootY: ground - hop * 5 },
-          at(10 + wave, -arm * 0.88),
-          at(-10 + wave, -arm * 0.88),
+          { elbow: 0.6, stretch: build.stretch, hipY: build.hip + 4 - hop * 7, lean: -0.08, head: -0.12, nearFootX: 7, nearFootY: ground - hop * 5, farFootX: -8, farFootY: ground - hop * 5 },
+          at(16 + wave, -arm * build.stretch * 0.88),
+          at(-16 + wave, -arm * build.stretch * 0.88),
         );
       }
       case 'jump': {
@@ -355,16 +365,15 @@ export class HeroPose {
         // Sideways to the chain: the legs are late.
         const swings = vx * Math.cos(turn) - hero.vel.y * Math.sin(turn);
         const trail = clamp(-swings * 3.4, -16, 16);
-        const top = build.hip - spine - arm * 0.9;
         const kick = Math.sin(time * 3.1) * 2;
         const climbs = this.doing === 'climb';
         if (climbs) this.hands += (this.climbs * this.dt) / 0.34;
-        const grip = (t: number): number => top + (climbs ? 17 * (0.5 - footAt(fraction(t), 0.5, 1, 0).x) - 2 : 0);
-        const [near, far] = climbs ? [grip(this.hands), grip(this.hands + 0.5)] : [top + 8, top];
+        const grip = (t: number): number => high + 17 * (0.5 - footAt(fraction(t), 0.5, 1, 0).x);
+        const [near, far] = climbs ? [grip(this.hands), grip(this.hands + 0.5)] : [high + 7, high];
         const legs = climbs ? Math.sin(this.hands * 2 * Math.PI) * 7 : 0;
         const pose = make(
           {
-            turn, hipY: build.hip, hipX: trail * 0.12, lean: 0.02 - trail * 0.004, head: -0.12,
+            turn, elbow: 1, stretch: build.stretch, hipY: build.hip, hipX: trail * 0.12, lean: 0.02 - trail * 0.004, head: -0.2,
             nearFootX: 4 + trail + kick, nearFootY: ground - 5 - Math.abs(trail) * 0.35 - (climbs ? 7 + legs : 0), nearToe: 0.55,
             farFootX: -3 + trail * 1.25 - kick, farFootY: ground - 2 - Math.abs(trail) * 0.4 - (climbs ? 7 - legs : 0), farToe: 0.7,
           },
@@ -379,14 +388,13 @@ export class HeroPose {
         const { gap, top } = around.wall;
         const wall = gap * 100;
         const slips = this.doing === 'slip';
-        const high = build.hip - spine - arm * 0.85;
         // Over the edge if there is one in reach, otherwise flat on the wall.
-        const edge = clamp(-top * 100, high, 0);
+        const edge = clamp(-top * 100, high + 3, 0);
         const paddle = slips ? Math.sin(time * 26) * 5 : 0;
         const tired = !slips && hero.grip < 1 / 3 ? Math.sin(time * 60) * 0.9 : 0;
         const pose = make(
           {
-            hipX: wall - 21, hipY: build.hip + 2, lean: 0.16, head: slips ? 0.1 : -0.18,
+            elbow: -0.6, stretch: build.stretch, hipX: wall - 21, hipY: build.hip + 2, lean: 0.16, head: slips ? 0.1 : -0.18,
             nearFootX: wall - 6, nearFootY: ground - 21 + paddle, nearToe: -0.75, farFootX: wall - 6, farFootY: ground - 7 - paddle, farToe: -0.6,
           },
           at(0, 0),
@@ -403,7 +411,7 @@ export class HeroPose {
     const up = at(Math.sin(p.lean), -Math.cos(p.lean));
     const shoulder = at(hip.x + up.x * spine, hip.y + up.y * spine);
     const leg = (dx: number, x: number, y: number): Limb => reach(at(hip.x + dx, hip.y), at(x, y), thigh, shin, 1);
-    const arm = (dx: number, x: number, y: number): Limb => reach(at(shoulder.x + dx, shoulder.y + 3), at(x, y), upper, fore, -1);
+    const arm = (dx: number, x: number, y: number): Limb => reach(at(shoulder.x + dx, shoulder.y + 3), at(x, y), upper * p.stretch, fore * p.stretch, p.elbow);
     return {
       hip, shoulder, tilt: p.lean * 0.4 + p.head, lean: p.lean, turn: p.turn,
       nearLeg: leg(1.5, p.nearFootX, p.nearFootY), farLeg: leg(-1.5, p.farFootX, p.farFootY),

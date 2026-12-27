@@ -5,8 +5,8 @@ import { distanceTo, type Bell, type Box, type Room } from '../sim/room';
 import { BELL_STRIKE, GLOW_RADIUS, GRAVITY } from '../sim/tuning';
 import type { WorldView } from '../sim/world';
 import { approach, clamp, dashes, PX } from './look';
-import { COLOR, mix, noiseFrom } from './palette';
-import { lightTexture } from './paint';
+import { COLOR, css, mix, moodOf, noiseFrom } from './palette';
+import { lightTexture, part, type Brush } from './paint';
 import { lanternSprite } from './stone';
 
 /** Over this many metres before the end of Wren's light, a platform fades, so that nobody is surprised when it goes. */
@@ -28,7 +28,7 @@ export class PropsArt {
   private readonly bell: BellArt | null;
 
   constructor(room: Room) {
-    this.door = new DoorArt(room.exit);
+    this.door = new DoorArt(room.exit, moodOf(room.name).stone);
     this.ghosts = room.ghosts.map((b) => new GhostArt(b));
     this.floors = room.cracked.map((b) => new FloorArt(b));
     this.bell = room.bell ? new BellArt(room.bell) : null;
@@ -190,55 +190,97 @@ class FloorArt {
 class DoorArt {
   readonly shape = new Container();
   private readonly exit: Box;
-  private readonly inside: Graphics;
+  private readonly inside: Sprite;
   private readonly shine: Sprite;
   private readonly lamps: { shape: Sprite; light: Sprite; on: number; color: number }[];
   private readonly words: Text;
   private time = 0;
   private both = 0;
 
-  constructor(exit: Box) {
+  constructor(exit: Box, stone: number) {
     this.exit = exit;
     const [x, bottom] = [exit.x * PX, -(exit.y - exit.hh) * PX];
-    const [hw, h] = [Math.min(exit.hw, 1.1) * PX * 0.92, Math.min(exit.hh * 2, 1.6) * PX];
-    const spring = bottom - h * 0.52;
-    const arch = (g: Graphics, more: number): Graphics =>
-      g
-        .moveTo(x - hw - more, bottom)
-        .lineTo(x - hw - more, spring)
-        .bezierCurveTo(x - hw - more, spring - h * 0.34, x - hw * 0.5, bottom - h * 1.02 - more, x, bottom - h * 1.1 - more)
-        .bezierCurveTo(x + hw * 0.5, bottom - h * 1.02 - more, x + hw + more, spring - h * 0.34, x + hw + more, spring)
-        .lineTo(x + hw + more, bottom)
-        .closePath();
-    const frame = arch(new Graphics(), 17).fill(COLOR.ink);
-    // The stones of the arch, each a little different.
-    const noise = noiseFrom(Math.round(exit.x * 31 + exit.y * 7));
-    const at = (t: number, more: number): Vec => {
-      const u = Math.abs(t);
-      const side = Math.sign(t) || 1;
-      return u > 0.5
-        ? { x: x + side * (hw + more), y: spring + ((u - 0.5) / 0.5) * (bottom - spring) }
-        : { x: x + side * (hw + more) * Math.sin(u * Math.PI) ** 0.8, y: spring - (h * 0.56 + more) * Math.cos(u * Math.PI) };
+    const [hw, h] = [Math.min(exit.hw, 1.1) * 84, Math.min(exit.hh * 2, 1.6) * PX];
+    const spring = -h * 0.46;
+    /** The pointed arch, `more` larger, from the middle of the sill. */
+    const arch = (c: Brush, more: number): void => {
+      c.beginPath();
+      c.moveTo(-hw - more, 0);
+      c.lineTo(-hw - more, spring);
+      c.bezierCurveTo(-hw - more, spring - h * 0.4, -hw * 0.34, -h * 1.02 - more, 0, -h * 1.16 - more * 1.3);
+      c.bezierCurveTo(hw * 0.34, -h * 1.02 - more, hw + more, spring - h * 0.4, hw + more, spring);
+      c.lineTo(hw + more, 0);
+      c.closePath();
     };
-    const stones = 15;
-    for (let i = 0; i < stones; i++) {
-      const [a, b] = [-1 + (2 * i) / stones + 0.012, -1 + (2 * (i + 1)) / stones - 0.012];
-      const [p, q, r, s] = [at(a, 3), at(b, 3), at(b, 14), at(a, 14)];
-      frame.poly([p.x, p.y, q.x, q.y, r.x, r.y, s.x, s.y]).fill(mix(0x4a4a55, 0x7d6f66, noise()));
-    }
-    this.inside = arch(new Graphics(), 0).fill(0xffd98f);
-    // Steps that lead on upwards, in the light.
-    const steps = new Graphics();
-    for (let i = 0; i < 4; i++) {
-      const [w, sy, sh] = [hw * (0.86 - 0.17 * i), bottom - 12 * (i + 1), 12];
-      steps.rect(x - w, sy, 2 * w, sh).fill(mix(0xc87a35, 0xffd98f, i * 0.24)).rect(x - w, sy, 2 * w, 2.5).fill(0xfff0c0);
-    }
+    const noise = noiseFrom(Math.round(exit.x * 31 + exit.y * 7));
+    const [w, tall] = [2 * hw + 60, h * 1.16 + 40];
+    const picture = (name: string, draw: (c: Brush) => void): Sprite => {
+      const sprite = part(`${name} ${hw} ${h} ${stone} ${exit.x} ${exit.y}`, w, tall, w / 2, tall, draw, 2.5);
+      sprite.position.set(x, bottom);
+      return sprite;
+    };
+    const frame = picture('arch', (c) => {
+      c.save();
+      arch(c, 21);
+      c.fillStyle = css(COLOR.ink);
+      c.fill();
+      c.clip();
+      // Wedges of stone that all point to the middle.
+      const count = 17;
+      for (let i = 0; i < count; i++) {
+        const [a, b] = [i, i + 1].map((n) => Math.PI * (1 + n / count));
+        const far = 2 * h;
+        const middle = { x: 0, y: -h * 0.42 };
+        c.beginPath();
+        c.moveTo(middle.x + 1.6 * Math.cos((a + b) / 2), middle.y);
+        c.lineTo(middle.x + far * Math.cos(a + 0.014), middle.y + far * Math.sin(a + 0.014));
+        c.lineTo(middle.x + far * Math.cos(b - 0.014), middle.y + far * Math.sin(b - 0.014));
+        c.closePath();
+        c.fillStyle = css(mix(stone, i % 2 ? COLOR.ink : 0xc09a78, noise() * 0.3));
+        c.fill();
+      }
+      for (const side of [-1, 1]) {
+        for (let y = 0; y > -h * 0.42; y -= h * 0.14) {
+          c.fillStyle = css(mix(stone, COLOR.ink, noise() * 0.3));
+          c.fillRect(side * (hw + 11) - 12, y - h * 0.14 + 2, 24, h * 0.14 - 3);
+        }
+      }
+      c.restore();
+      arch(c, 20);
+      c.strokeStyle = css(COLOR.ink);
+      c.lineWidth = 4;
+      c.stroke();
+      arch(c, 3);
+      c.fillStyle = css(COLOR.ink);
+      c.fill();
+    });
+    // Warm light, and steps in it that lead on upwards.
+    this.inside = picture('way out', (c) => {
+      arch(c, 0);
+      c.clip();
+      const fall = c.createRadialGradient(0, -h * 0.5, 4, 0, -h * 0.42, h * 0.86);
+      for (const [r, color] of [[0, '#f0b56a'], [0.3, '#d98a45'], [0.65, '#a65530'], [1, '#5c2a22']] as const) fall.addColorStop(r, color);
+      c.fillStyle = fall;
+      c.fillRect(-hw, -h * 1.3, 2 * hw, h * 1.3);
+      for (let i = 4; i >= 0; i--) {
+        const [half, y] = [hw * (0.98 - 0.13 * i), -h * 0.082 * i];
+        c.fillStyle = css(mix(0x5a2e22, 0xd98d4a, i * 0.2));
+        c.fillRect(-half, y - h * 0.082, 2 * half, h * 0.084);
+        c.fillStyle = 'rgb(255 214 150 / 0.55)';
+        c.fillRect(-half, y - h * 0.082, 2 * half, 2.4);
+      }
+      // The arch throws its shadow inwards.
+      arch(c, 0);
+      c.strokeStyle = 'rgb(60 22 14 / 0.35)';
+      c.lineWidth = 14;
+      c.stroke();
+    });
     this.shine = new Sprite({ texture: lightTexture(), anchor: 0.5, tint: COLOR.glow, blendMode: 'add' });
     this.shine.position.set(x, bottom - h * 0.45);
-    this.shape.addChild(this.shine, frame, this.inside, steps);
+    this.shape.addChild(frame, this.inside, this.shine);
 
     const chain = new Graphics();
-    const high = bottom - h * 1.1 - 40;
+    const high = bottom - h * 1.16 - 52;
     chain.moveTo(x - 34, high + 4).quadraticCurveTo(x, high + 26, x + 34, high + 4).stroke({ width: 5, color: COLOR.ink });
     for (let i = 0; i <= 8; i++) {
       const t = i / 8;
@@ -277,9 +319,9 @@ class DoorArt {
       lamp.light.alpha = 0.12 + 0.75 * lamp.on * (0.94 + 0.06 * Math.sin(this.time * 9 + i));
     });
     this.both = approach(this.both, here.every((h) => h) && chained ? 1 : 0, dt * 3);
-    this.inside.tint = mix(0xc98a55, 0xffffff, 0.35 + 0.65 * this.both);
+    this.inside.tint = mix(0xb8a89e, 0xffffff, this.both);
     this.shine.setSize((2.6 + 1.5 * this.both) * 1.5 * PX);
-    this.shine.alpha = 0.5 + 0.4 * this.both + 0.03 * Math.sin(this.time * 6);
+    this.shine.alpha = 0.22 + 0.2 * this.both + 0.03 * Math.sin(this.time * 6);
     this.words.alpha = 0.8 * (1 - this.both);
   }
 }

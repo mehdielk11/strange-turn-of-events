@@ -12,6 +12,8 @@ const EDGE = 0.86;
 const COURSE = 0.34;
 /** So deep into the stone single ones can be told apart. Further in, all is ink. */
 const SEEN = 1.15;
+/** The courses begin this deep, behind the stones along the edges. */
+const BEHIND = 0.2;
 /** Metres between two lanterns, at least, and how far the light of one reaches. */
 const LANTERNS_APART = 4.2;
 export const LANTERN_REACH = 3.4;
@@ -123,6 +125,8 @@ const isFree = (room: Room, x0: number, x1: number, y0: number, y1: number): boo
 function placeLanterns(room: Room, edges: Edge[], noise: () => number): Lantern[] {
   const spots: (Lantern & { worth: number })[] = [];
   const low = Math.min(...room.spawns.map((s) => s.y)) - 3.5;
+  // Not on the outside of the tower.
+  const outer = [Math.min(...room.boxes.map((b) => b.x - b.hw)), Math.max(...room.boxes.map((b) => b.x + b.hw))];
   for (const { side, at, from, to } of edges) {
     if (side === 'top') {
       if (to - from < 1.8 || at < low) continue;
@@ -138,7 +142,7 @@ function placeLanterns(room: Room, edges: Edge[], noise: () => number): Lantern[
       const x = from + (to - from) * (0.3 + 0.4 * noise());
       const drop = 0.45 + 0.35 * noise();
       if (isFree(room, x - 0.3, x + 0.3, at - drop - 1.6, at - 0.05)) spots.push({ kind: 'hangs', x, y: at - drop, facing: 1, drop, worth: 1 + noise() });
-    } else {
+    } else if (!outer.includes(at)) {
       const way = side === 'right' ? 1 : -1;
       for (let y = Math.max(from, low) + 2.1; y < Math.min(to, 7) - 0.5; y += 2.6) {
         const [near, far] = [at + way * 0.05, at + way];
@@ -251,6 +255,34 @@ function masonry(boxes: Box[], edges: Edge[], color: number, noise: () => number
     }
   };
 
+  // Courses behind them, that fade into the dark. They are cut to fit in between those along the edges.
+  const [bottom, top] = [Math.min(...boxes.map((b) => b.y - b.hh)), Math.max(...boxes.map((b) => b.y + b.hh))];
+  for (let y = Math.max(bottom, -40); y < top; y += COURSE) {
+    const middle = y + COURSE / 2;
+    for (const [a, z] of joined(boxes.filter((b) => b.y - b.hh <= middle && b.y + b.hh >= middle).map((b): [number, number] => [b.x - b.hw, b.x + b.hw]))) {
+      for (let x = Math.max(a, -60) - noise() * 0.4; x < Math.min(z, 200); ) {
+        const w = 0.35 + noise() * 0.55;
+        let [x0, x1, y0, y1] = [x + 0.015, x + w - 0.015, y + 0.015, y + COURSE - 0.015];
+        x += w;
+        const light = noise();
+        const near = edges.filter((e) => boxGap(e, x0, x1, y0, y1) < SEEN);
+        for (const { side, at, from, to } of near) {
+          const [low, high] = side === 'top' || side === 'bottom' ? [x0, x1] : [y0, y1];
+          if (high <= from + 0.02 || low >= to - 0.02) continue;
+          if (side === 'top' && at > y0) y1 = Math.min(y1, at - BEHIND);
+          if (side === 'bottom' && at < y1) y0 = Math.max(y0, at + BEHIND);
+          if (side === 'right' && at > x0) x1 = Math.min(x1, at - BEHIND);
+          if (side === 'left' && at < x1) x0 = Math.max(x0, at + BEHIND);
+        }
+        if (x1 - x0 < 0.07 || y1 - y0 < 0.05) continue;
+        const shows = 1 - (Math.min(SEEN, ...near.map((e) => boxGap(e, x0, x1, y0, y1))) - 0.2) / SEEN;
+        if (shows <= 0.2) continue;
+        stone(x0, x1, y0, y1, 0.62 * Math.min(1, shows) ** 1.5 * (0.65 + 0.35 * light));
+        if (light > 0.86 && shows > 0.5 && x1 - x0 > 0.35 && y1 - y0 > 0.3) crack(g, { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, noise);
+      }
+    }
+  }
+
   // Along all the edges. Those on top go over the ones at the sides.
   const inkLine = 0.012;
   const isTop = ({ side }: Edge): boolean => side === 'top';
@@ -269,27 +301,6 @@ function masonry(boxes: Box[], edges: Edge[], color: number, noise: () => number
       if (flat) stone(s + inkLine, end - inkLine, Math.min(a, z), Math.max(a, z), shows);
       else stone(Math.min(a, z), Math.max(a, z), s + inkLine, end - inkLine, shows);
       s = end;
-    }
-  }
-
-  // Courses behind them, that fade into the dark. A stone is only where the whole of it is in the wall.
-  const [left, right] = [Math.min(...boxes.map((b) => b.x - b.hw)), Math.max(...boxes.map((b) => b.x + b.hw))];
-  const [bottom, top] = [Math.min(...boxes.map((b) => b.y - b.hh)), Math.max(...boxes.map((b) => b.y + b.hh))];
-  for (let y = Math.max(bottom, -40); y < top; y += COURSE) {
-    const [y0, y1] = [y + 0.015, y + COURSE - 0.015];
-    const spans = joined(boxes.filter((b) => b.y - b.hh <= y0 && b.y + b.hh >= y1).map((b): [number, number] => [b.x - b.hw, b.x + b.hw]));
-    for (let x = Math.max(left, -60) - noise() * 0.4; x < right; ) {
-      const w = 0.35 + noise() * 0.55;
-      const [x0, x1] = [x + 0.015, x + w - 0.015];
-      x += w;
-      const [light, middle] = [noise(), { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }];
-      if (!spans.some(([a, z]) => a <= x0 && z >= x1)) continue;
-      const clear = Math.min(...edges.map((e) => boxGap(e, x0, x1, y0, y1)));
-      const shows = 1 - (clear - 0.2) / SEEN;
-      // None that would lie half under those along the edge.
-      if (shows <= 0.03 || clear < 0.2) continue;
-      stone(x0, x1, y0, y1, 0.62 * shows ** 1.5 * (0.65 + 0.35 * light));
-      if (light > 0.86 && shows > 0.5) crack(g, middle, noise);
     }
   }
   return g;
@@ -338,8 +349,8 @@ function rims(edges: Edge[], lanterns: Vec[], rim: number, noise: () => number):
       const [p, q] = isTop ? [{ x: a, y: was }, { x: z, y: next }] : [{ x: was, y: a }, { x: next, y: z }];
       const middle = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
       const near = Math.max(0, ...lanterns.map((l) => 1 - Math.hypot(l.x - middle.x, l.y - middle.y) / LANTERN_REACH));
-      const color = mix(rim, COLOR.lamp, clamp(near * 1.6, 0, 1));
-      const alpha = isTop ? 0.92 : clamp(0.16 + near * 0.9, 0, 0.8);
+      const color = mix(rim, COLOR.lamp, clamp(near * 1.3, 0, 0.8));
+      const alpha = isTop ? 0.92 : clamp(0.12 + near * 0.55, 0, 0.5);
       g.moveTo(p.x * PX, -p.y * PX).lineTo(q.x * PX, -q.y * PX).stroke({ width: isTop ? 4 : 2.5, color, alpha, cap: 'round' });
       was = next;
     }
@@ -352,20 +363,22 @@ function moss(edges: Edge[], noise: () => number): Graphics {
   const g = new Graphics();
   for (const { side, at, from, to } of edges) {
     if (side !== 'top' || to - from < 0.5) continue;
-    for (let x = from + noise() * 1.6; x < to - 0.25; x += 1.2 + noise() * 3) {
-      const end = Math.min(to - 0.02, x + 0.4 + noise() * 1.1);
-      const line: number[] = [x * PX, -at * PX - 1];
-      for (let s = x; s < end; s += 0.09) {
-        const fade = Math.min(1, (s - x) / 0.2, (end - s) / 0.2);
-        line.push(s * PX, -(at - 0.03 - fade * (0.03 + 0.13 * noise())) * PX);
+    for (let x = from + noise() * 2; x < to - 0.3; x += 1.4 + noise() * 3) {
+      const end = Math.min(to - 0.02, x + 0.4 + noise() * 0.9);
+      // Two coats, the lighter one shorter.
+      for (const [color, long, lift] of [[COLOR.mossDeep, 1, 0], [COLOR.moss, 0.5, 0.01]]) {
+        const line: number[] = [x * PX, -(at + lift) * PX];
+        for (let s = x; s < end; s += 0.045 + 0.04 * noise()) {
+          const fade = Math.min(1, (s - x) / 0.22, (end - s) / 0.22);
+          line.push(s * PX, -(at - 0.02 - fade * long * (0.035 + 0.14 * noise() ** 1.5)) * PX);
+        }
+        line.push(end * PX, -(at + lift) * PX);
+        g.poly(line).fill(color);
       }
-      line.push(end * PX, -at * PX - 1);
-      g.poly(line).fill(COLOR.mossDeep);
-      g.moveTo(x * PX, -at * PX - 1).lineTo(end * PX, -at * PX - 1).stroke({ width: 5, color: COLOR.moss, cap: 'round' });
-      for (let s = x + 0.04; s < end; s += 0.05 + noise() * 0.12) {
-        g.moveTo(s * PX, -at * PX).lineTo((s + (noise() - 0.5) * 0.05) * PX, -(at + 0.03 + 0.05 * noise()) * PX);
+      for (let s = x + 0.04; s < end; s += 0.03 + noise() * 0.09) {
+        g.moveTo(s * PX, -at * PX).lineTo((s + (noise() - 0.5) * 0.05) * PX, -(at + 0.015 + 0.055 * noise()) * PX);
       }
-      g.stroke({ width: 1.8, color: COLOR.moss, cap: 'round' });
+      g.stroke({ width: 1.5, color: mix(COLOR.moss, 0xd8d890, 0.25), cap: 'round' });
     }
   }
   return g;
