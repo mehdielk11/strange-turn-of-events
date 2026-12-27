@@ -1,3 +1,5 @@
+import { makeSounds } from '../audio/effects';
+import { Sound } from '../audio/sound';
 import type { Link } from '../net/link';
 import { Session } from '../net/session';
 import { RoomChange } from '../render/roomChange';
@@ -8,6 +10,7 @@ import type { Room } from '../sim/room';
 import { initSim, SimWorld } from '../sim/world';
 import { bubbles } from '../ui/words';
 import { now } from './clock';
+import { News } from './news';
 import { warmUp } from './warmUp';
 import { Win } from './win';
 
@@ -19,8 +22,9 @@ const MAX_FRAME = 0.1;
 
 let physics: Promise<void> | undefined;
 
-/** Loads the physics and has the browser compile it. Call it early, so that a game can begin at once. */
+/** Loads the physics and has the browser compile it, and makes the sounds meanwhile. Call it early, so that a game can begin at once. */
 export function loadPhysics(): Promise<void> {
+  if (!physics) void makeSounds();
   return (physics ??= initSim().then(warmUp));
 }
 
@@ -56,6 +60,9 @@ export type GameOptions = {
 export class Game {
   readonly session: Session;
   readonly win = new Win();
+  /** Tells what happens. Whoever shows or sounds it is one of its listeners. */
+  readonly news: News;
+  readonly sound: Sound;
   private readonly opts: GameOptions;
   private readonly world: SimWorld;
   private readonly picture: RoomChange;
@@ -80,12 +87,18 @@ export class Game {
     const { scene, rooms, start, link, player } = opts;
     this.world = new SimWorld(rooms, start);
     this.picture = new RoomChange(rooms);
+    this.news = new News(player, rooms);
+    this.sound = new Sound(player, rooms);
+    this.news.listeners.push((event) => this.sound.hear(event));
     this.session = new Session({
       world: this.world,
       link: this.guard(link),
       player,
       now,
-      corrected: (was, is) => this.picture.correct(was, is),
+      corrected: (was, is) => {
+        this.picture.correct(was, is);
+        this.news.correct(was, is);
+      },
     });
     this.runFrame = testHook?.addTestHook(this.session, this.world, player, scene) ?? this.session.frame.bind(this.session);
     this.request = requestAnimationFrame((time) => this.frame(time));
@@ -96,6 +109,7 @@ export class Game {
     if (this.stopped) return;
     this.stopped = true;
     cancelAnimationFrame(this.request);
+    this.sound.stop();
     this.opts.scene.destroy();
     this.world.dispose();
   }
@@ -110,7 +124,9 @@ export class Game {
       opts.played?.();
       const view = world.view();
       this.win.see(view, session.certain);
+      this.news.tell(view, session);
       opts.scene.draw(this.picture.draw(view, session.ahead, session.certain, dt), dt);
+      this.sound.frame(view, session, opts.scene, dt);
       opts.drawn(time);
     });
   }
