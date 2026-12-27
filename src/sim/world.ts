@@ -641,7 +641,7 @@ export class SimWorld {
 
     // With the middle beyond the edge, a hero slides off it: brought back there, they would only fall again.
     const isFirm = ([0, 1] as const).every((i) => grounded[i] && this.hasFloor(this.body(i), 0));
-    const isSafe = isFirm && !this.needsLight(at);
+    const isSafe = isFirm && !this.needsLight(at) && !room.noReturn?.some((b) => at.some((p) => isInside(b, p)));
     state.safeTicks = isSafe ? Math.min(state.safeTicks + 1, T.SAFE_TICKS) : 0;
     if (state.safeTicks === T.SAFE_TICKS) {
       const { chained, bends, solid } = state;

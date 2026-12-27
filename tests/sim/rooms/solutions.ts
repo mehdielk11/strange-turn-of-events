@@ -244,6 +244,8 @@ const getOnto = ({ x, top }: Lift, side: -1 | 1): Act => {
   const up = clamber(side === 1 ? -1 : 1, top);
   return (me, t, view) => (me.pos.y - 0.5 > top - 0.05 ? walk(x)(me, t, view) : { ...up(me, t, view), done: false });
 };
+/** Until one of them is so far down that both are about to be brought back. */
+const untilDeep = (act: Act): Act => (me, t, view) => ({ press: act(me, t, view).press, done: view.heroes.some(({ pos }) => pos.y < -3.8) });
 const hoist = (name: string, lift: Lift): Leg[] => [
   ...([1, -1] as const).map((side): Leg => ({
     name: `${name}: she goes up on the ${side === 1 ? 'right' : 'left'}`,
@@ -260,31 +262,69 @@ const hoist = (name: string, lift: Lift): Leg[] => [
     name: `${name}: both in one cell`,
     from: [onWall(lift), onWall(lift)],
     when: ({ heroes }) => heroes.every((h) => inCell(lift, side, h)),
-    steps: [[walk(lift.x + side * 1.45), until(heavy(walk(lift.x + side * 1.45)), (me) => me.pos.y < -1)], [pause(60), pause(60)]],
+    steps: [[untilDeep(walk(lift.x + side * 1.45)), untilDeep(heavy(walk(lift.x + side * 1.45)))], [pause(60), pause(60)]],
   })),
 ];
-/** One stands on something with the feet at `top`, the other is anywhere below on the chain. */
-const comeUp = (name: string, stands: Spot, x: number, top: number, below: (me: HeroView) => boolean): Leg[] =>
+/** Where the floors of the cells are open down to the deep, once they are broken. */
+const pits: [left: number, right: number][] = [[-3.2, -1], [0.3, 2.2], [6.9, 7.9], [9.9, 12], [12.6, 14.1]];
+/** Off whatever is underfoot, to hang on the chain: only a tight one can be climbed. */
+const dangle: Act = (me, t, view) => {
+  const middles = pits.map(([left, right]) => (left + right) / 2);
+  const x = middles.reduce((best, m) => (Math.abs(m - me.pos.x) < Math.abs(best - me.pos.x) ? m : best));
+  return { press: heavy(walk(x))(me, t, view).press, done: !me.grounded && view.taut };
+};
+/** One stands on something with the feet at `top`, the other is anywhere below, and can get to hang there. */
+const comeUp = (name: string, stands: Spot, x: number, top: number, isBelow: (me: HeroView) => boolean): Leg[] =>
   ([0, 1] as const).map((i): Leg => {
-    const steps: Step[] = [[walk(x), letGo], [brace, letGo], [brace, climb(top)]];
+    const steps: Step[] = [[walk(x), letGo], [brace, dangle], [brace, climb(top)]];
     return {
       name: `${name}: ${i === 0 ? 'he' : 'she'} comes up the chain`,
       from: [stands, stands],
       when: ({ heroes }) => {
         const { grounded, pos } = heroes[i];
-        return grounded && pos.x > stands.left && pos.x < stands.right && Math.abs(pos.y - 0.5 - stands.y) < 0.1 && below(heroes[1 - i]);
+        const other = heroes[1 - i];
+        const isAbove = grounded && pos.x > stands.left && pos.x < stands.right && Math.abs(pos.y - 0.5 - stands.y) < 0.1;
+        // She cannot break a floor.
+        return isAbove && isBelow(other) && (i === 0 || !other.grounded || other.pos.y < 0);
       },
       steps: i === 0 ? steps : steps.map(([a, b]): Step => [b, a]),
     };
   });
+/** He is on the wall and she in a cell with its floor still whole: he goes down on the other side. */
+const goDown = (name: string, lift: Lift): Leg[] =>
+  ([1, -1] as const).map((side): Leg => ({
+    name: `${name}: he goes down as well`,
+    from: [onWall(lift), onWall(lift)],
+    when: ({ heroes: [wren, { pos, grounded }] }) =>
+      grounded && Math.abs(pos.x - lift.x) < 0.55 && pos.y > lift.top && inCell(lift, side, wren) && wren.grounded && wren.pos.y > 0,
+    steps: [[letGo, runOff(side === 1 ? -1 : 1)], [wait, wait]],
+  }));
+/** The same from firm ground on the right of the lift, down to her. */
+const goBackDown = (name: string, stands: Spot, lift: Lift): Leg => ({
+  name: `${name}: he goes back down to her`,
+  from: [stands, stands],
+  when: ({ heroes: [wren, { pos, grounded }] }) =>
+    grounded && pos.x > stands.left && pos.x < stands.right && Math.abs(pos.y - 0.5 - stands.y) < 0.1 && inCell(lift, 1, wren) && wren.grounded && wren.pos.y > 0,
+  steps: [[letGo, runOff(-1)], [wait, wait]],
+});
 const [firstLift, secondLift] = lifts;
 const upstairs = on(2, 10.1, 2.3, 4.8);
 const theLift = (): Leg[] => [
   ...hoist('the first lift', firstLift),
   ...comeUp('the first landing', on(2, 4.9, 2.3), 2.6, 2.3, ({ pos }) => pos.x < 2.3 && pos.y < 2.8),
   ...comeUp('the first wall', onWall(firstLift), 0, 2.5, ({ pos }) => pos.x < 2.3 && pos.y < 2.8),
+  ...goDown('the first wall', firstLift),
+  goBackDown('the first landing', on(2, 4.9, 2.3), firstLift),
   { name: 'over to the landing', from: [on(-0.6, 4.9, 2.3, 2.5), on(-0.6, 4.9, 2.3, 2.5)], steps: [[wait, jump(3.6)], [jump(3.1), wait]] },
-  ...eitherWay({ name: 'after the other', from: [upstairs, on(6.7, 14, -1.75, 2.8)], steps: [[until(walk(8.1), (me) => me.pos.y < 4), letGo]] }),
+  ...([0, 1] as const).map((i): Leg => {
+    const step: Step = [until(upStairs([[5.4, 3.6], [6.6, 4.8], [8.2, 4.8]]), ({ pos }) => pos.x > 7.5 && pos.y < 4.4), letGo];
+    return {
+      name: `after the other, ${i}`,
+      from: [upstairs, upstairs],
+      when: ({ heroes }) => heroes[i].grounded && heroes[i].pos.x > 2 && heroes[i].pos.x < 10.1 && (heroes[i].pos.y > 4 || heroes[1 - i].pos.x > 10) && heroes[1 - i].pos.x > 6.7 && heroes[1 - i].pos.y < 3.4 && Math.abs(heroes[i].pos.x - 8.9) > 0.7,
+      steps: [i === 0 ? step : [step[1], step[0]]],
+    };
+  }),
   {
     name: 'down through the floor',
     from: [upstairs, upstairs],
@@ -296,6 +336,8 @@ const theLift = (): Leg[] => [
   },
   ...hoist('the second lift', secondLift),
   ...comeUp('the second wall', onWall(secondLift), 8.9, 2.8, ({ pos }) => pos.y < 2.9 && pos.x > 6.8 && pos.x < 14.1),
+  ...goDown('the second wall', secondLift),
+  goBackDown('the way out', on(13.9, 17, 2.6), secondLift),
   {
     name: 'over in her light',
     from: [on(8.3, 13.1, 2.6, 2.8), on(8.3, 13.1, 2.6, 2.8)],

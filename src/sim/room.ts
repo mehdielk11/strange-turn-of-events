@@ -42,6 +42,8 @@ export type Room = {
    * so it can hang over a wall between them. Both must be in sight from there.
    */
   chainOver?: Vec;
+  /** Where nobody is brought back to after a fall, though they stood there: from in here there may be no way on. */
+  noReturn?: Box[];
   /** Below this a hero has fallen out of the room. */
   fallY: number;
   /** Platforms that are solid only in Wren's light. */
@@ -100,6 +102,7 @@ export function quarterTurn({ turns, ...room }: Room): Room {
     exit: turnedBox(room.exit),
     ...(room.chainFrom && { chainFrom: turnedBox(room.chainFrom) }),
     ...(room.chainOver && { chainOver: turned(room.chainOver) }),
+    ...(room.noReturn && { noReturn: room.noReturn.map(turnedBox) }),
     ghosts: room.ghosts.map(turnedBox),
     cracked: room.cracked.map(turnedBox),
     ...(room.bell && { bell: { ...room.bell, at: turned(room.bell.at), clapper: turnedBox(room.bell.clapper) } }),

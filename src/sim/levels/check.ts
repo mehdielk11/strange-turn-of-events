@@ -152,6 +152,7 @@ function missing(room: unknown): string[] {
     cracked: list(sized),
     bell: (value, path) => void (value === undefined || bell(value, path)),
     chainFrom: (value, path) => void (value === undefined || sized(value, path)),
+    noReturn: (value, path) => void (value === undefined || list(sized)(value, path)),
     chainOver: (value, path) => void (value === undefined || place(value, path)),
     spawns: list(place, 2),
     exit: sized,
