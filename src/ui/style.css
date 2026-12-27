@@ -345,6 +345,14 @@ kbd {
   font-size: 14px;
   text-align: left;
 }
+/* Side by side, where there is room for it: wider than all else, and still in the middle. */
+.lobby {
+  grid-template-columns: 100%;
+}
+.lobby > section {
+  width: max-content;
+  max-width: calc(100vw - 48px);
+}
 .controls table {
   align-self: start;
   border-collapse: collapse;

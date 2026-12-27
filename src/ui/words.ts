@@ -128,7 +128,7 @@ export function keysOf(hero: Hero | null): Control[] {
 /** What tells the friend something without a microphone. */
 export const signalKeys: Control[] = [
   { keys: ['Q'], pad: 'Y', does: 'point, also with the mouse' },
-  { keys: ['R'], pad: 'Up', does: 'count: 3, 2, 1, GO!' },
+  { keys: ['R'], pad: 'D-pad up', does: 'count: 3, 2, 1, GO!' },
   { keys: ['1'], does: 'cheer' },
   { keys: ['2'], does: 'sorry' },
   { keys: ['3'], does: 'laugh' },

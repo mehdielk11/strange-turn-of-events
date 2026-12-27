@@ -4,7 +4,7 @@ import { crookedSteeple } from '../src/sim/levels';
 import { Btn } from '../src/sim/buttons';
 import { press, tickOf } from './helpers';
 import { expectReadable } from './looks';
-import { click, expectSamePrints, makeRoom, meet, says, test, xOf } from './players';
+import { click, expectSamePrints, makeRoom, meet, says, test, title, xOf } from './players';
 
 declare global {
   interface Window {
@@ -66,6 +66,9 @@ test('the keys are shown in the lobby and while Tab is held, and Tab still leads
   await expect(says(wren, 'Talk without a microphone')).toBeVisible();
   await expect(says(wren, 'Right trigger')).toBeVisible();
   await expectReadable(wren, 'lobby with controls');
+  // They are wider than all else there, but push nothing aside.
+  const heading = (await title(wren).boundingBox())!;
+  expect(heading.x + heading.width / 2).toBeCloseTo(await wren.evaluate(() => document.body.clientWidth / 2), -1);
   await click(wren, 'Back to start');
   await meet(pages);
   const help = wren.locator('.help');
