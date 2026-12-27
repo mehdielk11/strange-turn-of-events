@@ -1,6 +1,9 @@
 import { expect, test, vi } from 'vitest';
-import { Keyboard, OWN } from '../../src/input/keyboard';
+import { Keyboard } from '../../src/input/keyboard';
+import { DEFAULT_KEYS, ownMap } from '../../src/input/keys';
 import { Btn } from '../../src/sim/buttons';
+
+const OWN = ownMap(DEFAULT_KEYS);
 
 function setUp(keys?: typeof OWN) {
   const target = new EventTarget() as Window;
@@ -25,7 +28,7 @@ test('key sets map to the right player and buttons', () => {
     ['KeyS', Btn.Brace, 0],
     ['KeyE', Btn.Tug, 0],
     ['KeyF', Btn.Skill, 0],
-    ['ShiftLeft', Btn.Grab, 0],
+    ['KeyQ', Btn.Grab, 0],
     ['Comma', 0, Btn.Grab],
     ['ArrowLeft', 0, Btn.Left],
     ['ArrowRight', 0, Btn.Right],
@@ -34,7 +37,7 @@ test('key sets map to the right player and buttons', () => {
     ['Period', 0, Btn.Tug],
     ['Slash', 0, Btn.Skill],
     ['Backspace', Btn.Reset, Btn.Reset],
-    ['KeyQ', 0, 0],
+    ['KeyR', 0, 0],
   ];
   for (const [code, wren, bodkin] of keys) {
     send('keydown', code);
@@ -207,4 +210,17 @@ test('keys that do something else do it once for each press, and leave the brows
   expect(send({ ctrlKey: true }).defaultPrevented).toBe(false);
   expect(count).toHaveBeenCalledTimes(2);
   expect(keyboard.read(0)).toBe(0);
+});
+
+test('while it is turned off no key is heard, and the browser has them all', () => {
+  const { keyboard, send, read } = setUp(OWN);
+  send('keydown', 'KeyD');
+  keyboard.turn(false);
+  expect(send('keydown', 'ArrowUp').defaultPrevented).toBe(false);
+  expect(read()).toEqual([0, 0]);
+  keyboard.turn(true);
+  send('keydown', 'KeyD', { repeat: true });
+  expect(read()).toEqual([0, 0]);
+  send('keydown', 'KeyD');
+  expect(read()).toEqual([Btn.Right, Btn.Right]);
 });

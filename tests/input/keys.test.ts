@@ -1,0 +1,59 @@
+import { expect, test } from 'vitest';
+import { ACTIONS, changeKey, checkedKeys, DEFAULT_KEYS, isRefusal, keyName, ownMap, sharedMap, type KeySets } from '../../src/input/keys';
+import { Btn } from '../../src/sim/buttons';
+
+const changed = (...args: Parameters<typeof changeKey>): KeySets => {
+  const result = changeKey(...args);
+  if (isRefusal(result)) throw new Error(result.why);
+  return result;
+};
+
+test('two actions cannot share a key, nor can two players at one keyboard', () => {
+  expect(changeKey(DEFAULT_KEYS, 'own', 'tug', 'KeyF')).toEqual({ why: 'taken', by: 'own', action: 'skill' });
+  expect(changeKey(DEFAULT_KEYS, 'own', 'tug', 'ArrowUp')).toEqual({ why: 'taken', by: 'own', action: 'jump' });
+  expect(changeKey(DEFAULT_KEYS, 'wren', 'tug', 'ArrowUp')).toEqual({ why: 'taken', by: 'bodkin', action: 'jump' });
+  // Alone and together are never at the same time.
+  expect(changed(DEFAULT_KEYS, 'wren', 'tug', 'Space').wren.tug).toEqual(['Space']);
+  // The same key again changes nothing.
+  expect(changed(DEFAULT_KEYS, 'wren', 'tug', 'KeyE')).toEqual(DEFAULT_KEYS);
+});
+
+test('a key that is changed is used in place of the old ones', () => {
+  const keys = changed(DEFAULT_KEYS, 'own', 'jump', 'KeyG');
+  expect(ownMap(keys).KeyG).toEqual([Btn.Jump, Btn.Jump]);
+  expect(ownMap(keys).Space).toBeUndefined();
+  expect(sharedMap(changed(DEFAULT_KEYS, 'bodkin', 'skill', 'KeyL')).KeyL).toEqual([0, Btn.Skill]);
+  // And what was free by that can be taken.
+  expect(changed(keys, 'own', 'tug', 'Space').own.tug).toEqual(['Space']);
+});
+
+test('keys that the browser, the menu, the sound or the signals need are refused', () => {
+  for (const code of ['Escape', 'Tab', 'F5', 'ControlRight', 'AltLeft', 'MetaLeft', 'Backspace', 'KeyM', 'CapsLock', '']) {
+    for (const set of ['own', 'wren', 'bodkin'] as const) expect(changeKey(DEFAULT_KEYS, set, 'jump', code), code).toEqual({ why: 'notFree' });
+  }
+  expect(changeKey(DEFAULT_KEYS, 'own', 'jump', 'KeyR')).toEqual({ why: 'notFree' });
+  expect(changed(DEFAULT_KEYS, 'wren', 'jump', 'KeyR').wren.jump).toEqual(['KeyR']);
+});
+
+test('kept keys that are damaged, missing or meet each other are those from the start', () => {
+  const mine = changed(changed(DEFAULT_KEYS, 'own', 'jump', 'KeyG'), 'bodkin', 'jump', 'KeyP');
+  expect(checkedKeys(JSON.parse(JSON.stringify(mine)))).toEqual(mine);
+  const own = DEFAULT_KEYS.own;
+  for (const junk of [null, 7, 'x', [], {}, { own: 1 }, { own: { ...own, jump: [] } }, { own: { ...own, jump: ['KeyF'] } }, { own: { ...own, jump: ['Escape'] } }]) {
+    expect(checkedKeys(junk), JSON.stringify(junk)).toEqual(DEFAULT_KEYS);
+  }
+  // Only what is damaged is lost.
+  expect(checkedKeys({ ...mine, wren: null })).toEqual({ ...DEFAULT_KEYS, own: mine.own });
+  expect(checkedKeys({ ...mine, wren: { ...DEFAULT_KEYS.wren, tug: ['KeyP'] } })).toEqual({ ...DEFAULT_KEYS, own: mine.own });
+});
+
+test('every key from the start may be chosen, and has a short name', () => {
+  for (const set of ['own', 'wren', 'bodkin'] as const) {
+    for (const action of ACTIONS) {
+      for (const code of DEFAULT_KEYS[set][action]) {
+        expect(isRefusal(changeKey(DEFAULT_KEYS, set, action, code)), code).toBe(false);
+        expect(keyName(code)).not.toMatch(/Key|Arrow|Digit/);
+      }
+    }
+  }
+});

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { DEFAULT_KEYS } from '../../src/input/keys';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -18,7 +19,7 @@ async function load(kept: Map<string, string> | null) {
   return import('../../src/app/settings');
 }
 
-const USUAL = { hideAddress: false, music: 0.5, effects: 0.8, muted: false };
+const USUAL = { hideAddress: false, music: 0.5, effects: 0.8, muted: false, calm: false, keys: DEFAULT_KEYS };
 
 test('settings last from one page to the next', async () => {
   const kept = new Map<string, string>();
@@ -30,7 +31,7 @@ test('settings last from one page to the next', async () => {
 });
 
 test('damaged settings are as good as none', async () => {
-  for (const junk of ['', '{', 'null', '7', '[]', '{"hideAddress":"yes"}', '{"hideAddress":null}', '{"music":2,"effects":"1","muted":1}']) {
+  for (const junk of ['', '{', 'null', '7', '[]', '{"hideAddress":"yes"}', '{"hideAddress":null}', '{"music":2,"effects":"1","muted":1}', '{"calm":1,"keys":{"own":{"jump":[]}}}']) {
     const kept = { get: () => junk, set: () => {} } as unknown as Map<string, string>;
     expect((await load(kept)).loadSettings(), junk).toEqual(USUAL);
   }
@@ -55,4 +56,28 @@ test('who follows the settings hears of them at once, and of each change until i
   end();
   saveSettings({ music: 0.9 });
   expect(heard).toEqual([0.5, 0.2]);
+});
+
+test('changed keys last, and can be put back', async () => {
+  const kept = new Map<string, string>();
+  const keys = { ...DEFAULT_KEYS, own: { ...DEFAULT_KEYS.own, jump: ['KeyG'] } };
+  (await load(kept)).saveSettings({ keys });
+  const next = await load(kept);
+  expect(next.loadSettings().keys).toEqual(keys);
+  next.saveSettings({ keys: DEFAULT_KEYS });
+  expect((await load(kept)).loadSettings()).toEqual(USUAL);
+});
+
+test('the camera is calm where the computer asks for it, until the player chooses', async () => {
+  const kept = new Map<string, string>();
+  let asks = true;
+  vi.stubGlobal('matchMedia', () => ({ matches: asks }));
+  const { loadSettings, saveSettings } = await load(kept);
+  expect(loadSettings().calm).toBe(true);
+  // Another setting is no choice of this one.
+  saveSettings({ music: 0.1 });
+  asks = false;
+  expect(loadSettings().calm).toBe(false);
+  saveSettings({ calm: true });
+  expect((await load(kept)).loadSettings().calm).toBe(true);
 });

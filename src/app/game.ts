@@ -11,6 +11,7 @@ import type { Room } from '../sim/room';
 import { initSim, SimWorld } from '../sim/world';
 import { bubbles } from '../ui/words';
 import { now } from './clock';
+import { LocalSession, type AnySession } from './localSession';
 import { News } from './news';
 import { Signals, type SignalKind } from './signals';
 import { warmUp } from './warmUp';
@@ -52,10 +53,12 @@ export type GameOptions = {
   rooms: Room[];
   /** The room that this player would begin in. The game does in that of the partner, if it comes before. */
   start?: number;
-  link: Link;
+  /** To the partner; null if both are at this computer. */
+  link: Link | null;
+  /** With a link, which hero this player is. */
   player: 0 | 1;
-  /** The buttons held now. Asked first of all in each frame. */
-  buttons(): Buttons;
+  /** The buttons held now by a hero's player. Asked first of all in each frame: for `player` alone, or for both without a link. */
+  buttons(hero: 0 | 1): Buttons;
   /** The frame's ticks have run, and all that they have to tell the partner was given to the link. */
   played?(): void;
   /** The frame is drawn. `time` is the browser's for it. */
@@ -66,7 +69,7 @@ export type GameOptions = {
 
 /** One game on a link, from the first frame until it is stopped: the world, the session and the picture. */
 export class Game {
-  readonly session: Session;
+  readonly session: AnySession;
   readonly win = new Win();
   /** Tells what happens. Whoever shows or sounds it is one of its listeners. */
   readonly news: News;
@@ -75,7 +78,7 @@ export class Game {
   private readonly world: SimWorld;
   private readonly picture: RoomChange;
   private readonly signals: Signals;
-  private readonly runFrame: Session['frame'];
+  private readonly runFrame: (at: number) => void;
   private last = performance.now();
   private request: number;
   private stopped = false;
@@ -99,19 +102,26 @@ export class Game {
     this.news = new News(player, rooms);
     this.sound = new Sound(player, rooms);
     this.news.listeners.push((event) => this.sound.hear(event), (event) => scene.happened(event));
-    this.session = new Session({
-      world: this.world,
-      link: this.guard(link),
-      player,
-      now,
-      corrected: (was, is) => {
-        this.picture.correct(was, is);
-        this.news.correct(was, is);
-      },
-      signalled: (s) => this.signals.take(s),
-    });
+    if (link) {
+      const session = (this.session = new Session({
+        world: this.world,
+        link: this.guard(link),
+        player,
+        now,
+        corrected: (was, is) => {
+          this.picture.correct(was, is);
+          this.news.correct(was, is);
+        },
+        signalled: (s) => this.signals.take(s),
+      }));
+      const run = testHook?.addTestHook(session, this.world, player, scene) ?? session.frame.bind(session);
+      this.runFrame = (at) => run(opts.buttons(player), at);
+    } else {
+      const session = (this.session = new LocalSession(this.world, now));
+      const run = testHook?.addLocalHook(session, this.world, scene) ?? session.frame.bind(session);
+      this.runFrame = (at) => run([opts.buttons(0), opts.buttons(1)], at);
+    }
     this.signals = new Signals(player, rooms, (s) => this.session.say(s), now, bubbles);
-    this.runFrame = testHook?.addTestHook(this.session, this.world, player, scene) ?? this.session.frame.bind(this.session);
     this.request = requestAnimationFrame((time) => this.frame(time));
   }
 
@@ -139,7 +149,7 @@ export class Game {
       const dt = Math.min(Math.max(0, time - this.last) / 1000, MAX_FRAME);
       this.last = time;
       const { opts, session, world } = this;
-      this.runFrame(opts.buttons(), performance.timeOrigin + time);
+      this.runFrame(performance.timeOrigin + time);
       opts.played?.();
       const view = world.view();
       this.win.see(view, session.certain);
