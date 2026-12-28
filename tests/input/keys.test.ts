@@ -85,4 +85,7 @@ test('chosen keys outlast another layout, and only the key with M on it is the s
   vi.stubGlobal('navigator', {});
   await learnKeyboard();
   expect(changeKey(DEFAULT_KEYS, 'own', 'tug', 'KeyM')).toEqual({ why: 'notFree' });
+  // A keyboard with other letters: the key at that place turns the sound off.
+  await on([['KeyM', 'ь']]);
+  expect(changeKey(DEFAULT_KEYS, 'own', 'tug', 'KeyM')).toEqual({ why: 'notFree' });
 });

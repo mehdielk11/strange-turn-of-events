@@ -38,6 +38,8 @@ export abstract class Play {
   private asks: { until: number; fails: number } | null = null;
   /** Since when the friend has been holding the key for it. */
   private askedSince: number | null = null;
+  /** Whether the partner has held Reset since the last game was over. */
+  private stillHolds = false;
   /** The room that both have come to, as the session last had it. */
   private reached: Session['reached'] | null = null;
   /** Whether the last room was finished, for certain, and no new start was made since. */
@@ -161,7 +163,10 @@ export abstract class Play {
     const { session, win } = this.game!;
     if (!win.reached) this.again = false;
     if (this.asks && (session.confirmed.fails !== this.asks.fails || now() > this.asks.until)) this.asks = null;
-    this.askedSince = this.hero !== null && session.partnerHolds & Btn.Reset ? (this.askedSince ?? now()) : null;
+    const holds = this.hero !== null && (session.partnerHolds & Btn.Reset) !== 0;
+    // Who asked for another game still holds it as that begins, and asks for nothing more.
+    this.stillHolds = holds && (this.stillHolds || win.reached);
+    this.askedSince = holds && !this.stillHolds ? (this.askedSince ?? now()) : null;
     this.remember(session.reached);
     // A pair that has finished and leaves begins at the start next time.
     if (win.reached && !this.finished) {

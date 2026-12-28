@@ -34,8 +34,11 @@ const FREE = /^(Key[A-Z]|Digit\d|Arrow(Left|Right|Up|Down)|Numpad\w+|Space|Enter
 const TALK = ['KeyQ', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
 const isUsable = (set: SetName, code: string): boolean => FREE.test(code) && !(set === 'own' && TALK.includes(code));
-/** The sound is turned on and off with M, wherever this keyboard has it. */
-const isFree = (set: SetName, code: string): boolean => isUsable(set, code) && keyName(code) !== 'M';
+/** The sound is turned on and off with M, wherever this keyboard has it, and where it has other letters at that place. */
+const isFree = (set: SetName, code: string): boolean => {
+  const name = keyName(code);
+  return isUsable(set, code) && name !== 'M' && !(code === 'KeyM' && name.charCodeAt(0) > 127);
+};
 
 /** The sets whose keys may not meet: those that are used at the same time. */
 const together = (set: SetName): SetName[] => (set === 'own' ? ['own'] : ['wren', 'bodkin']);
