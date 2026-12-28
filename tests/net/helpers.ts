@@ -5,7 +5,7 @@ import { Session } from '../../src/net/session';
 import type { Buttons } from '../../src/sim/buttons';
 import { greyRoom } from '../../src/sim/levels/grey';
 import { type Room } from '../../src/sim/room';
-import { SimWorld, type WorldView } from '../../src/sim/world';
+import { SimWorld, type Way, type WorldView } from '../../src/sim/world';
 import { ALL, randomButtons } from '../sim/helpers';
 
 export const FRAME_MS = 1000 / 60;
@@ -39,8 +39,8 @@ export class WatchedWorld extends SimWorld {
     this.restoredTo.push(this.tick);
   }
 
-  override startAt(room: number): void {
-    super.startAt(room);
+  override startAt(room: number, way?: Way): void {
+    super.startAt(room, way);
     this.tick = 0;
     this.restoredTo.push(0);
     this.used = [];
@@ -76,7 +76,7 @@ export class Side {
   private press: (tick: number) => Buttons;
 
   constructor(duel: Duel, player: 0 | 1, wire: Link, now: () => number, seed: number) {
-    this.world = new WatchedWorld(duel.rooms, duel.starts[player]);
+    this.world = new WatchedWorld(duel.rooms, duel.starts[player], duel.ways[player]);
     this.link = new LagLink(wire, now, seed);
     Object.assign(this.link, duel.lag);
     this.session = new Session({
@@ -138,6 +138,8 @@ export class Duel {
     readonly starts: [number, number] = [0, 0],
     /** What each has to tell when a run begins, and who hears of what both told. */
     readonly stories?: { tales: Tale[]; met(player: 0 | 1, mine: Tale, theirs: Tale, room: number): void },
+    /** How each would play. */
+    readonly ways: [Way, Way] = ['lanterns', 'lanterns'],
   ) {
     this.seed = seed * 1000;
     this.sides = [this.open(0), this.open(1)];

@@ -17,7 +17,7 @@ function lagging(seed = 1) {
   const sendMany = (count: number) => {
     for (let run = 0; run < count + 1000; run++) {
       clock.ms = run;
-      if (run < count) link.send({ t: 'hello', run, room: 0 });
+      if (run < count) link.send({ t: 'hello', run, room: 0, way: 'lanterns' });
       link.pump();
     }
     return out;
@@ -27,7 +27,7 @@ function lagging(seed = 1) {
 
 test('without lag everything arrives at the next pump, in order', () => {
   const { link, out } = lagging();
-  for (let run = 0; run < 5; run++) link.send({ t: 'hello', run, room: 0 });
+  for (let run = 0; run < 5; run++) link.send({ t: 'hello', run, room: 0, way: 'lanterns' });
   expect(out).toEqual([]);
   link.pump();
   expect(out.map((o) => o.run)).toEqual([0, 1, 2, 3, 4]);
@@ -37,9 +37,9 @@ test('nextDue is the time of the message that comes out first', () => {
   const { link, clock } = lagging();
   expect(link.nextDue).toBeNull();
   link.oneWayMs = 50;
-  link.send({ t: 'hello', run: 1, room: 0 });
+  link.send({ t: 'hello', run: 1, room: 0, way: 'lanterns' });
   link.oneWayMs = 20;
-  link.send({ t: 'hello', run: 2, room: 0 });
+  link.send({ t: 'hello', run: 2, room: 0, way: 'lanterns' });
   expect(link.nextDue).toBe(20);
   clock.ms = 20;
   link.pump();
@@ -52,7 +52,7 @@ test('nextDue is the time of the message that comes out first', () => {
 test('messages arrive after the one-way time, not before', () => {
   const { link, clock, out } = lagging();
   link.oneWayMs = 50;
-  link.send({ t: 'hello', run: 1, room: 0 });
+  link.send({ t: 'hello', run: 1, room: 0, way: 'lanterns' });
   clock.ms = 49;
   link.pump();
   expect(out).toEqual([]);
@@ -95,9 +95,9 @@ test('incoming messages pass straight through; closing drops what is under way',
   const { link, receive, out, isClosed } = lagging();
   const got: Message[] = [];
   link.onMessage((m) => got.push(m));
-  receive({ t: 'hello', run: 3, room: 0 });
-  expect(got).toEqual([{ t: 'hello', run: 3, room: 0 }]);
-  link.send({ t: 'hello', run: 4, room: 0 });
+  receive({ t: 'hello', run: 3, room: 0, way: 'lanterns' });
+  expect(got).toEqual([{ t: 'hello', run: 3, room: 0, way: 'lanterns' }]);
+  link.send({ t: 'hello', run: 4, room: 0, way: 'lanterns' });
   link.close();
   link.pump();
   expect(out).toEqual([]);
@@ -105,7 +105,7 @@ test('incoming messages pass straight through; closing drops what is under way',
 });
 
 test.each<[string, unknown, boolean]>([
-  ['hello', { t: 'hello', run: 1, room: 0 }, true],
+  ['hello', { t: 'hello', run: 1, room: 0, way: 'lanterns' }, true],
   ['inputs', { t: 'inputs', run: 1, last: 3, buttons: [0, 255], ack: 2 }, true],
   ['inputs with a lead', { t: 'inputs', run: 1, last: 3, buttons: [0], ack: 2, lead: -1.5 }, true],
   ['print', { t: 'print', run: 1, tick: 30, value: 0xffffffff }, true],
@@ -126,23 +126,25 @@ test.each<[string, unknown, boolean]>([
   ['null', null, false],
   ['text', 'hello', false],
   ['an unknown kind', { t: 'bye', run: 1 }, false],
-  ['hello from the last room there can be', { t: 'hello', run: 1, room: 255 }, true],
-  ['hello with a tale', { t: 'hello', run: 1, room: 0, tale: { seconds: 1.5, falls: 2, dragged: [0, 3.25] } }, true],
-  ['a tale of endless time', { t: 'hello', run: 1, room: 0, tale: { seconds: Infinity, falls: 2, dragged: [0, 3] } }, false],
-  ['a tale of far too much time', { t: 'hello', run: 1, room: 0, tale: { seconds: 1e12, falls: 2, dragged: [0, 3] } }, false],
-  ['a tale of less than nothing', { t: 'hello', run: 1, room: 0, tale: { seconds: 1, falls: 2, dragged: [0, -3] } }, false],
-  ['a tale of NaN', { t: 'hello', run: 1, room: 0, tale: { seconds: 1, falls: 2, dragged: [NaN, 3] } }, false],
-  ['a tale of half a fall', { t: 'hello', run: 1, room: 0, tale: { seconds: 1, falls: 2.5, dragged: [0, 3] } }, false],
-  ['a tale of one hero', { t: 'hello', run: 1, room: 0, tale: { seconds: 1, falls: 2, dragged: [3] } }, false],
-  ['a tale that is none', { t: 'hello', run: 1, room: 0, tale: 'long ago' }, false],
+  ['hello from the last room there can be', { t: 'hello', run: 1, room: 255, way: 'lanterns' }, true],
+  ['hello with a tale', { t: 'hello', run: 1, room: 0, way: 'lanterns', tale: { seconds: 1.5, falls: 2, dragged: [0, 3.25] } }, true],
+  ['a tale of endless time', { t: 'hello', run: 1, room: 0, way: 'lanterns', tale: { seconds: Infinity, falls: 2, dragged: [0, 3] } }, false],
+  ['a tale of far too much time', { t: 'hello', run: 1, room: 0, way: 'lanterns', tale: { seconds: 1e12, falls: 2, dragged: [0, 3] } }, false],
+  ['a tale of less than nothing', { t: 'hello', run: 1, room: 0, way: 'lanterns', tale: { seconds: 1, falls: 2, dragged: [0, -3] } }, false],
+  ['a tale of NaN', { t: 'hello', run: 1, room: 0, way: 'lanterns', tale: { seconds: 1, falls: 2, dragged: [NaN, 3] } }, false],
+  ['a tale of half a fall', { t: 'hello', run: 1, room: 0, way: 'lanterns', tale: { seconds: 1, falls: 2.5, dragged: [0, 3] } }, false],
+  ['a tale of one hero', { t: 'hello', run: 1, room: 0, way: 'lanterns', tale: { seconds: 1, falls: 2, dragged: [3] } }, false],
+  ['a tale that is none', { t: 'hello', run: 1, room: 0, way: 'lanterns', tale: 'long ago' }, false],
+  ['hello in a way that there is not', { t: 'hello', run: 1, room: 0, way: 'sideways' }, false],
+  ['hello without a way', { t: 'hello', run: 1, room: 0 }, false],
   ['hello without a room', { t: 'hello', run: 1 }, false],
-  ['a room beyond a byte', { t: 'hello', run: 1, room: 256 }, false],
-  ['a room before the first', { t: 'hello', run: 1, room: -1 }, false],
-  ['half a room', { t: 'hello', run: 1, room: 1.5 }, false],
-  ['a room in words', { t: 'hello', run: 1, room: '1' }, false],
+  ['a room beyond a byte', { t: 'hello', run: 1, room: 256, way: 'lanterns' }, false],
+  ['a room before the first', { t: 'hello', run: 1, room: -1, way: 'lanterns' }, false],
+  ['half a room', { t: 'hello', run: 1, room: 1.5, way: 'lanterns' }, false],
+  ['a room in words', { t: 'hello', run: 1, room: '1', way: 'lanterns' }, false],
   ['no run', { t: 'hello', room: 0 }, false],
-  ['a run that is no number', { t: 'hello', run: NaN, room: 0 }, false],
-  ['a run with no next one', { t: 'hello', run: Number.MAX_SAFE_INTEGER, room: 0 }, false],
+  ['a run that is no number', { t: 'hello', run: NaN, room: 0, way: 'lanterns' }, false],
+  ['a run with no next one', { t: 'hello', run: Number.MAX_SAFE_INTEGER, room: 0, way: 'lanterns' }, false],
   ['a negative run', { t: 'hello', run: -1, room: 0 }, false],
   ['no buttons', { t: 'inputs', run: 1, last: 3, buttons: [], ack: 2 }, false],
   ['more buttons than 20', { t: 'inputs', run: 1, last: 30, buttons: Array(21).fill(0), ack: 2 }, false],

@@ -2,6 +2,7 @@ import type { Tale } from '../app/story';
 import { DEFAULT_KEYS, type KeySets } from '../input/keys';
 import type { Pause } from '../net/session';
 import { USUAL_NAMES, type Names } from '../net/names';
+import type { Way } from '../sim/world';
 import { caps, controls, sharedControls, sharedKeys } from './controls';
 import { announce, button as makeButton, el, setText } from './dom';
 import * as words from './words';
@@ -16,12 +17,15 @@ export type Notice =
   /** `left` is in ms, and null while somebody is still away. */
   | { kind: 'paused'; who: 'me' | 'friend'; left: number | null }
   | { kind: 'waiting' }
-  /** `again`: this player has asked for another game. `tale`: what there is to tell of this one. */
-  | { kind: 'won'; again: boolean; tale?: Tale }
+  /** `again`: this player has asked for another game. `tale`: what there is to tell of this one, and `climb`: of all so far. */
+  | { kind: 'won'; again: boolean; tale?: Tale; climb?: { way: Way; best: number | null; isRecord: boolean; bells: number; allBells: number } }
   /** One of them wants to start the room again, which takes both. */
   | { kind: 'asking'; who: 'me' | 'friend' }
   | { kind: 'notFocused' }
   | null;
+
+/** What is seen of the climb while it goes on, heights in metres. `lanterns`: how many are left; null where there are none. */
+export type Climb = { height: number; best: number; top: number; lanterns: number | null; hasLit: boolean; bells: number; allBells: number };
 
 /** Remembers who made the game pause, for the time in which it counts down and both are back. */
 export class PausedBy {
@@ -69,6 +73,14 @@ export class Overlay {
   /** The keys, below the picture. */
   private readonly keys = el('div', { className: 'keys' });
   private readonly big = el('p', { className: 'count' });
+  /** Beside the picture's edge: the tower from the bottom to the top, with where they are and where they have been. */
+  private readonly now = el('b', { className: 'now' });
+  private readonly mark = el('i', { className: 'mark' });
+  private readonly tower = el('div', { className: 'height', ariaHidden: 'true', hidden: true }, this.mark, this.now);
+  private readonly best = el('span', {});
+  private readonly lanterns = el('span', { className: 'lanterns' });
+  private readonly bells = el('span', {});
+  private climbShown = '';
   /** Those made for the card, which may not have all of them. */
   private buttons: HTMLButtonElement[] = [];
   private readonly you: HTMLElement;
@@ -88,8 +100,9 @@ export class Overlay {
     const menu = makeButton(words.game.menu, () => act.menu?.(), 'openMenu');
     menu.append(' ', ...caps(['Esc']));
     this.setNames(this.names);
-    this.stage.append(this.card, this.help);
-    this.root = el('div', { className: 'game' }, el('header', {}, this.you, this.slow, menu), this.stage, this.keys);
+    this.stage.append(this.tower, this.card, this.help);
+    const climb = el('div', { className: 'climb' }, this.best, this.lanterns, this.bells);
+    this.root = el('div', { className: 'game' }, el('header', {}, this.you, climb, this.slow, menu), this.stage, this.keys);
   }
 
   /** What is pressed, as the player has it. */
@@ -120,6 +133,22 @@ export class Overlay {
     if (this.slow.hidden !== slow) return;
     this.slow.hidden = !slow;
     if (slow) announce(words.game.slow);
+  }
+
+  /** Call every frame. */
+  showClimb(climb: Climb): void {
+    const key = JSON.stringify(climb);
+    if (key === this.climbShown) return;
+    this.climbShown = key;
+    const { height, best, top, lanterns, hasLit, bells, allBells } = climb;
+    const text = words.climb;
+    this.tower.hidden = false;
+    setText(this.now, text.metres(height));
+    this.now.style.bottom = `${(100 * height) / top}%`;
+    this.mark.style.bottom = `${(100 * best) / top}%`;
+    setText(this.best, text.best(best));
+    setText(this.lanterns, lanterns === null ? '' : `${text.lanterns(lanterns)}${lanterns > 0 && !hasLit ? `. ${text.toLight}` : ''}`);
+    setText(this.bells, text.bells(bells, allBells));
   }
 
   /** Whether there is something on the card to press. */
@@ -186,12 +215,17 @@ export class Overlay {
         return [strong(text.waiting), toStart];
       case 'won': {
         const isAlone = this.hero === null;
-        const { tale } = notice;
+        const { tale, climb } = notice;
         const told = tale && words.endingOf(tale, this.names);
         announce(notice.again && !isAlone ? text.againWaiting : `${text.won} ${told ? `${told.dragged} ${told.verdict}` : ''} ${isAlone ? '' : text.againAbout}`);
         const again = button(text.again, this.act.again, 'main');
         again.ariaPressed = String(notice.again);
         const line = (name: string, what: string): HTMLElement => el('div', {}, el('dt', {}, name), el('dd', {}, what));
+        const ofClimb = ({ way, best, isRecord, bells, allBells }: NonNullable<typeof climb>): HTMLElement[] => [
+          line(text.way, words.ways[way].name),
+          ...(best === null ? [] : [line(text.best, isRecord ? text.isRecord : words.clock(best))]),
+          line(text.bells, bells === allBells ? text.allBells(allBells) : text.someBells(bells, allBells)),
+        ];
         const chain = el('div', { className: 'chain' });
         chain.innerHTML = CHAIN_WITH_LEAF;
         return [
@@ -201,7 +235,7 @@ export class Overlay {
             chain,
             strong(text.won),
             ...(tale && told
-              ? [el('dl', {}, line(text.time, words.clock(tale.seconds)), line(text.falls, told.falls), line(text.drags, told.dragged)), el('p', { className: 'verdict' }, told.verdict)]
+              ? [el('dl', {}, line(text.time, words.clock(tale.seconds)), line(text.falls, told.falls), line(text.drags, told.dragged), ...(climb ? ofClimb(climb) : [])), el('p', { className: 'verdict' }, told.verdict)]
               : []),
             el('div', { className: 'row' }, again, toStart),
             ...(isAlone ? [] : [el('p', { className: 'hint' }, notice.again ? text.againWaiting : text.againAbout)]),

@@ -1,3 +1,4 @@
+import { WAYS } from '../sim/world';
 import { EMOTES, isMessage, type Message } from './link';
 import { MAX_BUTTONS, MAX_STATE_BYTES, PART_BYTES } from './tuning';
 
@@ -6,8 +7,8 @@ const TYPE = { inputs: 1, print: 2, hello: 3, state: 4, part: 5, pause: 6, signa
 
 /** Type and run, which every message begins with. */
 const HEAD_BYTES = 7;
-/** With the room, and whether a tale follows. */
-const HELLO_BYTES = HEAD_BYTES + 2;
+/** With the room, the way to play by its place in `WAYS`, and whether a tale follows. */
+const HELLO_BYTES = HEAD_BYTES + 3;
 /** With a tale: seconds, falls, and by how much each was dragged. */
 const TOLD_BYTES = HELLO_BYTES + 28;
 const PRINT_BYTES = HEAD_BYTES + 8;
@@ -37,12 +38,13 @@ export function encode(m: Message): Uint8Array<ArrayBuffer> {
     case 'hello': {
       const { bytes, view } = start(m, m.tale ? TOLD_BYTES : HELLO_BYTES);
       view.setUint8(7, m.room);
+      view.setUint8(8, WAYS.indexOf(m.way));
       if (m.tale) {
-        view.setUint8(8, 1);
-        view.setFloat64(9, m.tale.seconds);
-        view.setUint32(17, m.tale.falls);
+        view.setUint8(9, 1);
+        view.setFloat64(10, m.tale.seconds);
+        view.setUint32(18, m.tale.falls);
         // In full, as both sides count on from the same numbers.
-        m.tale.dragged.forEach((metres, i) => view.setFloat64(21 + 8 * i, metres));
+        m.tale.dragged.forEach((metres, i) => view.setFloat64(22 + 8 * i, metres));
       }
       return bytes;
     }
@@ -121,10 +123,10 @@ function read(view: DataView<ArrayBuffer>, run: number): Message | null {
   const length = view.byteLength;
   switch (view.getUint8(0)) {
     case TYPE.hello: {
-      if (length < HELLO_BYTES || view.getUint8(8) > 1 || length !== (view.getUint8(8) ? TOLD_BYTES : HELLO_BYTES)) return null;
-      const hello: Message = { t: 'hello', run, room: view.getUint8(7) };
+      if (length < HELLO_BYTES || view.getUint8(9) > 1 || length !== (view.getUint8(9) ? TOLD_BYTES : HELLO_BYTES)) return null;
+      const hello: Message = { t: 'hello', run, room: view.getUint8(7), way: WAYS[view.getUint8(8)] };
       if (length === HELLO_BYTES) return hello;
-      return { ...hello, tale: { seconds: view.getFloat64(9), falls: view.getUint32(17), dragged: [view.getFloat64(21), view.getFloat64(29)] } };
+      return { ...hello, tale: { seconds: view.getFloat64(10), falls: view.getUint32(18), dragged: [view.getFloat64(22), view.getFloat64(30)] } };
     }
     case TYPE.inputs: {
       if (length <= INPUTS_BYTES || length > INPUTS_BYTES + MAX_BUTTONS || view.getUint8(17) !== length - INPUTS_BYTES) return null;

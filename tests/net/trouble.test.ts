@@ -95,8 +95,8 @@ test('malformed and out-of-range messages are ignored', () => {
   const junk = new Uint8Array(500).map((_, i) => i * 37);
   const bad: unknown[] = [
     undefined, null, 7, 'inputs', [], {}, { t: 'inputs' }, { t: 'hello', run: 'x', room: 0 },
-    { t: 'hello', run: -5, room: 0 }, { t: 'hello', run: Infinity, room: 0 }, { t: 'hello', run: 1e300, room: 0 },
-    { t: 'hello', run: run + 1 }, { t: 'hello', run: run + 1, room: -1 }, { t: 'hello', run: run + 1, room: 1e9 },
+    { t: 'hello', run: -5, room: 0 }, { t: 'hello', run: Infinity, room: 0, way: 'lanterns' }, { t: 'hello', run: 1e300, room: 0, way: 'lanterns' },
+    { t: 'hello', run: run + 1 }, { t: 'hello', run: run + 1, room: -1, way: 'lanterns' }, { t: 'hello', run: run + 1, room: 1e9, way: 'lanterns' },
     { t: 'inputs', run, last: 1e9, buttons: [1], ack: 5 },
     { t: 'inputs', run, last: tick, buttons: [999], ack: 5 },
     { t: 'inputs', run, last: tick + 1, buttons: [1, 'a', 3], ack: 5 },

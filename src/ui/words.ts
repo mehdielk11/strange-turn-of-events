@@ -3,6 +3,7 @@
 import { DEFAULT_KEYS, keyName, keyNames, type Action, type KeySet, type SetName } from '../input/keys';
 import type { Tale } from '../app/story';
 import type { Names } from '../net/names';
+import type { Way } from '../sim/world';
 
 type Hero = 0 | 1;
 
@@ -21,6 +22,16 @@ export const start = {
   tooMany: 'Too many rooms were made from here just now. Wait a minute, then try again.',
   noServer: 'The game’s server can’t be reached. Check your internet connection, then try again.',
 };
+
+/** The ways to play, and what makes each of them different. */
+export const ways: Record<Way, { name: string; about: string }> = {
+  lanterns: { name: 'With lanterns', about: 'You may light two lanterns on each climb, and start again from there.' },
+  cursed: { name: 'Cursed', about: 'No lanterns. However far you fall, you climb that again.' },
+  helping: { name: 'Helping hand', about: 'Hands hold on twice as long, and there are as many lanterns as you like.' },
+};
+export const wayTitle = 'How do you want to climb?';
+/** For who comes by a link, where the way is chosen already. */
+export const wayIs = (way: Way): string => `${ways[way].name}: ${ways[way].about}`;
 
 export const settings = {
   title: 'Settings',
@@ -169,6 +180,15 @@ export function endingOf({ falls, dragged }: Tale, [first, second]: Names): { fa
   };
 }
 
+/** What is told of the climb while it goes on. */
+export const climb = {
+  metres: (n: number): string => `${n} m`,
+  best: (n: number): string => `Best ${n} m`,
+  lanterns: (n: number): string => (n > 99 ? 'Lanterns: as many as you like' : `Lanterns: ${n}`),
+  toLight: 'Stand side by side: one glows, one is heavy',
+  bells: (n: number, all: number): string => `Bells ${n} of ${all}`,
+};
+
 export const game = {
   you: (name: string) => `You are ${name}`,
   paused: { me: 'Paused: you switched tab', friend: 'Paused: your friend switched tab' },
@@ -191,10 +211,38 @@ export const game = {
   time: 'Time',
   falls: 'Falls',
   drags: 'Dragging',
+  way: 'Climbed',
+  best: 'Best time',
+  isRecord: 'This is your best time!',
+  bells: 'Bells',
+  allBells: (all: number) => `All ${all} of them. The tower hums.`,
+  someBells: (n: number, all: number) => `${n} of ${all}. The others are still hiding.`,
   again: 'Play again',
   againAbout: 'To play again, you both press the button.',
   againWaiting: 'Waiting for your friend to press it too.',
 };
+
+/** What Wren and Bodkin say after a long fall, by turns. */
+export const afterFall: readonly [string[], string[]] = [
+  [
+    'I liked it up there.',
+    'We have met this floor before.',
+    'You let go. Or I did. Let’s say the wind.',
+    'Nobody saw that. Nobody!',
+    'Again. But with less down in it.',
+    'My stomach is still up there.',
+    'That was a shortcut. In the wrong direction.',
+  ],
+  [
+    'Going down is my strong side.',
+    'I broke your fall, miss. And some floor.',
+    'Everything went past so quickly.',
+    'Shall we call that a practice one?',
+    'Gravity again. It never tires.',
+    'I counted the floors. All of them.',
+    'I have a dent. It is a good dent.',
+  ],
+];
 
 /** What the heroes say, by the keys that the rooms use. Under ten words each. */
 export const bubbles: Readonly<Record<string, string>> = {

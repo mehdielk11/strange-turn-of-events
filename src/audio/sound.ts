@@ -5,7 +5,7 @@ import type { Session } from '../net/session';
 import type { Scene } from '../render/scene';
 import type { Signs } from '../render/signalsArt';
 import { pathLength } from '../sim/chainPath';
-import { BROKEN } from '../sim/props';
+import { BROKEN, windAt } from '../sim/props';
 import type { Room } from '../sim/room';
 import { CHAIN_LENGTH, DT } from '../sim/tuning';
 import type { WorldView } from '../sim/world';
@@ -35,6 +35,8 @@ const WAITING = 0.5;
 /** How much of the wind there always is, and the speed of a hero, in m/s, at which it is at its loudest. */
 const WIND = 0.4;
 const WIND_AT = 13;
+/** The wind of a storm, in m/s², at which it is as loud. */
+const STORM = 12;
 /** Seconds between two ticks for the bell. */
 const PUSH_GAP = 0.3;
 
@@ -145,7 +147,8 @@ export class Sound {
       this.crackle(view);
       // It rushes past the ears of who falls or flies.
       const me = view.heroes[this.player];
-      const rush = me.grounded ? 0 : Math.min(1, Math.hypot(me.vel.x, me.vel.y) / WIND_AT);
+      const blows = Math.min(1, Math.abs(windAt(this.rooms[view.room], me.pos, view.since)) / STORM);
+      const rush = Math.max(blows, me.grounded ? 0 : Math.min(1, Math.hypot(me.vel.x, me.vel.y) / WIND_AT));
       this.wind.set(engine, WIND + (1 - WIND) * rush ** 2, 1 + 0.25 * rush, 0, dt);
     });
   }
@@ -217,6 +220,13 @@ export class Sound {
         return this.play('tight', { x: this.middle, gain: 0.4 + 0.6 * strength, rate: some(0.96, 1.04), rank: NOW });
       case 'chainSlack':
         return this.play('slack', { x: this.middle, gain: 0.45 + 0.55 * strength, rate: some(0.95, 1.08) });
+      // Two recordings that are there already, higher up and lower down.
+      case 'lantern':
+        return this.play('glow', { ...at, gain: 1, rate: 0.8, rank: NOW });
+      case 'chime':
+        return this.play('ring', { ...at, gain: 0.45, rate: 2.6, rank: NOW });
+      case 'plunge':
+        return this.play('fall', { ...at, kind: event.who, gain: 0.5 + 0.5 * strength });
       case 'topple':
         return this.play('topple', { rank: NOW });
       case 'room':

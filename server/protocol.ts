@@ -4,7 +4,7 @@
  */
 
 /** Goes up when these messages, or those between the two browsers, change. The browser makes it part of the `version` it joins with. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 
 export type ToServer =
   /**

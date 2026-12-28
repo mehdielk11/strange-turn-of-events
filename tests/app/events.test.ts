@@ -288,6 +288,24 @@ describe('what the events say', () => {
     expect(land.strength).toBeGreaterThan(0.3);
   });
 
+  test('two who come down a long way in a climb have one long fall, and a short one is none', () => {
+    const hall = (y: number): Room => ({ ...roomOf([floor, block(-3, 3, y - 0.3, y)], [side(-1, y + 0.5), side(1, y + 0.5)], { name: 'Hall' }), tall: true });
+    const down = [...hold(10), ...hold(90, Right, Right), ...hold(150)];
+    const [plunge, ...more] = only(hearStraight([hall(10)], down), 'plunge') as Extract<GameEvent, { t: 'plunge' }>[];
+    expect(more).toEqual([]);
+    expect(plunge.metres).toBeCloseTo(10, 0);
+    expect(plunge.at.y).toBeLessThan(1);
+    expect(only(hearStraight([hall(4)], down), 'plunge')).toEqual([]);
+    expect(only(hearStraight([{ ...hall(10), tall: undefined }], down), 'plunge')).toEqual([]);
+  });
+
+  test('a lantern that is lit and a hidden bell that is touched are told once each', () => {
+    const room: Room = { ...roomOf([floor], [side(-0.5), side(0.5)], { name: 'Hall' }), tall: true, chimes: [{ x: 6, y: 0.5 }] };
+    const heard = hearStraight([room], [...hold(10), ...hold(140, Skill, Skill), ...hold(120, Right, Right)]);
+    expect(only(heard, 'lantern')).toHaveLength(1);
+    expect(only(heard, 'chime')).toEqual([expect.objectContaining({ room: 0, n: 0 })]);
+  });
+
   test('a hop off a wall is a weaker jump, and hands that give out slip once', () => {
     const wall = roomOf([floor, block(0, 1, 0, 9)], [side(-0.3), side(-1)]);
     const up = [...hold(10), ...hold(12, Jump | Right), ...hold(20, Grab)];

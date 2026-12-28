@@ -68,6 +68,11 @@ export class Signals {
     this.send(signal);
   }
 
+  /** A hero has something to say of what just happened. */
+  comment(who: 0 | 1, words: string): void {
+    this.bubbles.say({ who, words });
+  }
+
   /** The partner signals. */
   take(signal: PlayerSignal): void {
     if (this.world && this.taking()) this.use(this.player === 0 ? 1 : 0, signal);

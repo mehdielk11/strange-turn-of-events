@@ -15,23 +15,29 @@ import type { HeroView, WorldView } from '../sim/world';
  * - `chainTight`: by how suddenly it caught: the speed at which it was running out, 1 at CHAIN_FULL.
  * - `chainSlack`: by the speed at which its ends come together, on the same scale.
  * - `push`: 1 if it is the way that the clapper goes, or if that hangs still, and 0 if it is against it.
+ * - `plunge`: by how far that was, 1 at PLUNGE_FULL.
  * - all others: always 1.
  *
  * `slip`: the grip is gone, and the hero slides down the wall. `heavy` and `glow`: the skill was taken up. `fall`: a hero
  * is below the room; `return`: a hero was put back, after a fall or by Reset. `crack`: a floor gives way. `ring`: the
  * clapper strikes the bell. `push`: both hang from the clapper and begin to push it the same way, which counts. `snap`:
- * the chain is there from now on, and `at` is midway between the heroes. `room`: the game went on to another room, or to the first one again after the end.
+ * the chain is there from now on, and `at` is midway between the heroes. `plunge`: in a tall room somebody has come down on a floor
+ * at least LONG_FALL below the last one, `metres` of them. `lantern`: the two have lit one, there. `chime`: a hidden bell was touched,
+ * the one with this number in this room. `room`: the game went on to another room, or to the first one again after the end.
  */
 export type GameEvent =
   | { t: 'jump' | 'land' | 'brace' | 'tug' | 'grab' | 'slip' | 'heavy' | 'glow' | 'fall' | 'return'; who: 0 | 1; at: Vec; strength: number }
   | { t: 'chainTight' | 'chainSlack'; strength: number }
   | { t: 'crack' | 'ghostSolid' | 'ring' | 'snap'; at: Vec }
   | { t: 'push'; at: Vec; strength: number }
+  | { t: 'plunge'; who: 0 | 1; at: Vec; metres: number; strength: number }
+  | { t: 'lantern'; at: Vec }
+  | { t: 'chime'; at: Vec; room: number; n: number }
   | { t: 'room'; room: number }
   | { t: 'topple' }
   | { t: 'finished' };
 
-type HeroEvent = Extract<GameEvent, { who: 0 | 1 }>;
+type HeroEvent = Exclude<Extract<GameEvent, { who: 0 | 1 }>, { t: 'plunge' }>;
 
 /** Metres per second. Falls of 2 cm, as when a hero is put down, are no landings. */
 const LAND_LEAST = 1;
@@ -41,6 +47,11 @@ const CHAIN_FULL = 10;
 const SLACK_LEAST = 0.1;
 /** What the own hero really did may come this many ticks before or after what was guessed, and still be the same. */
 const SAME_WITHIN = MAX_GUESSED + 2;
+/** Metres. Nobody climbs down so far by hanging from the chain. */
+export const LONG_FALL = 6;
+const PLUNGE_FULL = 30;
+/** Both fall at the same time: that is one fall, if they land within so many ticks. */
+const SAME_FALL = 150;
 /** Steps in a new room until the ground is found, and with it whether a hero is still braced. */
 const FIRST_STEPS = 2;
 
@@ -67,6 +78,9 @@ export class Events {
   private base: WorldView | null = null;
   private reports: Report[] = [];
   private isTight = false;
+  /** The height at which each last stood on something in this room. */
+  private stood: [number | null, number | null] = [null, null];
+  private plungedAt = -Infinity;
 
   constructor(player: 0 | 1, rooms: readonly Room[]) {
     this.player = player;
@@ -132,12 +146,15 @@ export class Events {
     if (last?.tick !== now.tick - 1) {
       // Another run, or a world that was repaired.
       this.isTight = now.taut;
+      this.stood = [null, null];
+      this.plungedAt = -Infinity;
       return [];
     }
     const isElsewhere = this.isElsewhere(last, now);
     if (isElsewhere || now.since <= FIRST_STEPS) this.base = goOn(last, now);
     if (isElsewhere) {
       this.isTight = now.taut;
+      this.stood = [null, null];
       if (!isSameStay(last, now)) return [{ t: 'room', room: now.room }, ...(hasToppled(last, now, rooms) ? [{ t: 'topple' } as const] : [])];
       return BOTH.map((who) => ({ t: 'return', who, at: now.heroes[who].pos, strength: 1 }));
     }
@@ -164,8 +181,27 @@ export class Events {
       const isWith = now.bell.push * (now.bell.angle - last.bell.angle) >= 0;
       events.push({ t: 'push', at: middle(room.bell!.clapper), strength: isWith ? 1 : 0 });
     }
+    if (room.tall) events.push(...this.plunges(now));
+    const [lit, was] = [now.lantern?.at, last.lantern?.at];
+    if (lit && (lit.x !== was?.x || lit.y !== was.y)) events.push({ t: 'lantern', at: middle(lit) });
+    now.chimes.forEach((isFound, n) => {
+      if (isFound && !last.chimes[n]) events.push({ t: 'chime', at: middle(room.chimes![n]), room: now.room, n });
+    });
     if (now.finished && !last.finished) events.push({ t: 'finished' });
     return events;
+  }
+
+  /** Who has come down a long way. */
+  private plunges({ heroes, tick }: WorldView): GameEvent[] {
+    return BOTH.flatMap((who): GameEvent[] => {
+      const { grounded, pos } = heroes[who];
+      if (!grounded) return [];
+      const metres = (this.stood[who] ?? pos.y) - pos.y;
+      this.stood[who] = pos.y;
+      if (metres < LONG_FALL || tick - this.plungedAt < SAME_FALL) return [];
+      this.plungedAt = tick;
+      return [{ t: 'plunge', who, at: pos, metres, strength: share(metres, PLUNGE_FULL) }];
+    });
   }
 
   /** Whether that was told as it was guessed. Then it is settled, and will not do for another. */

@@ -8,6 +8,7 @@ export class FakeElement {
   onclick: (() => void) | null = null;
   readonly dataset: Record<string, string> = {};
   readonly firstElementChild = null;
+  readonly style: Record<string, string> = {};
   readonly classList = { add: () => {}, remove: () => {}, toggle: () => {} };
   /** Whether it is in the page. */
   isConnected = true;

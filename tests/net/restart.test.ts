@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'vitest';
 import type { Message, Tale } from '../../src/net/link';
 import { Btn } from '../../src/sim/buttons';
+import { cellar } from '../../src/sim/levels/climbs';
 import { greyRoom } from '../../src/sim/levels/grey';
 import { initSim } from '../../src/sim/world';
 import { expectInStep, start, watchRuns } from './helpers';
@@ -68,7 +69,7 @@ test('a partner that proposes the very number being played still gets a new star
     };
     reloaded.nextFrameAt = d.ms;
     d.run(2000);
-    expect(sent.find((m) => m.t === 'hello')).toEqual({ t: 'hello', run: before, room: 0 });
+    expect(sent.find((m) => m.t === 'hello')).toEqual({ t: 'hello', run: before, room: 0, way: 'lanterns' });
     expect(runs[0]).toBeGreaterThan(before);
     expectInStep(d, 300);
   }
@@ -174,7 +175,7 @@ test('two sides that each believe in another run find each other again', () => {
   d.run(2000);
   // Player 0 is told of a higher run by a hello and buttons left over from before both reloaded.
   const run = 9e6;
-  d.deliver(0, { t: 'hello', run, room: 0 });
+  d.deliver(0, { t: 'hello', run, room: 0, way: 'lanterns' });
   d.deliver(0, { t: 'inputs', run, last: 3, buttons: [0, 0, 0, 0], ack: 1 });
   d.run(3000);
   expect(d.sides.map((s) => s.session.status)).toEqual(['playing', 'playing']);
@@ -185,7 +186,7 @@ test('whoever takes up a higher run passes it on at once', () => {
   const d = start({}, 18);
   d.run(2000);
   const runs = watchRuns(d);
-  d.deliver(0, { t: 'hello', run: 9e6, room: 0 });
+  d.deliver(0, { t: 'hello', run: 9e6, room: 0, way: 'lanterns' });
   d.run(100);
   expect(runs).toEqual([9e6, 9e6]);
   expectInStep(d, 300);
@@ -211,4 +212,18 @@ test('each side can tell what the partner holds', () => {
   d.sides[1].holds(() => Btn.Reset);
   d.run(1000);
   expect(d.sides.map((s) => s.session.partnerHolds)).toEqual([Btn.Reset, 0]);
+});
+
+test('should the two want to play in different ways, both play in that of player 0, also after a reload', () => {
+  const d = start({ oneWayMs: 50 }, 31, [cellar.room], [0, 0], undefined, ['cursed', 'helping']);
+  const ways = () => d.sides.map((s) => s.world.view().way);
+  d.run(2000);
+  expect(ways()).toEqual(['cursed', 'cursed']);
+  d.runUntilConfirmed(300);
+  const [mine, theirs] = d.sides.map((s) => s.world.prints.get(300));
+  expect(mine).toBeDefined();
+  expect(theirs).toBe(mine);
+  d.reload(1);
+  d.run(3000);
+  expect(ways()).toEqual(['cursed', 'cursed']);
 });

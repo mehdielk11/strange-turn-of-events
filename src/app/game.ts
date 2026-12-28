@@ -9,8 +9,8 @@ import type { Buttons } from '../sim/buttons';
 import { checked } from '../sim/levels/check';
 import type { Vec } from '../sim/math';
 import type { Room } from '../sim/room';
-import { initSim, SimWorld } from '../sim/world';
-import { bubbles } from '../ui/words';
+import { initSim, SimWorld, type Way } from '../sim/world';
+import { afterFall, bubbles } from '../ui/words';
 import { now } from './clock';
 import { LocalSession, type AnySession } from './localSession';
 import { News } from './news';
@@ -49,6 +49,8 @@ export type GameOptions = {
   rooms: Room[];
   /** The room that this player would begin in. The game does in that of the partner, if it comes before. */
   start?: number;
+  /** How this player would play. */
+  way?: Way;
   /** To the partner; null if both are at this computer. */
   link: Link | null;
   /** With a link, which hero this player is. */
@@ -96,8 +98,8 @@ export class Game {
 
   constructor(opts: GameOptions) {
     this.opts = opts;
-    const { scene, rooms, start, link, player, story, names } = opts;
-    this.world = new SimWorld(rooms, start);
+    const { scene, rooms, start, way, link, player, story, names } = opts;
+    this.world = new SimWorld(rooms, start, way);
     this.picture = new RoomChange(rooms);
     this.news = new News(player, rooms);
     this.sound = new Sound(player, rooms);
@@ -125,6 +127,10 @@ export class Game {
       this.runFrame = (at) => run([opts.buttons(0), opts.buttons(1)], at);
     }
     this.signals = new Signals(player, rooms, (s) => this.session.say(s), now, bubbles);
+    let falls = 0;
+    this.news.listeners.push((event) => {
+      if (event.t === 'plunge') this.signals.comment(event.who, afterFall[event.who][falls++ % afterFall[event.who].length]);
+    });
     this.request = requestAnimationFrame((time) => this.frame(time));
   }
 

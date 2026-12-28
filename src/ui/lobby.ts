@@ -1,5 +1,6 @@
 import type { RoomState } from '../net/roomClient';
 import { USUAL_NAMES, type Names } from '../net/names';
+import { WAYS, type Way } from '../sim/world';
 import { controls } from './controls';
 import { announce, button, el, heading, setText } from './dom';
 import type { KeySets } from '../input/keys';
@@ -30,8 +31,25 @@ const choice = (name: string, about: string, press: () => void): HTMLButtonEleme
 /** For who opens a link on a phone. Elsewhere it is not shown. */
 const needsKeys = (): HTMLElement => el('p', { className: 'needs-keys' }, words.start.needsKeys);
 
+/** The ways to play, one of which is chosen. */
+function wayPicker(chosen: Way, choose: (way: Way) => void): HTMLElement {
+  const about = el('p', { className: 'hint', id: 'way-about' });
+  const buttons = WAYS.map((way) =>
+    button(words.ways[way].name, () => {
+      choose(way);
+      show(way);
+    }),
+  );
+  const show = (now: Way): void => {
+    WAYS.forEach((way, i) => (buttons[i].ariaPressed = String(way === now)));
+    setText(about, words.ways[now].about);
+  };
+  show(chosen);
+  return el('div', { className: 'ways', role: 'group', ariaLabel: words.wayTitle }, el('b', {}, words.wayTitle), el('div', { className: 'row' }, ...buttons), about);
+}
+
 /** The first page. `play` gives the words for what went wrong, if it did. */
-export function startScreen(go: { play: () => Promise<string | null>; oneKeyboard: () => void; settings: () => void }): Screen {
+export function startScreen(go: { play: () => Promise<string | null>; oneKeyboard: () => void; settings: () => void; way: Way; choose: (way: Way) => void }): Screen {
   const title = gameName();
   const problem = el('p', { className: 'problem' });
   const name = el('b', {}, words.start.play);
@@ -60,6 +78,7 @@ export function startScreen(go: { play: () => Promise<string | null>; oneKeyboar
       choice(words.start.oneKeyboard, words.start.oneKeyboardAbout, go.oneKeyboard),
       button(words.settings.title, go.settings),
     ),
+    wayPicker(go.way, go.choose),
     problem,
     needsKeys(),
   );
@@ -67,7 +86,7 @@ export function startScreen(go: { play: () => Promise<string | null>; oneKeyboar
 }
 
 /** What a link leads to. Only pressing Join takes a seat, as chat programs open links by themselves. */
-export function joinScreen(go: { join: () => void; settings: () => void }): Screen {
+export function joinScreen(go: { join: () => void; settings: () => void; way: Way }): Screen {
   const title = heading(words.join.title);
   const root = el(
     'div',
@@ -75,6 +94,7 @@ export function joinScreen(go: { join: () => void; settings: () => void }): Scre
     el('p', { className: 'game-name' }, words.TITLE),
     title,
     el('p', { className: 'about' }, words.start.about),
+    el('p', { className: 'about' }, words.wayIs(go.way)),
     el('div', { className: 'choices' }, button(words.join.join, go.join), button(words.settings.title, go.settings)),
     needsKeys(),
   );
@@ -140,7 +160,7 @@ export class Lobby implements Screen {
   private state!: RoomState;
   private patience: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(link: string, act: LobbyActions, keys?: KeySets, names: Names = USUAL_NAMES) {
+  constructor(link: string, act: LobbyActions, keys?: KeySets, names: Names = USUAL_NAMES, way: Way = WAYS[0]) {
     this.invitation = invitation(link);
     this.heroes = ([0, 1] as const).map((hero) => {
       const who = el('span', { className: 'who' });
@@ -176,6 +196,7 @@ export class Lobby implements Screen {
       heroes,
       el('div', { className: 'row' }, this.ready, button(words.back, act.leave)),
       this.hint,
+      el('p', { className: 'hint' }, words.wayIs(way)),
       el('div', { className: 'progress' }, this.progress, this.anew),
       el('section', { ariaLabel: words.controls.title }, controls(null, keys)),
     );

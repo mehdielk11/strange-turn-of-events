@@ -5,7 +5,7 @@ import { learnKeyboard } from '../input/keys';
 import { MenuPad } from '../input/menuPad';
 import { RoomClient } from '../net/roomClient';
 import { warmUpRtc } from '../net/rtcLink';
-import { addressOf, played } from './chapter';
+import { addressOf, played, way } from './chapter';
 import { focusButton, moveFocus } from '../ui/dom';
 import { joinScreen, messageScreen, startScreen, type Screen } from '../ui/lobby';
 import { oneKeyboardScreen } from '../ui/oneKeyboard';
@@ -98,15 +98,15 @@ function show(next: Screen, at?: string): void {
 }
 
 const showStart = (at?: string): void =>
-  show(startScreen({ play: makeRoom, oneKeyboard: () => showOneKeyboard(), settings: () => showSettings(() => showStart(words.settings.title)) }), at);
+  show(startScreen({ play: makeRoom, oneKeyboard: () => showOneKeyboard(), settings: () => showSettings(() => showStart(words.settings.title)), way: way(), choose: (how) => history.replaceState(null, '', addressOf('/', how)) }), at);
 const showSettings = (back: () => void, at?: string): void =>
   show(settingsScreen(settingsStore, { back, keys: () => showKeys(() => showSettings(back, words.settings.keys)) }), at);
 const showKeys = (back: () => void): void => show(keysScreen(settingsStore, back));
 
 function showOneKeyboard(at?: string): void {
-  const hasBegun = savedRoom(played, 'here') > 0;
+  const hasBegun = savedRoom(played, 'here', way()) > 0;
   const anew = (): void => {
-    saveRoom(played, 0, 'here');
+    saveRoom(played, 0, 'here', way());
     void playHere();
   };
   const go = {
@@ -165,7 +165,7 @@ function route(): void {
   // Only who has a seat already comes in without asking: a page loaded again.
   if (RoomClient.hadSeat(code)) return enter(code);
   const showJoin = (at?: string): void =>
-    show(joinScreen({ join: () => enter(code), settings: () => showSettings(() => showJoin(words.settings.title)) }), at);
+    show(joinScreen({ join: () => enter(code), settings: () => showSettings(() => showJoin(words.settings.title)), way: way() }), at);
   showJoin();
 }
 

@@ -1,7 +1,7 @@
 import { isTale, MAX_TOLD, type Tale } from '../net/link';
 import type { Chapter } from '../sim/levels';
 import { DT } from '../sim/tuning';
-import type { HeroView, WorldView } from '../sim/world';
+import type { HeroView, Way, WorldView } from '../sim/world';
 import { keep, kept, keyOf, type Mode } from './keep';
 
 export type { Tale };
@@ -25,8 +25,8 @@ export class Story {
 
   private readonly key: string;
 
-  constructor(chapter: Chapter, mode: Mode = 'online') {
-    this.key = keyOf('tale', chapter, mode);
+  constructor(chapter: Chapter, mode: Mode = 'online', way?: Way) {
+    this.key = keyOf('tale', chapter, mode, way);
     this.tale = this.load();
   }
 

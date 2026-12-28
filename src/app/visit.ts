@@ -3,7 +3,7 @@ import { shownNames } from '../net/names';
 import { LOST_AFTER_MS } from '../net/tuning';
 import { Lobby, messageScreen, type Parting, type Screen } from '../ui/lobby';
 import * as words from '../ui/words';
-import { addressOf, played } from './chapter';
+import { addressOf, played, way } from './chapter';
 import { now } from './clock';
 import { loadGame } from './loadGame';
 import type { Lost, OnlineGame } from './onlineGame';
@@ -59,9 +59,9 @@ export class Visit {
       choose: (hero) => this.client.chooseHero(hero),
       ready: (ready) => this.client.setReady(ready),
       leave: page.goToStart,
-      hasBegun: () => savedRoom(played) > 0,
-      anew: () => saveRoom(played, 0),
-    }, loadSettings().keys, shownNames(loadSettings().names));
+      hasBegun: () => savedRoom(played, 'online', way()) > 0,
+      anew: () => saveRoom(played, 0, 'online', way()),
+    }, loadSettings().keys, shownNames(loadSettings().names), way());
     // For the browser checks. Not in the published game.
     if (import.meta.env.MODE === 'e2e') void import('./testHook').then((hook) => hook.showClient(this.client));
     this.client.onChange((state) => {

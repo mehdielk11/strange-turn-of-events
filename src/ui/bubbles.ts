@@ -24,6 +24,11 @@ export class Bubbles {
     private readonly words: Readonly<Record<string, string>>,
   ) {}
 
+  /** Something that is said now, whatever else is said. */
+  say(saying: Saying): void {
+    this.shown = { saying, until: this.tick + SHOWN_TICKS };
+  }
+
   /** Call every frame with the world that is shown. */
   see({ room, tick, since, heroes }: WorldView): Saying | null {
     const visit = `${room} ${tick - since}`;

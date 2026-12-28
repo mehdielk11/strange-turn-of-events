@@ -4,7 +4,9 @@ import type { Link } from '../net/link';
 import type { Session } from '../net/session';
 import { agreedNames, NOT_NAMED, shownNames, type Names } from '../net/names';
 import { Btn, type Buttons } from '../sim/buttons';
-import { played } from './chapter';
+import type { WorldView } from '../sim/world';
+import { Best, bellsIn, heightIn, topOf } from './best';
+import { played, way } from './chapter';
 import { Menu } from '../ui/menu';
 import { Overlay, type Notice } from '../ui/overlay';
 import { keysScreen, settingsScreen } from '../ui/settings';
@@ -46,7 +48,12 @@ export abstract class Play {
   /** Whether the last room was finished, for certain, and no new start was made since. */
   private finished = false;
   private readonly mode: Mode;
+  /** How this is played. A friend who comes by a link has the same. */
+  private readonly way = way();
   private readonly story: Story;
+  private readonly best: Best;
+  /** Whether they were faster than ever before. */
+  private isRecord = false;
   /** As it was at the end. */
   private tale: Tale | undefined;
   private readonly failed: () => void;
@@ -64,7 +71,8 @@ export abstract class Play {
   ) {
     this.failed = act.failed;
     this.mode = hero === null ? 'here' : 'online';
-    this.story = new Story(played, this.mode);
+    this.story = new Story(played, this.mode, this.way);
+    this.best = new Best(played, this.mode, this.way);
     this.overlay = new Overlay(hero, { again: () => (this.again = !this.again), leave: act.leave, menu: () => this.menu.open() });
     this.keyboard = new Keyboard(window, undefined, acts);
     const { overlay } = this;
@@ -116,7 +124,8 @@ export abstract class Play {
         scene,
         rooms,
         // After a lost connection too: both have saved the room that they were in, or a later one.
-        start: savedRoom(played, this.mode),
+        start: savedRoom(played, this.mode, this.way),
+        way: this.way,
         story: this.story,
         names: {
           mine: () => this.mine,
@@ -141,7 +150,12 @@ export abstract class Play {
     game.calm = loadSettings().calm;
     this.showNames();
     game.news.watchers.push((sure) => story.see(sure));
-    game.news.listeners.push((event) => event.t === 'fall' && story.fell());
+    game.news.listeners.push((event) => {
+      if (event.t === 'fall' || event.t === 'plunge') story.fell();
+      if (event.t === 'chime') this.best.find(event.room, event.n);
+    });
+    // What was reached counts only where somebody stands.
+    game.news.watchers.push((sure) => sure.heroes.some((h) => h.grounded) && this.best.reach(heightIn(played.rooms[sure.room], { heroes: sure.heroes.filter((h) => h.grounded) })));
     const seen = (): void => game.attempt(() => this.seen());
     document.addEventListener('visibilitychange', seen, { signal });
     seen();
@@ -192,18 +206,23 @@ export abstract class Play {
     this.remember(session.reached);
     // A pair that has finished and leaves begins at the start next time.
     if (win.reached && !this.finished) {
-      saveRoom(played, 0, this.mode);
+      saveRoom(played, 0, this.mode, this.way);
       this.tale = this.story.told;
+      this.isRecord = this.best.finish(this.tale.seconds);
     }
     this.finished = win.reached;
     this.overlay.show(this.told());
+    this.showClimb(session.confirmed);
     this.drawn(time);
   }
 
   private told(): Notice {
     const first = this.notice();
     if (first && first.kind !== 'notFocused') return first;
-    if (this.finished) return { kind: 'won', again: this.again, tale: this.tale };
+    if (this.finished) {
+      const { best, isRecord } = this;
+      return { kind: 'won', again: this.again, tale: this.tale, climb: { way: this.way, best: best.seconds, isRecord, bells: best.bells, allBells: bellsIn(played) } };
+    }
     if (this.asks && this.hero !== null) return { kind: 'asking', who: 'me' };
     if (this.askedSince !== null && now() - this.askedSince > ASKED_MS) return { kind: 'asking', who: 'friend' };
     return first;
@@ -213,10 +232,23 @@ export abstract class Play {
     if (this.game && !this.finished) this.asks = { until: now() + ASKS_MS, fails: this.game.session.confirmed.fails };
   }
 
+  /** How high they are, and what else there is to tell of the climb. */
+  private showClimb(view: WorldView): void {
+    this.overlay.showClimb({
+      height: heightIn(played.rooms[view.room], view),
+      best: this.best.height,
+      top: topOf(played),
+      lanterns: view.lantern && view.way !== 'cursed' ? view.lantern.left : null,
+      hasLit: (view.lantern?.at ?? null) !== null,
+      bells: this.best.bells,
+      allBells: bellsIn(played),
+    });
+  }
+
   /** Only what they come to in play is saved: where they begin, one of them may not have been yet. */
   private remember(reached: Session['reached']): void {
     if (reached === this.reached) return;
     this.reached = reached;
-    if (reached.at > 0) saveRoom(played, reached.room, this.mode);
+    if (reached.at > 0) saveRoom(played, reached.room, this.mode, this.way);
   }
 }

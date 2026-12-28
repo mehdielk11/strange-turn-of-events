@@ -55,7 +55,7 @@ test('messages go out when they are due although no frame comes, and none after 
   const from = now();
   const send = (run: number, oneWayMs: number): void => {
     link.oneWayMs = oneWayMs;
-    link.send({ t: 'hello', run, room: 0 });
+    link.send({ t: 'hello', run, room: 0, way: 'lanterns' });
   };
   send(1, 50);
   send(2, 80);

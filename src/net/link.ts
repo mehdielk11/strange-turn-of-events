@@ -1,5 +1,6 @@
 import { isNames, type Names } from './names';
 import { Btn } from '../sim/buttons';
+import { WAYS, type Way } from '../sim/world';
 import { MAX_BUTTONS, MAX_ROOM } from './tuning';
 
 /** Messages may be lost, late, repeated or out of order. */
@@ -29,9 +30,10 @@ export type Tale = { seconds: number; falls: number; dragged: [wren: number, bod
 export type Message =
   /**
    * `room` is where the sender would begin: the run does at the lower of the two. It is the same in all hellos of a run,
-   * and so is `tale`: what the sender has to tell of the chapter so far.
+   * and so is `tale`: what the sender has to tell of the chapter so far. `way` is how the sender would play: should the two
+   * differ, that of player 0 counts.
    */
-  | { t: 'hello'; run: number; room: number; tale?: Tale }
+  | { t: 'hello'; run: number; room: number; way: Way; tale?: Tale }
   /**
    * `buttons` are the sender's for the ticks up to and including `last`; `ack` is the last tick up to which it knows
    * all of the receiver's. `lead` is how many ticks the sender was ahead of the receiver on average, going by the
@@ -72,11 +74,11 @@ export function isTale(m: unknown): m is Tale {
 /** Whether something that came over a link has the form of a message. */
 export function isMessage(m: unknown): m is Message {
   if (typeof m !== 'object' || m === null) return false;
-  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known, kind, at, tale, names } = m as Record<string, unknown>;
+  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known, kind, at, way, tale, names } = m as Record<string, unknown>;
   if (!isCount(run)) return false;
   switch (t) {
     case 'hello':
-      return isCount(room, MAX_ROOM) && (tale === undefined || isTale(tale));
+      return isCount(room, MAX_ROOM) && WAYS.includes(way as Way) && (tale === undefined || isTale(tale));
     case 'inputs':
       return (
         Array.isArray(buttons) &&

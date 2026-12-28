@@ -2,7 +2,7 @@ import type { Names } from './names';
 import type { Buttons } from '../sim/buttons';
 import { fingerprint } from '../sim/math';
 import { DT } from '../sim/tuning';
-import type { SimWorld, WorldView } from '../sim/world';
+import type { SimWorld, Way, WorldView } from '../sim/world';
 import { isMessage, type Link, type Message, type PlayerSignal, type Tale } from './link';
 import * as T from './tuning';
 
@@ -78,12 +78,15 @@ class Run {
   readonly id: number;
   /** The room that we would begin in. */
   readonly room: number;
+  /** How we would play. */
+  readonly way: Way;
   /** What we had to tell when it began. */
   readonly tale: Tale | undefined;
 
-  constructor(id: number, room: number, tale?: Tale) {
+  constructor(id: number, { room, way }: Pick<WorldView, 'room' | 'way'>, tale?: Tale) {
     this.id = id;
     this.room = room;
+    this.way = way;
     this.tale = tale;
     // Nobody can press anything that acts before the delay is over.
     for (let t = 0; t < T.INPUT_DELAY; t++) {
@@ -140,7 +143,7 @@ export class Session {
 
   /**
    * `world` is at the start of the room that this player would begin in. The run begins there, or in the partner's room
-   * if that comes before it. `corrected` is told what the world was taken to be, and what it is, each time that ticks
+   * if that comes before it, and is played in the way of player 0. `corrected` is told what the world was taken to be, and what it is, each time that ticks
    * were run again. `signalled` is told what the partner signals.
    * `tale` is asked at the start of each run for what this player has to tell. `met` hears once in each run, before
    * anything of it is certain, what both have told, and in which room it begins.
@@ -166,9 +169,9 @@ export class Session {
     this.tale = opts.tale;
     this.met = opts.met;
     this.names = opts.names;
-    const { room } = this.world.view();
-    this.lastReached = { room, at: 0 };
-    this.run = new Run(Math.max(0, Math.floor(this.now())), room, this.tale?.());
+    const start = this.world.view();
+    this.lastReached = { room: start.room, at: 0 };
+    this.run = new Run(Math.max(0, Math.floor(this.now())), start, this.tale?.());
     this.link.onMessage((m) => this.receive(m));
   }
 
@@ -445,8 +448,8 @@ export class Session {
   }
 
   private sayHello(): void {
-    const { id, room, tale } = this.run;
-    this.link.send({ t: 'hello', run: id, room, ...(tale && { tale }) });
+    const { id, room, way, tale } = this.run;
+    this.link.send({ t: 'hello', run: id, room, way, ...(tale && { tale }) });
   }
 
   /** The last tick for which our buttons are settled. */
@@ -523,19 +526,20 @@ export class Session {
   }
 
   /** The partner is in this run, and would begin in that room. */
-  private meet({ room: theirRoom, tale }: HelloMessage): void {
+  private meet({ room: theirRoom, way: theirWay, tale }: HelloMessage): void {
     const { run } = this;
     run.heardAt = this.now();
     if (run.theirRoom !== null) return;
     run.theirRoom = theirRoom;
     this.tellNames();
     // The world is at the start of our own.
-    if (theirRoom < run.room) this.begin(theirRoom);
+    const way = this.player === 0 ? run.way : theirWay;
+    if (theirRoom < run.room || way !== run.way) this.begin(Math.min(theirRoom, run.room), way);
     if (run.tale && tale) this.met?.(run.tale, tale, Math.min(theirRoom, run.room));
   }
 
-  private begin(room: number): void {
-    this.world.startAt(room);
+  private begin(room: number, way: Way): void {
+    this.world.startAt(room, way);
     this.lastReached = { room, at: 0 };
   }
 
@@ -555,12 +559,14 @@ export class Session {
 
   private restart(id: number): void {
     const { room } = this.lastReached;
-    this.run = new Run(id, room, this.tale?.());
+    // What was agreed on before stays.
+    const { way } = this.world.view();
+    this.run = new Run(id, { room, way }, this.tale?.());
     if (this.away) this.run.turn = 1;
     if (this.isPaused) this.holdUp();
     this.stalled = false;
     this.pressed = 0;
-    this.begin(room);
+    this.begin(room, way);
   }
 
   /** Uses a message of this run. False if it cannot be true. */
