@@ -89,6 +89,33 @@ test('one keyboard: both heroes move at the same time and can finish First Steps
   await expect.poll(() => page.evaluate(() => window.__grey?.view.room), { timeout: 30_000 }).toBe(2);
 });
 
+test('a part of the game that is missing: refreshing the page helps', async ({ page }) => {
+  await page.route('**/localGame*', (route) => route.abort());
+  await page.goto('/');
+  await click(page, 'Play on one keyboard');
+  await click(page, 'Start');
+  await expect(page.getByRole('heading', { name: 'The game could not be loaded' })).toBeVisible();
+  await page.unroute('**/localGame*');
+  await click(page, 'Refresh the page');
+  await click(page, 'Play on one keyboard');
+  await click(page, 'Start');
+  await expect.poll(() => page.evaluate(() => window.__grey?.view.room), { timeout: 30_000 }).toBe(0);
+});
+
+test('only a phone is told that the game needs a computer', async ({ browser, page }) => {
+  const words = 'You need a computer for this';
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Play together' })).toBeVisible();
+  await expect(page.getByText(words)).toBeHidden();
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const there = await phone.newPage();
+  for (const path of ['/', '/r/BCDFGH']) {
+    await there.goto(new URL(path, page.url()).href);
+    await expect(there.getByText(words)).toBeVisible();
+  }
+  await phone.close();
+});
+
 test('settings survive a reload and take effect without one', async ({ page }) => {
   await playHere(page);
   expect(await inBackground(page)).toBe(false);

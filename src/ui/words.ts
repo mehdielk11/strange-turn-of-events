@@ -12,6 +12,7 @@ export const start = {
   about: 'Two heroes, one chain, and a tower that would rather lie down.',
   play: 'Play together',
   playAbout: 'With a friend, each on your own computer',
+  needsKeys: 'You need a computer for this: it is played with a keyboard or a gamepad.',
   oneKeyboard: 'Play on one keyboard',
   oneKeyboardAbout: 'Side by side at this computer',
   making: 'Making a room…',
@@ -65,6 +66,9 @@ export const lobby = {
   friends: 'Your friend',
   ready: 'Ready',
   heroFirst: 'Choose a hero first',
+  goesOn: 'The game goes on in the furthest room that you have both come to.',
+  anew: 'Start from the beginning',
+  isAnew: 'You will both start from the beginning.',
 };
 
 export const joining = 'Joining…';
@@ -100,7 +104,7 @@ export const endings = {
     about: 'Your two computers did not find a way to each other. Some networks, such as those at work or school, don’t allow it.',
   },
   problemHere: { title: 'The game had a problem and stopped', about: 'The room that you were in is kept. You can go on from there.', again: 'Go on' },
-  notLoaded: { title: 'The game could not be loaded', about: 'Check your internet connection, then try again.' },
+  notLoaded: { title: 'The game could not be loaded', about: 'Check your internet connection, then refresh the page.' },
   problem: { title: 'The game had a problem and stopped', about: 'Your friend was told that you left. You can go back to the room and start again.', again: 'Go back to the room' },
 };
 

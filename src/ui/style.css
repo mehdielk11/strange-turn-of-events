@@ -164,6 +164,16 @@ input {
   border-radius: 8px;
   background: var(--panel);
 }
+.start > .needs-keys {
+  display: none;
+  max-width: 26em;
+}
+/* A phone or a tablet, without a mouse. */
+@media (hover: none) and (pointer: coarse) {
+  .start > .needs-keys {
+    display: block;
+  }
+}
 .start > .problem:empty,
 .hint:empty {
   display: none;
@@ -365,6 +375,16 @@ input {
   border-radius: 8px;
   background: var(--inset);
   color: var(--text);
+}
+.lobby > .progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: center;
+}
+.lobby > .progress:not(:has(.hint:not(:empty))) {
+  display: none;
 }
 .invitation {
   display: grid;

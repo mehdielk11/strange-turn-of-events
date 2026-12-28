@@ -96,7 +96,8 @@ The ring beside a hero's head is the grip that is left. It fills up again on the
 on.
 
 When both stand at the door with the lanterns for half a second, the next room begins. Each browser remembers the furthest room it has
-come to, and the next game begins there: if the two of you are not equally far, in the earlier of the two rooms. After the
+come to, and the next game begins there: if the two of you are not equally far, in the earlier of the two rooms. **Start from the
+beginning**, in the lobby, is for who would rather begin with the first. After the
 last room, **Play again** and the next game begin with the first.
 
 ## When something goes wrong
@@ -119,15 +120,20 @@ last room, **Play again** and the next game begin with the first.
   him, and he swings to the stairs at the side.
 - **Ghost Stairs.** Wren holds up her lantern, and both can stand on the platforms near her. They are gone as soon as she
   lowers it or is more than 4 m away. The last door is there only in her light too, so she stays a step behind.
-- **The bell.** Up the stairs to the ledge. One jumps over the clapper, so that the chain hangs over it, and the other
-  steps off. Then both push the same way, in time with the clapper. The way out is open all the time.
+- **The Bell Lift.** Get the chain over the wall, one in the cell on either side. Bodkin goes heavy, breaks his floor and
+  sinks: up goes Wren. She climbs onto the wall and braces, and he comes up the chain. Then the same once more.
+- **The Great Bell.** One jumps over the clapper from the ledge, so that the chain hangs over it, and the other steps off. Then
+  both push the same way, in time with the clapper. At the fifth ring the tower falls over: that is the only way out.
+- **Topple.** Nobody can do anything about it. Get up, and walk out through what was the skylight.
+- **The Sideways Stair.** The staircase lies on its side, and the windows are pits. Swing over as at the start. Wren's light
+  holds the bridge at the chandelier, and at the last window it is she who has to swing.
+- **The Last Beam.** Get the chain over the beam. Bodkin breaks the floor below you both, Wren hangs on the far side, and he
+  goes heavy and sinks, which hoists her up. The same at the second beam, then over ghost stone to the edge of the tower.
 - **Fall.** Nothing is lost: you both come back where you last stood safely. When stuck, both hold `Backspace`.
 
-In the grey room, which is only at `/grey.html` (see below):
+## The grey room, without a room server
 
-- **Hoist.** Wren jumps over the beam on the right. Bodkin goes heavy on the other side and sinks, which lifts Wren.
-
-## The grey room without a room server
+The grey room is for trying things out. It is not part of the published game.
 
 To feel out the movement with one keyboard and an imitated slow connection, run `npm run dev` and open
 `http://localhost:5173/grey.html`. (With `npm run dev` alone, **Play together** finds no server.) Press **Start the grey

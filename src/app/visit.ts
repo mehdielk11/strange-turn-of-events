@@ -2,10 +2,12 @@ import { RoomClient, type RoomState } from '../net/roomClient';
 import { LOST_AFTER_MS } from '../net/tuning';
 import { Lobby, messageScreen, type Parting, type Screen } from '../ui/lobby';
 import * as words from '../ui/words';
+import { crookedSteeple } from '../sim/levels';
 import { now } from './clock';
 import { loadGame } from './loadGame';
 import type { Lost, OnlineGame } from './onlineGame';
 import type { Play } from './play';
+import { savedRoom, saveRoom } from './progress';
 import { loadSettings, saveSettings } from './settings';
 
 /** How long a friend whose connection is lost is waited for. */
@@ -56,6 +58,8 @@ export class Visit {
       choose: (hero) => this.client.chooseHero(hero),
       ready: (ready) => this.client.setReady(ready),
       leave: page.goToStart,
+      hasBegun: () => savedRoom(crookedSteeple) > 0,
+      anew: () => saveRoom(crookedSteeple, 0),
     }, loadSettings().keys);
     // For the browser checks. Not in the published game.
     if (import.meta.env.MODE === 'e2e') void import('./testHook').then((hook) => hook.showClient(this.client));

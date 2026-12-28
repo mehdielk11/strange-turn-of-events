@@ -20,7 +20,7 @@ test('leaving and playing again leaves nothing of the picture behind', async ({ 
       for (let i = 0; i < 30; i++) {
         world.step([0, 0]);
         const view = world.view();
-        scene.draw(change.draw(view, 0, view.tick, 1 / 60), 1 / 60, { marks: [], count: '3', emotes: ['laugh', null], made: [1, 0], bubble: { who: 1, words: 'Hm.' }, crow: true });
+        scene.draw(change.draw(view, 0, view.tick, 1 / 60), 1 / 60, { marks: [], count: '3', emotes: ['laugh', null], made: [1, 0], bubble: { who: 1, words: 'Hm.' }, crow: true, hint: { x: 1, y: 1 } });
         await new Promise((resolve) => requestAnimationFrame(resolve));
       }
       const canvas = stage.querySelector('canvas')!;

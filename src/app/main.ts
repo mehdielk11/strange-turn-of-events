@@ -123,29 +123,33 @@ async function playHere(): Promise<void> {
   const move = moves;
   const isOver = (): boolean => move !== moves;
   const toStart = { words: words.back, press: page.goToStart };
-  const fail = (what: { title: string; about: string }, again: string): void => {
+  const fail = (): void => {
     leave();
-    show(messageScreen(what, { words: again, press: () => void playHere() }, toStart));
+    const { problemHere } = words.endings;
+    show(messageScreen(problemHere, { words: problemHere.again, press: () => void playHere() }, toStart));
   };
   // On most computers it is there already, and this is not worth a word.
   const late = setTimeout(() => !isOver() && page.show(messageScreen({ title: words.loading }, { ...toStart, quiet: true })), 300);
   try {
     const [{ LocalGame }] = await Promise.all([import('./localGame'), loadGame()]);
     if (isOver()) return;
-    const game = new LocalGame({ leave: page.goToStart, failed: () => fail(words.endings.problemHere, words.endings.problemHere.again) });
+    const game = new LocalGame({ leave: page.goToStart, failed: fail });
     page.showGame(game);
     void game.begin();
   } catch (error) {
     if (isOver()) return;
     console.error(error);
-    if ((error as Error).cause === 'picture') showNoPicture();
-    else fail(words.endings.notLoaded, words.tryAgain);
+    if ((error as Error).cause === 'picture') return showNoPicture();
+    leave();
+    show(messageScreen(words.endings.notLoaded, refresh, toStart));
   } finally {
     clearTimeout(late);
   }
 }
 
-const showNoPicture = (): void => show(messageScreen(words.endings.picture, { words: words.refresh, press: () => location.reload() }));
+/** Helps against a bad connection, and against a new version of the game: the parts of the old one are gone then. */
+const refresh = { words: words.refresh, press: () => location.reload() };
+const showNoPicture = (): void => show(messageScreen(words.endings.picture, refresh));
 
 /** Shows what the address asks for. */
 function route(): void {

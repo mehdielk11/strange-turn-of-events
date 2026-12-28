@@ -26,6 +26,9 @@ const choice = (name: string, about: string, press: () => void): HTMLButtonEleme
   return made;
 };
 
+/** For who opens a link on a phone. Elsewhere it is not shown. */
+const needsKeys = (): HTMLElement => el('p', { className: 'needs-keys' }, words.start.needsKeys);
+
 /** The first page. `play` gives the words for what went wrong, if it did. */
 export function startScreen(go: { play: () => Promise<string | null>; oneKeyboard: () => void; settings: () => void }): Screen {
   const title = gameName();
@@ -57,6 +60,7 @@ export function startScreen(go: { play: () => Promise<string | null>; oneKeyboar
       button(words.settings.title, go.settings),
     ),
     problem,
+    needsKeys(),
   );
   return { root, title };
 }
@@ -71,6 +75,7 @@ export function joinScreen(go: { join: () => void; settings: () => void }): Scre
     title,
     el('p', { className: 'about' }, words.start.about),
     el('div', { className: 'choices' }, button(words.join.join, go.join), button(words.settings.title, go.settings)),
+    needsKeys(),
   );
   return { root, title };
 }
@@ -113,6 +118,9 @@ export type LobbyActions = {
   choose(hero: 0 | 1 | null): void;
   ready(ready: boolean): void;
   leave(): void;
+  /** Whether a room beyond the first is kept here. The game begins in the earlier one of what both have. */
+  hasBegun(): boolean;
+  anew(): void;
 };
 
 /** Where two players find each other, choose heroes and get ready. It is changed in place, so that nobody loses the focus. */
@@ -125,6 +133,9 @@ export class Lobby implements Screen {
   private readonly heroes: { choose: HTMLButtonElement; who: HTMLElement }[];
   private readonly ready: HTMLButtonElement;
   private readonly hint = el('p', { className: 'hint', id: 'ready-hint' });
+  private readonly progress = el('p', { className: 'hint' });
+  private readonly anew: HTMLButtonElement;
+  private readonly hasBegun: () => boolean;
   private state!: RoomState;
   private patience: ReturnType<typeof setTimeout> | undefined;
 
@@ -145,6 +156,14 @@ export class Lobby implements Screen {
     });
     this.ready = button(words.lobby.ready, () => this.canBeReady && act.ready(!this.me.ready), 'main');
     this.ready.setAttribute('aria-describedby', this.hint.id);
+    this.anew = button(words.lobby.anew, () => {
+      act.anew();
+      setText(this.progress, words.lobby.isAnew);
+      announce(words.lobby.isAnew);
+      this.ready.focus();
+      this.anew.hidden = true;
+    });
+    this.hasBegun = act.hasBegun;
     const heroes = el('div', { className: 'heroes', role: 'group', ariaLabel: words.lobby.heroes }, ...this.heroes.map((h) => h.choose));
     this.root = el(
       'div',
@@ -156,6 +175,7 @@ export class Lobby implements Screen {
       heroes,
       el('div', { className: 'row' }, this.ready, button(words.back, act.leave)),
       this.hint,
+      el('div', { className: 'progress' }, this.progress, this.anew),
       el('section', { ariaLabel: words.controls.title }, controls(null, keys)),
     );
   }
@@ -179,6 +199,9 @@ export class Lobby implements Screen {
     const isHere = friend.taken && parting !== 'lost';
     if (isHere && this.invitation.contains(document.activeElement)) this.title.focus();
     this.invitation.hidden = isHere;
+
+    this.anew.hidden = !this.hasBegun();
+    if (!this.anew.hidden) setText(this.progress, words.lobby.goesOn);
 
     this.heroes.forEach(({ choose, who }, hero) => {
       const owner = me.hero === hero ? 'yours' : friend.hero === hero ? 'friends' : 'free';

@@ -54,7 +54,7 @@ Check what cannot be checked on one computer:
 - [ ] Two computers on two different internet connections find each other and play
 - [ ] A phone's hotspot on one side, and a network at work or school, as these often need the relay
 - [ ] **Hide my address** on: the game connects, and is still quick enough
-- [ ] A Mac with an Apple chip and a Windows computer play the whole room together without corrections that never end
+- [ ] A Mac with an Apple chip and a Windows computer play the whole chapter together without corrections that never end
 - [ ] A laptop that was closed for a minute comes back with the same link
 
 ## Still untested

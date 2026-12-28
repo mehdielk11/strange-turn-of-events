@@ -681,6 +681,21 @@ test('a pair begins in the lower of the two saved rooms, and after a reload in t
   }
 });
 
+test('one of a pair that has been here before has both start from the beginning', async ({ pages }) => {
+  const [wren, bodkin] = pages;
+  await wren.goto('/');
+  for (const page of pages) {
+    if (page === bodkin) await page.goto('/');
+    await saveIn(page, '3');
+  }
+  await meet(pages);
+  await click(bodkin, 'Start from the beginning');
+  await expect(says(bodkin, 'You will both start from the beginning.')).toBeVisible();
+  await expectReadable(bodkin, 'starting anew');
+  await getReady(pages);
+  for (const page of pages) expect(await roomOf(page)).toBe(0);
+});
+
 test('a damaged saved room is the first one', async ({ pages }) => {
   const link = await makeRoom(pages[0]);
   await pages[1].goto(link);

@@ -7,6 +7,8 @@ who have never seen it says more than all the checks.
 
 - Two people who like each other, on two computers, talking (a call will do). Chrome on both.
 - Send the link. Say only: "You are chained together. Get up the tower." Nothing about keys: the game has to tell them.
+- The game goes on where these two computers stopped the last time. If somebody has played on them before, press
+  **Start from the beginning** under the heroes.
 - Ask whether you may watch one screen, and write down the time of each new room.
 
 ## While they play

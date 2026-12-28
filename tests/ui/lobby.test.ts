@@ -52,9 +52,9 @@ test('while it counts down, the pause is still put down to whoever was away last
   expect(by.see(both)).toBe('friend');
 });
 
-function openLobby() {
+function openLobby(room = 0) {
   const told = openPage();
-  const lobby = new Lobby('https://game.example/r/BCDFGH', { choose: () => {}, ready: () => {}, leave: () => {} });
+  const lobby = new Lobby('https://game.example/r/BCDFGH', { choose: () => {}, ready: () => {}, leave: () => {}, hasBegun: () => room > 0, anew: () => (room = 0) });
   const state: RoomState = { phase: 'lobby', started: false, online: true, heard: true, seat: 0, seats: [ready, seat({ hero: 1 })] };
   return { told, lobby, state, seen: () => fake(lobby.root).seen };
 }
@@ -87,4 +87,23 @@ test('who waits for a friend to press Ready is told what may be the reason, but 
   vi.advanceTimersByTime(60_000);
   expect(told).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test('who has been here before can have both start from the beginning', () => {
+  const { told, lobby, state, seen } = openLobby(3);
+  const words = 'You will both start from the beginning.';
+  lobby.update(state, null);
+  expect(seen()).toContain('The game goes on in the furthest room that you have both come to.');
+  fake(lobby.root).press('Start from the beginning');
+  expect(told.at(-1)).toBe(words);
+  for (let i = 0; i < 2; i++) {
+    expect(seen()).toContain(words);
+    expect(fake(lobby.root).buttons.has('Start from the beginning')).toBe(false);
+    lobby.update(state, null);
+  }
+
+  const first = openLobby();
+  first.lobby.update(first.state, null);
+  expect(first.seen()).not.toContain('Start from the beginning');
+  expect(first.seen()).not.toContain('furthest');
 });

@@ -2,9 +2,10 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig(({ mode }) => ({
   build: {
-    // `vite build --mode e2e` builds the same pages with what the checks need, and one page more. That never gets into `dist`.
+    // `vite build --mode e2e` builds the game with what the checks need, and two pages more. They never get into `dist`: the grey
+    // room is for whoever works on the game, with `npm run dev`.
     outDir: mode === 'e2e' ? '.wrangler/e2e/page' : 'dist',
-    rolldownOptions: { input: ['index.html', 'grey.html', ...(mode === 'e2e' ? ['e2e/online/index.html'] : [])] },
+    rolldownOptions: { input: ['index.html', ...(mode === 'e2e' ? ['grey.html', 'e2e/online/index.html'] : [])] },
   },
   // Tells two builds apart, even of the same files: players may only meet if their pages come from one build.
   define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },
