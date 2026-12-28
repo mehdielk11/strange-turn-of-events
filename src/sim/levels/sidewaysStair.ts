@@ -63,4 +63,5 @@ export const sidewaysStair: Room = {
     { who: 1, words: 'sidewaysEnd', when: { inside: box(28.2, 30.8, 2.1, 5) } },
   ],
   hint: { x: 10.3, y: 0.5 },
+  hints: [{ inside: box(15.4, 20.8, 0.5, 4), at: { x: 19.9, y: 1.7 } }],
 };

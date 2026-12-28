@@ -56,4 +56,5 @@ export const bellLift: Room = {
     { who: 1, words: 'liftUp', when: { inside: box(14.1, 17, 2.6, 4.2) } },
   ],
   hint: { x: -1.2, y: 0 },
+  hints: [{ inside: box(6.9, 14.1, -2, 4.4), at: { x: 12.1, y: 2.6 } }],
 };

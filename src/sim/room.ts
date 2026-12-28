@@ -59,6 +59,8 @@ export type Room = {
   bubbles: Bubble[];
   /** What to look at next, for players who are stuck. */
   hint: Vec;
+  /** The same for further on in the room: the last of these counts in whose place a hero has been since the last fall. */
+  hints?: { inside: Box; at: Vec }[];
   /** How often `quarterTurn` has turned it. Leave it out. */
   turns?: 1 | 2 | 3;
 };
@@ -108,6 +110,7 @@ export function quarterTurn({ turns, ...room }: Room): Room {
     ...(room.bell && { bell: { ...room.bell, at: turned(room.bell.at), clapper: turnedBox(room.bell.clapper) } }),
     bubbles: room.bubbles.map((b) => (b.when === 'start' ? b : { ...b, when: { inside: turnedBox(b.when.inside) } })),
     hint: turned(room.hint),
+    ...(room.hints && { hints: room.hints.map(({ inside, at }) => ({ inside: turnedBox(inside), at: turned(at) })) }),
     ...(quarters && { turns: quarters }),
   };
 }

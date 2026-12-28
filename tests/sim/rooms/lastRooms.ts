@@ -1,6 +1,6 @@
 import { Btn } from '../../../src/sim/buttons';
 import type { WorldView } from '../../../src/sim/world';
-import { brace, clamber, climb, glow, hanging, heavy, jump, letGo, on, runOff, stay, swing, towards, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair } from '../steps';
+import { brace, climb, glow, hanging, heavy, jump, letGo, on, runOff, stay, swing, towards, until, upStairs, wait, walk, type Act, type Leg, type Spot, type Stair } from '../steps';
 import { across, eitherWay, follow, helpUp, inBalance, onBlock, onFar, onto, up, upSlope, type Far } from './solutions';
 
 /** How the last two rooms of the chapter are solved. In functions, as `solutions.ts` and this file need each other. */
@@ -86,9 +86,9 @@ function climbOut(...stair: Stair): Act {
   };
 }
 
-/** Gets onto the edge that begins at `edge`, and holds on to it with the feet. */
-const landAt = (edge: number, getsOn: Act): Act => (me, t, view) =>
-  me.bracing || (t > 0 && me.grounded && me.pos.x > edge - 0.2) ? brace(me, t, view) : { press: getsOn(me, t, view).press, done: false };
+/** Swings onto the floor that begins at `edge`, and holds on to it with the feet. */
+const landOn = (edge: number): Act => (me, t, view) =>
+  me.bracing || (t > 0 && me.grounded && me.pos.x > edge - 0.25) ? brace(me, t, view) : { press: swing(edge)(me, t, view).press, done: false };
 
 /** Out of the hole beside a beam at `x`, back to the floor at the height `y`, and with a run onto the beam. */
 function ontoBeam(x: number, y: number, depth: number): Act {
@@ -104,8 +104,8 @@ function ontoBeam(x: number, y: number, depth: number): Act {
   };
 }
 
-/** A beam at `x`, on the cracked floor `floor` at the height `y`. Beyond it the way goes on to `far`, for which `light` is needed or not. */
-export function overBeam(name: string, near: Spot, floor: number, x: number, y: number, [ledge, depth]: [number, number], far: number, light: (act: Act) => Act, getsOn = clamber(1, ledge)): Leg[] {
+/** A beam at `x`, on the cracked floor `floor` at the height `y`. Beyond it they go on to `far` on the ledge at the height `ledge`. */
+export function overBeam(name: string, near: Spot, floor: number, x: number, y: number, [ledge, depth]: [number, number], far: number): Leg[] {
   const top = y + 0.7;
   /** Anywhere before the way on, but for the chimney. */
   const left = { ...near, right: x + 0.85, y: y - depth, top };
@@ -119,12 +119,12 @@ export function overBeam(name: string, near: Spot, floor: number, x: number, y: 
   /** Down into the hole. */
   const toHole: Act = until(walk(x - 0.45), (me) => me.grounded && me.pos.x > x - 0.9 && me.pos.x < x);
   const hoist: Leg['steps'] = [
-    [light(landAt(x + 1.6, getsOn)), heavy()],
-    [light(brace), ontoBeam(x, y, depth)],
+    [landOn(x + 1.4), heavy(walk(x - 0.25))],
+    [brace, ontoBeam(x, y, depth)],
     // She stays at the edge: there he can climb however he swings.
-    [light(brace), until(runOff(1), (me) => me.pos.y < y - 0.75)],
-    [light(brace), climb(ledge)],
-    [light(walk(far)), walk(far - 0.4)],
+    [brace, until(runOff(1), (me) => me.pos.x > x + 0.6 && me.pos.y < y - 0.75)],
+    [brace, climb(ledge)],
+    [walk(far), walk(far - 0.4)],
   ];
   const onFloor = { ...near, right: x + 1.6, y, top };
   return [
@@ -154,23 +154,26 @@ export function overBeam(name: string, near: Spot, floor: number, x: number, y: 
 }
 
 export function beams(): Leg[] {
-  const [x, y] = [10.7, -3.1];
+  const [x, y] = [10.7, -3.6];
   const mouth = 23;
   // Under the wall there is no room to jump.
   const underWall = (to: number): Act => (me, t, view) =>
-    me.pos.x < 5.2 ? { press: walk(5.4)(me, t, view).press, done: false } : upStairs([[6, -3.9], [to, y]])(me, t, view);
+    me.pos.x < 5.2 ? { press: walk(5.4)(me, t, view).press, done: false } : upStairs([[to, y]])(me, t, view);
   const ledge = on(1.6, 4.6, -2.25);
-  const under = on(2.6, 8, -4.75, y);
-  const left = on(-8, 0.85, -3.7, -0.55);
+  const under = on(2.6, 8, -4.75, y + 0.2);
+  const left = on(-8, 0.85, -3.95, -0.55);
   const last = on(17, 23.3, -4.6, -3.4);
+  const pit = on(x + 2.3, 17.1, -8.2, -5.8);
+  const outOfPit = (to: number): Act => climbOut([x + 3.15, -7], [x + 2.65, -5.8], [to, -4.6]);
+  const secondLedge = on(x + 1.4, x + 2.6, -4.6);
   const hill: Far = { from: mouth + 2, way: 1, lowest: -8.6, x: mouth + 4.4, y: -4.1 };
   const outside = on(hill.from - 0.3, mouth + 11, hill.lowest, -2.1);
   return [
-    ...overBeam('the first beam', on(-8, 0, -1.25), 0, 0, -1.25, [-2.25, 2.45], 2.3, (act) => act),
+    ...overBeam('the first beam', on(-8, 0, -1.25), 0, 0, -1.25, [-2.25, 2.7], 2.3),
     ...inBalance('the first floor', hanging(0.6, 1.6, -2.25), hanging(2.8, 4.4, -2.3), -2.25),
     ...helpUp('under the first beam', ledge, letGo, hanging(0.6, 1.8, -2.25), -2.25),
     ...eitherWay(
-      { name: 'after the other over the first beam', from: [left, ledge], steps: [[ontoBeam(0, -1.25, 2.45), walk(2)], [until(runOff(1), (me) => me.pos.y < -2), brace], [climb(-2.25), brace]] },
+      { name: 'after the other over the first beam', from: [left, ledge], steps: [[ontoBeam(0, -1.25, 2.7), walk(2)], [until(runOff(1), (me) => me.pos.y < -2), brace], [climb(-2.25), brace]] },
       { name: 'back to who hangs behind the first beam', from: [hanging(0.6, 1.6, -2.25), on(2.6, 5.7, -4.75, -3.5)], steps: [[letGo, climbOut([3.1, -3.5], [2.2, -2.25])], [letGo, brace], [climb(-2.25), brace]] },
       { name: 'after the other through the floor', from: [ledge, under], steps: [[runOff(1), wait], [wait, wait]] },
     ),
@@ -184,9 +187,23 @@ export function beams(): Leg[] {
         [wait, wait],
       ],
     },
-    ...eitherWay({ name: 'up to the other', from: [under, on(6.3, x + 0.85, y - 2.1, y + 0.7)], steps: [[underWall(7.6), wait]] }),
-    { name: 'up to the second floor', from: [under, under], steps: [[underWall(7.6), underWall(7.1)]] },
-    ...overBeam('the second beam', on(6.3, x, y), 2, x, y, [-4.6, 2.1], 18, glow, swing(x + 1.6)),
+    ...eitherWay({ name: 'up to the other', from: [under, on(5.6, x + 0.85, y - 2.7, y + 0.7)], steps: [[underWall(7.6), wait]] }),
+    { name: 'up to the second floor', from: [under, under], steps: [[underWall(7.4), underWall(6.8)]] },
+    ...overBeam('the second beam', on(5.6, x, y), 2, x, y, [-4.6, 2.7], 12.8),
+    ...inBalance('the second ledge', hanging(x + 0.6, x + 1.6, -4.6), hanging(x + 2.4, 17.1, -4.6), -4.6),
+    ...helpUp('the second ledge', secondLedge, letGo, hanging(x + 0.6, 17.1, -4.6), -4.6),
+    ...eitherWay({
+      name: 'after the other over the second beam',
+      from: [on(5.6, x + 1.6, y - 2.7, y + 0.7), secondLedge],
+      steps: [[ontoBeam(x, y, 2.7), walk(x + 1.8)], [until(runOff(1), (me) => me.pos.x > x + 0.6 && me.pos.y < y - 0.75), brace], [climb(-4.6), brace]],
+    }),
+    ...eitherWay(
+      { name: 'out of the pit, from where the other hangs', from: [pit, hanging(x + 0.6, x + 1.6, -4.6)], steps: [[outOfPit(x + 1.9), letGo]] },
+      { name: 'out of the pit to the other', from: [pit, secondLedge], steps: [[outOfPit(x + 1.9), wait]] },
+      { name: 'out of the pit, up the chain', from: [last, pit], steps: [[walk(17.4), walk(16.6)], [brace, letGo], [brace, climb(-4.6)]] },
+    ),
+    { name: 'out of the pit', from: [pit, pit], steps: [[outOfPit(x + 2.1), outOfPit(x + 1.8)]] },
+    { name: 'over the ghost', from: [secondLedge, secondLedge], steps: [[glow(walk(x + 2)), walk(x + 1.9)], [glow(walk(18)), walk(17.6)]] },
     ...helpUp('the end of the ghost', last, letGo, hanging(11, 17.1, -4.6), -4.6),
     ...across('the end of the tower', last, mouth, hill),
     upSlope('up the hill', hill),

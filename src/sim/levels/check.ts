@@ -28,7 +28,7 @@ export function checkRoom(room: Room, words: Words): string[] {
   // All else is worked out with these.
   const gaps = missing(room);
   if (gaps.length > 0) return gaps;
-  const { boxes, ghosts, cracked, bell, bubbles, spawns, exit, chainFrom, fallY, hint } = room;
+  const { boxes, ghosts, cracked, bell, bubbles, spawns, exit, chainFrom, fallY, hint, hints = [] } = room;
 
   const problems: string[] = [];
   const check = (isFine: boolean, problem: string): void => void (isFine || problems.push(problem));
@@ -74,6 +74,7 @@ export function checkRoom(room: Room, words: Words): string[] {
   const isNear = ({ x, y }: Vec): boolean => x > left - FAR && x < right + FAR && y > bottom - FAR && y < ceiling + FAR;
   const marks: [string, Vec][] = [
     ['the hint', hint],
+    ...hints.flatMap(({ inside, at }, i): [string, Vec][] => [[`hint ${i + 2}`, at], [`the place of hint ${i + 2}`, inside]]),
     ...(bell ? ([['the bell', bell.at], ['the clapper', bell.clapper]] satisfies [string, Vec][]) : []),
     ...bubbles.flatMap(({ when }, i): [string, Vec][] => (when === 'start' ? [] : [[`the place of bubble ${i + 1}`, when.inside]])),
   ];
@@ -165,6 +166,7 @@ function missing(room: unknown): string[] {
       }),
     ),
     hint: place,
+    hints: (value, path) => void (value === undefined || list(fields({ inside: sized, at: place }))(value, path)),
   })(room, '');
   return problems;
 }

@@ -197,6 +197,27 @@ test('the crow appears after the fourth failure and is gone in the next room', (
   expect(now().crow).toBe(false);
 });
 
+test('the crow points further on once a hero has been there, and back again after a failure', () => {
+  const [first, second, third] = [{ x: 0, y: 1 }, { x: 5, y: 1 }, { x: 9, y: 1 }];
+  const { world, now } = alone([hall({ hint: first, hints: [{ inside: block(3, 6, 0, 2), at: second }, { inside: block(8, 10, 0, 2), at: third }] })]);
+  const goTo = (x: number): void => {
+    for (let i = 0; i < 600 && Math.abs(world.view().heroes[1].pos.x - x) > 0.3; i++) {
+      const way = world.view().heroes[1].pos.x < x ? Btn.Right : Btn.Left;
+      world.step([way, way]);
+      now();
+    }
+  };
+  expect(now().hint).toEqual(first);
+  goTo(4.5);
+  expect(now().hint).toEqual(second);
+  goTo(9);
+  expect(now().hint).toEqual(third);
+  goTo(1);
+  expect(now().hint).toEqual(third);
+  for (let i = 0; i < RESET_TICKS + 1; i++) world.step([Btn.Reset, Btn.Reset]);
+  expect(now().hint).toEqual(first);
+});
+
 test('falls count like resets', () => {
   const cliff = roomOf([block(-4, 1, -1, 0)], [{ x: -1, y: 0.5 }, { x: 0, y: 0.5 }]);
   const world = new SimWorld([cliff]);

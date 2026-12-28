@@ -35,6 +35,7 @@ const full = (): Room => ({
     { who: 1, words: 'hello', when: { inside: block(1, 2, 0, 2) } },
   ],
   hint: { x: 3, y: 0.1 },
+  hints: [{ inside: block(4, 6, 0, 2), at: { x: 7, y: 0.5 } }],
 });
 
 describe('a quarter turn', () => {
@@ -63,6 +64,7 @@ describe('a quarter turn', () => {
     expect(r.bell!.at).toEqual({ x: 6, y: -0.7 });
     expect(r.bell!.clapper.y).toBe(-0.7);
     expect(r.hint).toEqual({ x: 0.1, y: -3 });
+    expect(r.hints).toEqual([{ inside: { x: 1, y: -5, hw: 1, hh: 1 }, at: { x: 0.5, y: -7 } }]);
     expect(r.bubbles[1].when).toEqual({ inside: { x: 1, y: -1.5, hw: 1, hh: 0.5 } });
     expect(r.bubbles[0]).toEqual(full().bubbles[0]);
   });
@@ -177,6 +179,8 @@ describe('checking levels', () => {
     ['too many words', (r) => (r.bubbles[0].words = 'ten'), /^bubble 1 has 10 words, and there must be under ten$/],
     ['a bubble far outside', (r) => (r.bubbles[1].when = { inside: block(40, 41, 0, 2) }), /^the place of bubble 2 is far outside the room$/],
     ['a hint far outside', (r) => (r.hint.y = 30), /^the hint is far outside the room$/],
+    ['a second hint far outside', (r) => (r.hints![0].at.y = 30), /^hint 2 is far outside the room$/],
+    ['a second hint for a place far outside', (r) => (r.hints![0].inside = block(40, 41, 0, 2)), /^the place of hint 2 is far outside the room$/],
     ['a bell far outside', (r) => (r.bell!.at.y = 60), /^the bell is far outside the room$/],
     ['a clapper far outside', (r) => (r.bell!.clapper.x = -30), /^the clapper is far outside the room$/],
     ['a start up in the air', (r) => (r.spawns[0].y = 1.5), /^Wren starts 1 m above the floor$/],
@@ -227,6 +231,7 @@ describe('checking levels', () => {
     ['one spawn', (r) => r.spawns.pop(), /^spawns has 1 entries instead of 2$/],
     ['exit', (r) => delete r.exit, /^exit is missing$/],
     ['hint', (r) => delete r.hint, /^hint is missing$/],
+    ['the place of a second hint', (r) => delete r.hints[0].inside, /^hints\.0\.inside is missing$/],
     ['fallY', (r) => delete r.fallY, /^fallY is not a number$/],
     ['a box', (r) => (r.boxes[1] = null), /^boxes\.1 is missing$/],
     ['a box without x', (r) => delete r.boxes[1].x, /^boxes\.1\.x is not a number$/],

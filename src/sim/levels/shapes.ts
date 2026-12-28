@@ -21,7 +21,7 @@ export const rubble = (x: number, lowest: number, way: 1 | -1, steps: number, bo
   });
 
 /**
- * A beam at `x` on one long cracked floor at the height `y`. The floor also stops up the way on, which begins 1.6 m to the right of
+ * A beam at `x` on one long cracked floor at the height `y`. The floor also stops up the way on, which begins 1.4 m to the right of
  * `x` under a wall that hangs down from `roof`: so nobody gets there before Bodkin has broken it. Then a hole with steps is
  * open on the left of the beam and a chimney on its right. One hangs in the chimney, the other sinks into the hole and
  * hoists the partner up to the way on, just as far as the hole is deep.
@@ -36,7 +36,7 @@ export const overBeam = (x: number, y: number, depth: number, bottom: number, ro
     box(x, x + 0.6, y + 0.3, y + 0.7), // beam
     box(x + 1.4, x + 2.2, y + 0.6, roof), // hanging wall
   ],
-  floor: box(x - 2.3, x + 1.6, y - 0.4, y),
+  floor: box(x - 2.3, x + 1.4, y - 0.4, y),
 });
 
 /** To the centimetre, so that steps meet exactly. */
