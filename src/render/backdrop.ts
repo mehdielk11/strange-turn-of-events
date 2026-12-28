@@ -15,6 +15,8 @@ const APPEARS = 0.5;
 export class Paintings {
   private readonly textures = new Map<string, Texture | null>();
   private readonly renderer: Renderer;
+  private isOver = false;
+  private readonly leaving = new AbortController();
 
   constructor(renderer: Renderer) {
     this.renderer = renderer;
@@ -27,25 +29,35 @@ export class Paintings {
 
   /** Never fails: without its painting, a room has a plain sky. */
   async load({ picture }: Mood): Promise<void> {
-    if (this.textures.has(picture)) return;
+    if (this.isOver || this.textures.has(picture)) return;
     this.textures.set(picture, null);
     try {
-      const answer = await fetch(artUrl(picture));
+      const answer = await fetch(artUrl(picture), { signal: this.leaving.signal });
       if (!answer.ok) throw new Error(`${answer.status} for ${answer.url}`);
       // Read away from the page's own thread, so that no frame has to wait for it.
       const resource = await createImageBitmap(await answer.blob());
+      if (this.isOver) return resource.close();
       const texture = new Texture({ source: new ImageSource({ resource, scaleMode: 'linear' }) });
       // Up to the graphics card now, and not when the room changes.
       this.renderer.texture.initSource(texture.source);
       this.textures.set(picture, texture);
     } catch (error) {
+      if (this.isOver) return;
       console.info('A painting is missing.', error);
       this.textures.delete(picture);
     }
   }
 
+  /** Also of those that are still on their way. */
   destroy(): void {
-    for (const texture of this.textures.values()) texture?.destroy(true);
+    this.isOver = true;
+    this.leaving.abort();
+    for (const texture of this.textures.values()) {
+      const bitmap: ImageBitmap | undefined = texture?.source.resource;
+      texture?.destroy(true);
+      bitmap?.close();
+    }
+    this.textures.clear();
   }
 }
 

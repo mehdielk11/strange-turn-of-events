@@ -28,6 +28,8 @@ const LINK_LENGTH = (CHAIN_LENGTH / SHOWN) * PX;
 const LINK_OVERLAP = 5;
 /** Sparks fly where the chain slides over a corner faster than this, in m/s. */
 const SPARKS_FROM = 2.2;
+/** What browsers say of a part of the page that did not come over the line. */
+const NOT_LOADED = /dynamically imported module|module script/i;
 /** Longest wait for the first painting, in ms. */
 const PATIENCE = 1500;
 
@@ -88,12 +90,19 @@ export class Scene {
     return new Scene(app, host, rooms, kits, paintings);
   }
 
-  /** Makes and drops an empty picture. */
+  /**
+   * Makes and drops an empty picture. If that does not work though all of it is there, as when the browser's graphics are
+   * turned off, the error's `cause` is 'picture'. All other errors are of things that did not come over the line.
+   */
   static async warmUp(): Promise<void> {
-    const app = new Application();
-    await app.init({ width: 1, height: 1, antialias: true, autoStart: false, preference: ['webgl', 'webgpu'] });
-    app.render();
-    app.destroy({ removeView: true });
+    try {
+      const app = new Application();
+      await app.init({ width: 1, height: 1, antialias: true, autoStart: false, preference: ['webgl', 'webgpu'] });
+      app.render();
+      app.destroy({ removeView: true });
+    } catch (error) {
+      throw NOT_LOADED.test(String(error)) ? error : new Error(`The picture cannot start. ${error}`, { cause: 'picture' });
+    }
     await loadKits();
   }
 
@@ -273,7 +282,7 @@ export class Scene {
 
     this.placeNames(v, onScreen);
     const names = this.heroes.map((h) => h.name);
-    if (signs) this.signals.draw(signs, room.hint, v.heroes.map((h) => onScreen(h.pos)), names, onScreen, { width, height }, dt);
+    if (signs) this.signals.draw(signs, room.hint, v.heroes.map((h) => onScreen(h.pos)), shot.zoom, names, onScreen, { width, height }, dt);
     this.dark.visible = light * roll.light < 1;
     this.dark.alpha = 1 - light * roll.light;
     this.dark.scale.set(width, height);

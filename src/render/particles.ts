@@ -94,10 +94,10 @@ export class Particles {
     this.add('drop', { x: at.x + way * 0.2, y: at.y + 0.3, vx: way * (0.6 + Math.random()), vy: 1.4 + Math.random(), life: 0.45, size: 0.06, alpha: 0.95 });
   }
 
+  /** Takes away all that flies about. A shake dies away by itself: that of the tower's fall begins with the new room. */
   clear(): void {
     for (const { shape } of this.bits) this.release(shape);
     this.bits = [];
-    this.shake = 0;
   }
 
   draw(dt: number): void {

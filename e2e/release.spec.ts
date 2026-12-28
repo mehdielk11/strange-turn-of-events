@@ -20,10 +20,10 @@ const filesIn = (folder: string): string[] =>
 /** Pictures are compressed already; the rest is what Cloudflare compresses on its way. */
 const sizeOf = (path: string): number => (path.endsWith('.webp') ? statSync(path).size : gzipSync(readFileSync(path)).length);
 
-test('all there is comes to less than 3 MB compressed', () => {
+test('all there is comes to less than 2.5 MB compressed', () => {
   const total = filesIn(PAGE).reduce((sum, path) => sum + sizeOf(path), 0);
   console.log(`the whole build: ${(total / MB).toFixed(2)} MB compressed`);
-  expect(total).toBeLessThan(3 * MB);
+  expect(total).toBeLessThan(2.5 * MB);
 });
 
 test('at 20 Mbps and 40 ms the first room is playable within 10 s of loading, and nothing comes from another site', async ({ pages, baseURL }) => {

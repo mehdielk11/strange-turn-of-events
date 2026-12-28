@@ -49,6 +49,8 @@ class Loop {
   /** Call every frame. */
   set(engine: Engine, gain: number, rate: number, pan: number, dt: number): void {
     this.silent = gain > 0.004 ? 0 : this.silent + dt;
+    // It had to make room for another sound.
+    if (this.voice?.isCut) this.voice = null;
     if (!this.voice) {
       if (this.silent === 0) this.voice = engine.play(clipOf(this.name), { gain, rate, pan, rank: NOW });
     } else if (this.silent > 0.6) {
@@ -95,7 +97,7 @@ export class Sound {
   private cracks: number[] = [];
   private pushedAt = -1;
   /** What was shown at the last frame. */
-  private said: Pick<Signs, 'count' | 'emotes'> = { count: null, emotes: [null, null] };
+  private said: Pick<Signs, 'count' | 'made'> = { count: null, made: [0, 0] };
 
   /** `engine` is for the checks. */
   constructor(player: 0 | 1, rooms: readonly Room[], engine?: Engine) {
@@ -115,6 +117,7 @@ export class Sound {
     if (this.stopped) return;
     this.stopped = true;
     this.listening.abort();
+    this.attempt((engine) => this.hush(engine));
     setWanted(false, true);
   }
 
@@ -139,6 +142,8 @@ export class Sound {
       this.hum.set(engine, wren.glowing ? 0.5 : 0, 1, this.panOf(wren.pos.x), dt);
       this.crackle(view);
       this.music ??= new Music(engine);
+      // The melody is upside down for as long as the tower is, for both: also for who comes in only then.
+      this.music.upsideDown = this.rooms[session.confirmed.room].turns !== undefined;
       this.music.frame(this.moodOf(view), dt);
     });
   }
@@ -155,19 +160,14 @@ export class Sound {
   }
 
   /** What the players tell each other, each once. Call every frame. */
-  signs({ count, emotes }: Pick<Signs, 'count' | 'emotes'>, { heroes }: Pick<WorldView, 'heroes'>): void {
+  signs({ count, emotes, made }: Pick<Signs, 'count' | 'emotes' | 'made'>, { heroes }: Pick<WorldView, 'heroes'>): void {
     const { said } = this;
     if (count !== null && count !== said.count) this.play('count', { kind: count === 'GO!' ? 1 : 0 });
     for (const who of BOTH) {
       const emote = emotes[who];
-      if (emote && emote !== said.emotes[who]) this.play('emote', { kind: EMOTES.indexOf(emote), x: heroes[who].pos.x });
+      if (emote && made[who] !== said.made[who]) this.play('emote', { kind: EMOTES.indexOf(emote), x: heroes[who].pos.x });
     }
-    this.said = { count, emotes };
-  }
-
-  /** The melody is upside down for as long as this is so. The Topple's event turns it over; the next room turns it back. */
-  setUpsideDown(upsideDown: boolean): void {
-    if (this.music) this.music.upsideDown = upsideDown;
+    this.said = { count, made };
   }
 
   private tell(event: GameEvent): void {
@@ -216,10 +216,8 @@ export class Sound {
       case 'chainSlack':
         return this.play('slack', { x: this.middle, gain: 0.45 + 0.55 * strength, rate: some(0.95, 1.08) });
       case 'topple':
-        this.setUpsideDown(!this.music?.upsideDown);
         return this.play('topple', { rank: NOW });
       case 'room':
-        this.setUpsideDown(false);
         return this.play('room', { rank: NOW });
       case 'finished':
         return this.play('finished', { rank: NOW });
