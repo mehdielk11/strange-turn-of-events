@@ -29,7 +29,7 @@ export function oneKeyboardScreen(keys: KeySets, go: { start: () => void; anew: 
       button(go.anew ? text.goOn : text.start, go.start, 'main'),
       ...(go.anew ? [button(text.anew, go.anew)] : []),
       button(words.settings.keys, go.keys),
-      button(words.back, go.back),
+      button(text.back, go.back),
     ),
   );
   return { root, title, back: go.back };

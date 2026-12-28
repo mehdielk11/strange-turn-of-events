@@ -32,7 +32,7 @@ export const sharedKeys = (hero: 0 | 1, keys: KeySets): words.Control[] =>
 
 /** All that can be pressed, on the keyboard and on a gamepad: for one hero, or for both as long as none is chosen. */
 export function controls(hero: 0 | 1 | null, keys: KeySets = DEFAULT_KEYS): HTMLElement {
-  return el('div', { className: 'controls' }, table(words.controls.play, words.keysOf(hero, keys.own)), table(words.controls.talk, words.signalKeys));
+  return el('div', { className: 'controls' }, table(words.controls.play, words.keysOf(hero, keys.own)), table(words.controls.talk, words.signalKeys()));
 }
 
 /** The same for two players at one keyboard. */

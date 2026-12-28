@@ -149,6 +149,7 @@ input {
 .start > .about {
   max-width: 26em;
   font: 400 clamp(17px, 1.3vw, 21px) / 1.4 var(--book);
+  text-wrap: balance;
 }
 .start > .problem {
   max-width: 30em;
@@ -328,7 +329,7 @@ input {
   gap: 14px;
 }
 .player header svg {
-  height: 84px;
+  height: 100px;
 }
 .player header h2 {
   font-size: 24px;

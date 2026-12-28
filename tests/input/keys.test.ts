@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { ACTIONS, changeKey, checkedKeys, DEFAULT_KEYS, isRefusal, keyName, ownMap, sharedMap, type KeySets } from '../../src/input/keys';
+import { afterEach, expect, test, vi } from 'vitest';
+import { ACTIONS, changeKey, checkedKeys, DEFAULT_KEYS, isRefusal, keyName, learnKeyboard, ownMap, sharedMap, type KeySets } from '../../src/input/keys';
 import { Btn } from '../../src/sim/buttons';
 
 const changed = (...args: Parameters<typeof changeKey>): KeySets => {
@@ -56,4 +56,17 @@ test('every key from the start may be chosen, and has a short name', () => {
       }
     }
   }
+});
+
+afterEach(() => void vi.unstubAllGlobals());
+
+test('on a French keyboard keys are named as they are there, and the one with M is not free', async () => {
+  const french = new Map([['KeyW', 'z'], ['KeyA', 'q'], ['Semicolon', 'm'], ['Digit1', '&']]);
+  vi.stubGlobal('navigator', { keyboard: { getLayoutMap: async () => french } });
+  await learnKeyboard();
+  expect(['KeyW', 'KeyA', 'KeyD', 'Digit1', 'ArrowUp'].map(keyName)).toEqual(['Z', 'Q', 'D', '1', '↑']);
+  expect(changeKey(DEFAULT_KEYS, 'bodkin', 'jump', 'Semicolon')).toEqual({ why: 'notFree' });
+  vi.stubGlobal('navigator', {});
+  await learnKeyboard();
+  expect(keyName('KeyW')).toBe('W');
 });

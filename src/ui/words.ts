@@ -1,6 +1,6 @@
 /** All words that players see, except those drawn into the picture and those of the grey room. */
 
-import { DEFAULT_KEYS, keyName, type Action, type KeySet, type SetName } from '../input/keys';
+import { DEFAULT_KEYS, keyName, keyNames, type Action, type KeySet, type SetName } from '../input/keys';
 import type { Tale } from '../app/story';
 
 type Hero = 0 | 1;
@@ -125,6 +125,7 @@ export const oneKeyboard = {
   start: 'Start',
   goOn: 'Go on where you were',
   anew: 'Start from the beginning',
+  back: 'Back',
 };
 
 export const menu = {
@@ -224,18 +225,17 @@ export type Control = { keys: string[]; pad?: string; does: string; short: strin
 
 /** What each key does in play. Without a hero, for both. */
 export function keysOf(hero: Hero | null, set: KeySet = DEFAULT_KEYS.own): Control[] {
-  const named = (codes: readonly string[]): string[] => [...new Set(codes.map((code) => (code.startsWith('Shift') && codes.length > 1 ? 'Shift' : keyName(code))))];
-  const [left, right] = [named(set.left), named(set.right)];
+  const [left, right] = [keyNames(set.left), keyNames(set.right)];
   // Those that belong together stand together.
   const ways = Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [left[i], right[i]]).flat().filter((key) => key !== undefined);
   const skill = hero === null ? 'hold to glow, or be heavy' : hero === 0 ? 'hold to glow' : 'hold to be heavy';
   return [
     { keys: ways, pad: 'Left stick', does: 'move', short: 'move' },
-    { keys: named(set.jump), pad: 'A', does: 'jump', short: 'jump' },
-    { keys: named(set.brace), pad: 'Left trigger', does: 'hold to brace', short: 'brace' },
-    { keys: named(set.tug), pad: 'X', does: 'tug, or hold to climb', short: 'tug, climb' },
-    { keys: named(set.grab), pad: 'Right trigger', does: 'hold on to a wall', short: 'hold on' },
-    { keys: named(set.skill), pad: 'B', does: skill, short: hero === null ? 'skill' : hero === 0 ? 'glow' : 'be heavy' },
+    { keys: keyNames(set.jump), pad: 'A', does: 'jump', short: 'jump' },
+    { keys: keyNames(set.brace), pad: 'Left trigger', does: 'hold to brace', short: 'brace' },
+    { keys: keyNames(set.tug), pad: 'X', does: 'tug, or hold to climb', short: 'tug, climb' },
+    { keys: keyNames(set.grab), pad: 'Right trigger', does: 'hold on to a wall', short: 'hold on' },
+    { keys: keyNames(set.skill), pad: 'B', does: skill, short: hero === null ? 'skill' : hero === 0 ? 'glow' : 'be heavy' },
     resetKey,
   ];
 }
@@ -256,9 +256,9 @@ export const actionName = (action: Action, hero: Hero | null): string =>
   })[action];
 
 /** What tells the friend something without a microphone. */
-export const signalKeys: Control[] = [
-  { keys: ['Q'], pad: 'Y', does: 'point, also with the mouse', short: 'point' },
-  { keys: ['R'], pad: 'D-pad up', does: 'count: 3, 2, 1, GO!', short: 'count' },
+export const signalKeys = (): Control[] => [
+  { keys: [keyName('KeyQ')], pad: 'Y', does: 'point, also with the mouse', short: 'point' },
+  { keys: [keyName('KeyR')], pad: 'D-pad up', does: 'count: 3, 2, 1, GO!', short: 'count' },
   { keys: ['1'], does: 'cheer', short: 'cheer' },
   { keys: ['2'], does: 'sorry', short: 'sorry' },
   { keys: ['3'], does: 'laugh', short: 'laugh' },

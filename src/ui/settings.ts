@@ -1,5 +1,5 @@
 import type { Settings } from '../app/settings';
-import { ACTIONS, changeKey, DEFAULT_KEYS, isRefusal, keyName, type Action, type KeySets, type SetName } from '../input/keys';
+import { ACTIONS, changeKey, DEFAULT_KEYS, isRefusal, keyName, keyNames, type Action, type KeySets, type SetName } from '../input/keys';
 import { caps } from './controls';
 import { announce, button, el, heading, setText } from './dom';
 import type { Screen } from './lobby';
@@ -61,7 +61,7 @@ export function keysScreen(keys: KeySets, save: Save, back: () => void): Screen 
   const show = (): void => {
     for (const set of SETS) {
       for (const action of ACTIONS) {
-        const names = keys[set][action].map(keyName);
+        const names = keyNames(keys[set][action]);
         const b = buttons.get(`${set} ${action}`)!;
         b.replaceChildren(...caps(names));
         b.ariaLabel = `${text.sets[set]}, ${words.actionName(action, heroOf(set))}: ${names.join(', ')}`;

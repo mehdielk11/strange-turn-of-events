@@ -35,7 +35,7 @@ const MUTE = 'KeyM';
 /** Alone at the keyboard, a player talks to the friend with these. */
 const TALK = ['KeyQ', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
-const isFree = (set: SetName, code: string): boolean => FREE.test(code) && code !== MUTE && !(set === 'own' && TALK.includes(code));
+const isFree = (set: SetName, code: string): boolean => FREE.test(code) && code !== MUTE && keyName(code) !== 'M' && !(set === 'own' && TALK.includes(code));
 
 /** The sets whose keys may not meet: those that are used at the same time. */
 const together = (set: SetName): SetName[] => (set === 'own' ? ['own'] : ['wren', 'bodkin']);
@@ -130,7 +130,13 @@ export async function learnKeyboard(): Promise<void> {
 
 /** A key's name, as on the keyboard. */
 export function keyName(code: string): string {
+  // A French keyboard has them with Shift.
+  if (code.startsWith('Digit')) return code.slice(5);
   const here = written?.get(code);
   if (here?.trim()) return here.toUpperCase();
-  return NAMES[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ');
+  return NAMES[code] ?? code.replace(/^Key/, '').replace(/^Numpad/, 'Num ');
 }
+
+/** The names of keys that do the same. Both Shift keys are one name then. */
+export const keyNames = (codes: readonly string[]): string[] =>
+  [...new Set(codes.map((code) => (code.startsWith('Shift') && codes.length > 1 ? 'Shift' : keyName(code))))];
