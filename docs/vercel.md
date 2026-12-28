@@ -8,7 +8,7 @@ several copies of the server and two friends may be on different ones.
    the settings from `vercel.json`, so change nothing, and press **Deploy**. The page works after this, but making a room does
    not yet.
 2. In the project open **Storage**, create a **Redis** database (Redis or Upstash, free plan) and connect it to the project.
-   Choose the region that is nearest to where the functions run: Washington, D.C. (`iad1`), unless you change it.
+   Choose Paris (`cdg1`): the room server runs there, too, as `regions` in `vercel.json` says. Keep the two together.
 3. Under **Settings**, **Environment Variables** there must now be one named `REDIS_URL` or `KV_URL`, whose value begins with
    `redis://` or `rediss://`. If it has another name, add `REDIS_URL` with the same value.
 4. Under **Deployments** open the newest one and choose **Redeploy**, as a new variable counts only from the next deployment on.

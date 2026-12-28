@@ -3,6 +3,7 @@
   "framework": "vite",
   "buildCommand": "vite build",
   "outputDirectory": "dist",
+  "regions": ["cdg1"],
   "functions": {
     "api/rooms/[code]/socket.ts": { "maxDuration": 300 }
   },
