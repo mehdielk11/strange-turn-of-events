@@ -201,7 +201,8 @@ export class Lobby implements Screen {
     this.invitation.hidden = isHere;
 
     this.anew.hidden = !this.hasBegun();
-    if (!this.anew.hidden) setText(this.progress, words.lobby.goesOn);
+    // Who has pressed the button goes on reading what it did.
+    if (!this.anew.hidden || this.progress.textContent === words.lobby.goesOn) setText(this.progress, this.anew.hidden ? '' : words.lobby.goesOn);
 
     this.heroes.forEach(({ choose, who }, hero) => {
       const owner = me.hero === hero ? 'yours' : friend.hero === hero ? 'friends' : 'free';

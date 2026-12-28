@@ -66,7 +66,7 @@ export const lobby = {
   friends: 'Your friend',
   ready: 'Ready',
   heroFirst: 'Choose a hero first',
-  goesOn: 'The game goes on in the furthest room that you have both come to.',
+  goesOn: 'The game goes on in the furthest room that you have both come to, unless one of you starts from the beginning.',
   anew: 'Start from the beginning',
   isAnew: 'You will both start from the beginning.',
 };

@@ -56,7 +56,7 @@ function openLobby(room = 0) {
   const told = openPage();
   const lobby = new Lobby('https://game.example/r/BCDFGH', { choose: () => {}, ready: () => {}, leave: () => {}, hasBegun: () => room > 0, anew: () => (room = 0) });
   const state: RoomState = { phase: 'lobby', started: false, online: true, heard: true, seat: 0, seats: [ready, seat({ hero: 1 })] };
-  return { told, lobby, state, seen: () => fake(lobby.root).seen };
+  return { told, lobby, state, finish: () => (room = 0), seen: () => fake(lobby.root).seen };
 }
 
 test('the link stays in view until a lost friend is heard', () => {
@@ -93,7 +93,7 @@ test('who has been here before can have both start from the beginning', () => {
   const { told, lobby, state, seen } = openLobby(3);
   const words = 'You will both start from the beginning.';
   lobby.update(state, null);
-  expect(seen()).toContain('The game goes on in the furthest room that you have both come to.');
+  expect(seen()).toContain('The game goes on in the furthest room that you have both come to, unless one of you starts from the beginning.');
   fake(lobby.root).press('Start from the beginning');
   expect(told.at(-1)).toBe(words);
   for (let i = 0; i < 2; i++) {
@@ -101,6 +101,14 @@ test('who has been here before can have both start from the beginning', () => {
     expect(fake(lobby.root).buttons.has('Start from the beginning')).toBe(false);
     lobby.update(state, null);
   }
+
+  // Back in the same lobby after the last room, which forgets the place.
+  const last = openLobby(8);
+  last.lobby.update(last.state, null);
+  expect(last.seen()).toContain('furthest');
+  last.finish();
+  last.lobby.update(last.state, null);
+  expect(last.seen()).not.toContain('furthest');
 
   const first = openLobby();
   first.lobby.update(first.state, null);

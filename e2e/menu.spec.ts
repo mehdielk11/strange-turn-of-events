@@ -7,11 +7,15 @@ import { watchErrors } from './helpers';
 import { expectReadable } from './looks';
 import { click, says, title, xOf } from './players';
 
-const test = base.extend({
-  page: async ({ page, context }, use) => {
+const test = base.extend<{
+  /** What is expected to go wrong, as part of the message. All else must not. */
+  allowed: string[];
+}>({
+  allowed: async ({}, use) => use([]),
+  page: async ({ page, context, allowed }, use) => {
     const errors = watchErrors(context);
     await use(page);
-    expect(errors).toEqual([]);
+    expect(errors.filter((e) => !allowed.some((part) => e.includes(part)))).toEqual([]);
   },
 });
 
@@ -89,17 +93,21 @@ test('one keyboard: both heroes move at the same time and can finish First Steps
   await expect.poll(() => page.evaluate(() => window.__grey?.view.room), { timeout: 30_000 }).toBe(2);
 });
 
-test('a part of the game that is missing: refreshing the page helps', async ({ page }) => {
-  await page.route('**/localGame*', (route) => route.abort());
-  await page.goto('/');
-  await click(page, 'Play on one keyboard');
-  await click(page, 'Start');
-  await expect(page.getByRole('heading', { name: 'The game could not be loaded' })).toBeVisible();
-  await page.unroute('**/localGame*');
-  await click(page, 'Refresh the page');
-  await click(page, 'Play on one keyboard');
-  await click(page, 'Start');
-  await expect.poll(() => page.evaluate(() => window.__grey?.view.room), { timeout: 30_000 }).toBe(0);
+test.describe('without a part of the game', () => {
+  test.use({ allowed: [['ERR_FAILED', 'Failed to fetch dynamically imported module'], { scope: 'test' }] });
+
+  test('refreshing the page helps', async ({ page }) => {
+    await page.route('**/localGame*', (route) => route.abort());
+    await page.goto('/');
+    await click(page, 'Play on one keyboard');
+    await click(page, 'Start');
+    await expect(page.getByRole('heading', { name: 'The game could not be loaded' })).toBeVisible();
+    await page.unroute('**/localGame*');
+    await click(page, 'Refresh the page');
+    await click(page, 'Play on one keyboard');
+    await click(page, 'Start');
+    await expect.poll(() => page.evaluate(() => window.__grey?.view.room), { timeout: 30_000 }).toBe(0);
+  });
 });
 
 test('only a phone is told that the game needs a computer', async ({ browser, page }) => {

@@ -120,8 +120,9 @@ last room, **Play again** and the next game begin with the first.
   him, and he swings to the stairs at the side.
 - **Ghost Stairs.** Wren holds up her lantern, and both can stand on the platforms near her. They are gone as soon as she
   lowers it or is more than 4 m away. The last door is there only in her light too, so she stays a step behind.
-- **The Bell Lift.** Get the chain over the wall, one in the cell on either side. Bodkin goes heavy, breaks his floor and
-  sinks: up goes Wren. She climbs onto the wall and braces, and he comes up the chain. Then the same once more.
+- **The Bell Lift.** The chain hangs over the wall already, with one of you in the cell on either side. Bodkin goes heavy, breaks
+  his floor and sinks: up goes Wren. She climbs onto the wall and braces, and he comes up the chain. Then he breaks the floor
+  above the second wall. Land one on each side of it, and do the same once more. The way out is there only in Wren's light.
 - **The Great Bell.** One jumps over the clapper from the ledge, so that the chain hangs over it, and the other steps off. Then
   both push the same way, in time with the clapper. At the fifth ring the tower falls over: that is the only way out.
 - **Topple.** Nobody can do anything about it. Get up, and walk out through what was the skylight.
