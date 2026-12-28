@@ -640,6 +640,7 @@ kbd {
   justify-items: start;
   border: 0;
   border-radius: 0;
+  overflow: auto;
   background: #2b3040 url('/art/dawn.webp') 85% 50% / cover;
   text-align: left;
   transform: none;
@@ -732,6 +733,15 @@ kbd {
 @keyframes sprouts {
   from {
     transform: scale(0) rotate(-30deg);
+  }
+}
+/* There the words stand on the moon. */
+@media (max-width: 682px) {
+  #page:not(.playing) {
+    background:
+      linear-gradient(rgb(8 13 22 / 0.74), rgb(8 13 22 / 0.74)),
+      url('/art/title.webp') 78% 60% / cover fixed,
+      var(--back);
   }
 }
 @media (max-width: 760px) {

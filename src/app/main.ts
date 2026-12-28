@@ -6,7 +6,7 @@ import { MenuPad } from '../input/menuPad';
 import { RoomClient } from '../net/roomClient';
 import { warmUpRtc } from '../net/rtcLink';
 import { crookedSteeple } from '../sim/levels';
-import { moveFocus } from '../ui/dom';
+import { focusButton, moveFocus } from '../ui/dom';
 import { joinScreen, messageScreen, startScreen, type Screen } from '../ui/lobby';
 import { oneKeyboardScreen } from '../ui/oneKeyboard';
 import { keysScreen, settingsScreen } from '../ui/settings';
@@ -15,7 +15,7 @@ import { canDraw } from './canDraw';
 import { loadGame } from './loadGame';
 import type { Play } from './play';
 import { saveRoom, savedRoom } from './progress';
-import { followSettings, loadSettings, saveSettings } from './settings';
+import { followSettings, loadSettings, settingsStore } from './settings';
 import { Visit, type Page } from './visit';
 
 // The game is large, and there is time to load it while the first screens are read. A visit tries again if it has to.
@@ -89,24 +89,32 @@ async function makeRoom(): Promise<string | null> {
   }
 }
 
-/** A screen between two others: what is under way there comes too late. */
-function show(next: Screen): void {
+/** A screen between two others: what is under way there comes too late. The focus goes to the button with these words. */
+function show(next: Screen, at?: string): void {
   moves++;
   page.show(next);
+  if (at) focusButton(next.root, at);
 }
 
-const showStart = (): void => show(startScreen({ play: makeRoom, oneKeyboard: showOneKeyboard, settings: () => showSettings(showStart) }));
-const showSettings = (back: () => void): void =>
-  show(settingsScreen(loadSettings(), saveSettings, { back, keys: () => showKeys(() => showSettings(back)) }));
-const showKeys = (back: () => void): void => show(keysScreen(loadSettings().keys, saveSettings, back));
+const showStart = (at?: string): void =>
+  show(startScreen({ play: makeRoom, oneKeyboard: () => showOneKeyboard(), settings: () => showSettings(() => showStart(words.settings.title)) }), at);
+const showSettings = (back: () => void, at?: string): void =>
+  show(settingsScreen(settingsStore, { back, keys: () => showKeys(() => showSettings(back, words.settings.keys)) }), at);
+const showKeys = (back: () => void): void => show(keysScreen(settingsStore, back));
 
-function showOneKeyboard(): void {
-  const hasBegun = savedRoom(crookedSteeple) > 0;
+function showOneKeyboard(at?: string): void {
+  const hasBegun = savedRoom(crookedSteeple, 'here') > 0;
   const anew = (): void => {
-    saveRoom(crookedSteeple, 0);
+    saveRoom(crookedSteeple, 0, 'here');
     void playHere();
   };
-  show(oneKeyboardScreen(loadSettings().keys, { start: () => void playHere(), anew: hasBegun ? anew : null, keys: () => showKeys(showOneKeyboard), back: showStart }));
+  const go = {
+    start: () => void playHere(),
+    anew: hasBegun ? anew : null,
+    keys: () => showKeys(() => showOneKeyboard(words.settings.keys)),
+    back: () => showStart(words.start.oneKeyboard),
+  };
+  show(oneKeyboardScreen(loadSettings().keys, go), at);
 }
 
 /** Both heroes on this keyboard. */
@@ -151,7 +159,8 @@ function route(): void {
   history.replaceState(null, '', `/r/${code}`);
   // Only who has a seat already comes in without asking: a page loaded again.
   if (RoomClient.hadSeat(code)) return enter(code);
-  const showJoin = (): void => show(joinScreen({ join: () => enter(code), settings: () => showSettings(showJoin) }));
+  const showJoin = (at?: string): void =>
+    show(joinScreen({ join: () => enter(code), settings: () => showSettings(() => showJoin(words.settings.title)) }), at);
   showJoin();
 }
 
@@ -197,7 +206,6 @@ new MenuPad((what, stick) => {
 
 // From here on every page may lead to a game.
 void warmUpRtc();
-void learnKeyboard();
 listenForPress();
 followSettings(({ calm }) => document.documentElement.classList.toggle('calm', calm));
 window.addEventListener('popstate', route);
@@ -206,5 +214,7 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload();
 });
 import.meta.hot?.accept(() => location.reload());
-if (await canDraw()) route();
+// The first page may name keys already: one that was loaded again in the lobby.
+const [draws] = await Promise.all([canDraw(), learnKeyboard()]);
+if (draws) route();
 else showNoPicture();

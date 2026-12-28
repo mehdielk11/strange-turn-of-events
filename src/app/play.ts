@@ -10,11 +10,14 @@ import { keysScreen, settingsScreen } from '../ui/settings';
 import { now } from './clock';
 import { Game } from './game';
 import { saveRoom, savedRoom } from './progress';
-import { followSettings, loadSettings, saveSettings } from './settings';
+import type { Mode } from './keep';
+import { followSettings, loadSettings, settingsStore } from './settings';
 import { Story, type Tale } from './story';
 
 /** For how long a player asks to start the room again. Both have to at the same time. */
 const ASKS_MS = 10_000;
+/** For how long the friend has to hold the key before it is a question. When both start again, one lets go a little later. */
+const ASKED_MS = 300;
 
 /** Where a game leads when it is over. */
 export type PlayActions = { leave: () => void; failed: () => void };
@@ -33,11 +36,14 @@ export abstract class Play {
   protected again = false;
   /** The room is to start again: until when that is asked for, and how often it has been so far. */
   private asks: { until: number; fails: number } | null = null;
+  /** Since when the friend has been holding the key for it. */
+  private askedSince: number | null = null;
   /** The room that both have come to, as the session last had it. */
   private reached: Session['reached'] | null = null;
   /** Whether the last room was finished, for certain, and no new start was made since. */
   private finished = false;
-  private readonly story = new Story(crookedSteeple);
+  private readonly mode: Mode;
+  private readonly story: Story;
   /** As it was at the end. */
   private tale: Tale | undefined;
   private readonly failed: () => void;
@@ -51,15 +57,18 @@ export abstract class Play {
     acts: Record<string, () => void> = {},
   ) {
     this.failed = act.failed;
+    this.mode = hero === null ? 'here' : 'online';
+    this.story = new Story(crookedSteeple, this.mode);
     this.overlay = new Overlay(hero, { again: () => (this.again = !this.again), leave: act.leave, menu: () => this.menu.open() });
     this.keyboard = new Keyboard(window, undefined, acts);
     const { overlay } = this;
     this.menu = new Menu([...overlay.root.children] as HTMLElement[], hero !== null, {
       opened: (isOpen) => this.menuOpened(isOpen),
+      canRestart: () => !this.finished,
       restart: () => this.restart(),
       leave: act.leave,
-      settings: (back, keys) => settingsScreen(loadSettings(), saveSettings, { back, keys }),
-      keys: (back) => keysScreen(loadSettings().keys, saveSettings, back),
+      settings: (back, keys) => settingsScreen(settingsStore, { back, keys }, hero !== null),
+      keys: (back) => keysScreen(settingsStore, back),
     });
     overlay.root.append(this.menu.root);
     this.unfollow = followSettings(({ keys, calm }) => {
@@ -91,7 +100,8 @@ export abstract class Play {
         scene,
         rooms,
         // After a lost connection too: both have saved the room that they were in, or a later one.
-        start: savedRoom(crookedSteeple),
+        start: savedRoom(crookedSteeple, this.mode),
+        story: this.story,
         link,
         player: this.hero ?? 0,
         buttons: (hero) => (this.menu.isOpen ? 0 : this.held(hero)) | (this.again || this.asks ? Btn.Reset : 0),
@@ -111,6 +121,8 @@ export abstract class Play {
     const seen = (): void => game.attempt(() => this.seen());
     document.addEventListener('visibilitychange', seen, { signal });
     seen();
+    // A page that is loaded again, or closed, ends without a word.
+    window.addEventListener('pagehide', () => story.save(), { signal });
     window.addEventListener('keydown', (e) => this.holdTab(e), { signal });
     window.addEventListener('keyup', (e) => e.code === 'Tab' && overlay.showControls(false), { signal });
     window.addEventListener('blur', () => overlay.showControls(false), { signal });
@@ -149,10 +161,11 @@ export abstract class Play {
     const { session, win } = this.game!;
     if (!win.reached) this.again = false;
     if (this.asks && (session.confirmed.fails !== this.asks.fails || now() > this.asks.until)) this.asks = null;
+    this.askedSince = this.hero !== null && session.partnerHolds & Btn.Reset ? (this.askedSince ?? now()) : null;
     this.remember(session.reached);
     // A pair that has finished and leaves begins at the start next time.
     if (win.reached && !this.finished) {
-      saveRoom(crookedSteeple, 0);
+      saveRoom(crookedSteeple, 0, this.mode);
       this.tale = this.story.told;
     }
     this.finished = win.reached;
@@ -164,7 +177,9 @@ export abstract class Play {
     const first = this.notice();
     if (first && first.kind !== 'notFocused') return first;
     if (this.finished) return { kind: 'won', again: this.again, tale: this.tale };
-    return this.asks && this.hero !== null ? { kind: 'asking' } : first;
+    if (this.asks && this.hero !== null) return { kind: 'asking', who: 'me' };
+    if (this.askedSince !== null && now() - this.askedSince > ASKED_MS) return { kind: 'asking', who: 'friend' };
+    return first;
   }
 
   private restart(): void {
@@ -175,6 +190,6 @@ export abstract class Play {
   private remember(reached: Session['reached']): void {
     if (reached === this.reached) return;
     this.reached = reached;
-    if (reached.at > 0) saveRoom(crookedSteeple, reached.room);
+    if (reached.at > 0) saveRoom(crookedSteeple, reached.room, this.mode);
   }
 }

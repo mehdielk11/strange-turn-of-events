@@ -14,6 +14,7 @@ import { now } from './clock';
 import { LocalSession, type AnySession } from './localSession';
 import { News } from './news';
 import { Signals, type SignalKind } from './signals';
+import type { Story } from './story';
 import { warmUp } from './warmUp';
 import { Win } from './win';
 
@@ -51,6 +52,8 @@ export type GameOptions = {
   link: Link | null;
   /** With a link, which hero this player is. */
   player: 0 | 1;
+  /** With a link: what this player has to tell of the chapter so far, and what is to go on when a run begins. */
+  story?: Pick<Story, 'told' | 'agree'>;
   /** The buttons held now by a hero's player. Asked first of all in each frame: for `player` alone, or for both without a link. */
   buttons(hero: 0 | 1): Buttons;
   /** The frame's ticks have run, and all that they have to tell the partner was given to the link. */
@@ -90,7 +93,7 @@ export class Game {
 
   constructor(opts: GameOptions) {
     this.opts = opts;
-    const { scene, rooms, start, link, player } = opts;
+    const { scene, rooms, start, link, player, story } = opts;
     this.world = new SimWorld(rooms, start);
     this.picture = new RoomChange(rooms);
     this.news = new News(player, rooms);
@@ -107,6 +110,8 @@ export class Game {
           this.news.correct(was, is);
         },
         signalled: (s) => this.signals.take(s),
+        tale: story && (() => story.told),
+        met: (...told) => story?.agree(...told),
       }));
       const run = testHook?.addTestHook(session, this.world, player, scene) ?? session.frame.bind(session);
       this.runFrame = (at) => run(opts.buttons(player), at);

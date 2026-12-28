@@ -17,8 +17,8 @@ export type Notice =
   | { kind: 'waiting' }
   /** `again`: this player has asked for another game. `tale`: what there is to tell of this one. */
   | { kind: 'won'; again: boolean; tale?: Tale }
-  /** This player wants to start the room again, which takes both. */
-  | { kind: 'asking' }
+  /** One of them wants to start the room again, which takes both. */
+  | { kind: 'asking'; who: 'me' | 'friend' }
   | { kind: 'notFocused' }
   | null;
 
@@ -195,8 +195,8 @@ export class Overlay {
         ];
       }
       case 'asking':
-        announce(text.asking);
-        return [text.asking];
+        announce(text.asking[notice.who]);
+        return [text.asking[notice.who]];
       case 'notFocused':
         return [text.notFocused];
     }

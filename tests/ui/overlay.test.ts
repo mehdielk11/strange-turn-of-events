@@ -92,3 +92,12 @@ test('the controls are shown while nothing else is to be said, and give way to a
   overlay.showControls(true);
   expect(seen()).toBe('Waiting for your friend Back to start');
 });
+
+test('who is asked to start the room again reads what to do', () => {
+  const overlay = new Overlay(1, { again: () => {}, leave: () => {} });
+  overlay.show({ kind: 'asking', who: 'friend' });
+  expect(fake(overlay.stage).seen).toBe('Your friend wants to start the room again. Hold Backspace too.');
+  expect(told.at(-1)).toContain('Your friend wants');
+  overlay.show({ kind: 'asking', who: 'me' });
+  expect(fake(overlay.stage).seen).toContain('your friend has to hold Backspace too');
+});

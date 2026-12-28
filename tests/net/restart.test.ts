@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from 'vitest';
-import type { Message } from '../../src/net/link';
+import type { Message, Tale } from '../../src/net/link';
+import { Btn } from '../../src/sim/buttons';
+import { greyRoom } from '../../src/sim/levels/grey';
 import { initSim } from '../../src/sim/world';
 import { expectInStep, start, watchRuns } from './helpers';
 
@@ -184,4 +186,26 @@ test('whoever takes up a higher run passes it on at once', () => {
   d.run(100);
   expect(runs).toEqual([9e6, 9e6]);
   expectInStep(d, 300);
+});
+
+test('at each start of a run both hear, once, what the other has to tell and in which room it begins, also on a bad line', () => {
+  const tales: Tale[] = [{ seconds: 100.1, falls: 3, dragged: [1.7, 2] }, { seconds: 7, falls: 0, dragged: [0, 0] }];
+  const met: unknown[][] = [[], []];
+  const d = start({ oneWayMs: 75, loss: 0.2, jitterMs: 30 }, 5, [greyRoom], [0, 0], { tales, met: (player, ...what) => met[player].push(what) });
+  d.run(3000);
+  expect(met).toEqual([[[tales[0], tales[1], 0]], [[tales[1], tales[0], 0]]]);
+  tales[0] = { ...tales[0], seconds: 130 };
+  d.reload(1, 500);
+  d.run(3000);
+  expect(met[0].at(-1)).toEqual([tales[0], tales[1], 0]);
+  expect(met[1].at(-1)).toEqual([tales[1], tales[0], 0]);
+  expectInStep(d, 300);
+});
+
+test('each side can tell what the partner holds', () => {
+  const d = start({ oneWayMs: 50 });
+  d.sides[0].holds(() => 0);
+  d.sides[1].holds(() => Btn.Reset);
+  d.run(1000);
+  expect(d.sides.map((s) => s.session.partnerHolds)).toEqual([Btn.Reset, 0]);
 });

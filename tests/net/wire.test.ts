@@ -42,6 +42,7 @@ const longInputs: Message = {
 const messages: Message[] = [
   { t: 'hello', run: now, room: 0 },
   { t: 'hello', run: 0, room: 255 },
+  { t: 'hello', run: now, room: 3, tale: { seconds: 1234.016666666667, falls: 17, dragged: [0.1, 1e9] } },
   { t: 'inputs', run: now, last: 0, buttons: [0], ack: 1 },
   { t: 'inputs', run: now, last: 4711, buttons: [255, 0, 5], ack: 4700, lead: 0 },
   longInputs,

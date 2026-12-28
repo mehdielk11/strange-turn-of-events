@@ -21,6 +21,8 @@ const PULLED = 0.3;
 export class Pad {
   /** What was down when last asked; null if there was no gamepad. */
   private down: Set<number> | null = null;
+  /** What was down already when it began to be listened to. It counts once it was let go. */
+  private stale = new Set<number>();
 
   constructor(
     private readonly act: (what: 'point' | 'count') => void,
@@ -37,13 +39,14 @@ export class Pad {
     const { down: before } = this;
     const down = new Set(pad.buttons.flatMap(({ pressed, value }, i) => (pressed || value > PULLED ? [i] : [])));
     this.down = down;
+    this.stale = before ? new Set([...this.stale].filter((button) => down.has(button))) : down;
     if (before) for (const [button, what] of ACTS) if (down.has(button) && !before.has(button)) this.act(what);
     const x = pad.axes[0] ?? 0;
     const way = x > DRIFT ? Btn.Right : x < -DRIFT ? Btn.Left : 0;
-    return HELD.reduce((all, [button, does]) => (down.has(button) ? all | does : all), way as Buttons);
+    return HELD.reduce((all, [button, does]) => (down.has(button) && !this.stale.has(button) ? all | does : all), way as Buttons);
   }
 
-  /** It is not listened to for a while. What is down when that is over is not pressed anew. */
+  /** It is not listened to for a while. What is down when that is over counts only once it was let go. */
   release(): void {
     this.down = null;
   }

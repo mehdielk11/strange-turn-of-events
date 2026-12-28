@@ -1,10 +1,12 @@
-import { button, el, heading } from './dom';
+import { button, el, focusButton, heading } from './dom';
 import type { Screen } from './lobby';
 import * as words from './words';
 
 export type MenuActions = {
   /** The menu is open now, or closed. */
   opened(isOpen: boolean): void;
+  /** Whether there is a room to start again. */
+  canRestart(): boolean;
   restart(): void;
   leave(): void;
   /** Screens that the menu leads to. `back` leads back into it. */
@@ -39,7 +41,7 @@ export class Menu {
     this.root.hidden = false;
     for (const e of this.behind) e.inert = true;
     this.act.opened(true);
-    this.main();
+    this.main(words.menu.goOn);
   }
 
   close(): void {
@@ -49,33 +51,38 @@ export class Menu {
     this.act.opened(false);
   }
 
-  private main(): void {
+  /** The focus goes to the button with these words. */
+  private main(at: string): void {
     const { menu, settings } = words;
     const title = heading(this.online ? menu.titleOnline : menu.title);
-    const goOn = button(menu.goOn, () => this.close());
     const list = el(
       'div',
       { className: 'choices' },
-      goOn,
-      button(menu.restart, () => {
-        this.close();
-        this.act.restart();
-      }),
+      button(menu.goOn, () => this.close()),
+      ...(this.act.canRestart()
+        ? [
+            button(menu.restart, () => {
+              this.close();
+              this.act.restart();
+            }),
+          ]
+        : []),
       button(settings.title, () => this.settings()),
       button(menu.leave, this.act.leave),
     );
     const root = el('section', { className: 'panel' }, title, ...(this.online ? [el('p', {}, menu.online)] : []), list);
-    this.show({ root, title, back: () => this.close() });
-    goOn.focus();
+    this.show({ root, title, back: () => this.close() }, at);
   }
 
-  private settings(): void {
-    this.show(this.act.settings(() => this.main(), () => this.show(this.act.keys(() => this.settings()))));
+  private settings(at?: string): void {
+    const { title, keys } = words.settings;
+    this.show(this.act.settings(() => this.main(title), () => this.show(this.act.keys(() => this.settings(keys)))), at);
   }
 
-  private show(screen: Screen): void {
+  private show(screen: Screen, at?: string): void {
     this.current = screen;
     this.root.replaceChildren(screen.root);
     screen.title.focus();
+    if (at) focusButton(screen.root, at);
   }
 }

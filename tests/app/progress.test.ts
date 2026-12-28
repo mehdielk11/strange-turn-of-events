@@ -71,3 +71,24 @@ test('nobody begins in the middle of a fall: what is kept is the room with the b
   saveRoom(falling, 3);
   expect(savedRoom(falling)).toBe(3);
 });
+
+test('one keyboard has its own progress, beside that with a friend far away', async () => {
+  const kept = new Map<string, string>();
+  const { savedRoom, saveRoom } = await load(kept);
+  saveRoom(chapter, 3);
+  expect(savedRoom(chapter, 'here')).toBe(0);
+  saveRoom(chapter, 1, 'here');
+  saveRoom(chapter, 0, 'here');
+  expect(savedRoom(chapter)).toBe(3);
+  saveRoom(chapter, 2, 'here');
+  saveRoom(chapter, 0);
+  expect((await load(kept)).savedRoom(chapter, 'here')).toBe(2);
+});
+
+test('where the browser is full, what it holds from before does not come back', async () => {
+  const { savedRoom, saveRoom } = await load(new Map());
+  saveRoom(chapter, 1);
+  vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => { throw new Error('full'); } });
+  saveRoom(chapter, 3);
+  expect(savedRoom(chapter)).toBe(3);
+});

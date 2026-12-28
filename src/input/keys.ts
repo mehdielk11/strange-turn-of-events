@@ -30,12 +30,12 @@ export const RESET_KEY = 'Backspace';
 
 /** What can be chosen: no key that the browser, the computer or the menu takes for itself. */
 const FREE = /^(Key[A-Z]|Digit\d|Arrow(Left|Right|Up|Down)|Numpad\w+|Space|Enter|Shift(Left|Right)|Comma|Period|Slash|Semicolon|Quote|Backquote|Bracket(Left|Right)|Backslash|Intl\w+|Minus|Equal)$/;
-/** Sound on and off. */
-const MUTE = 'KeyM';
 /** Alone at the keyboard, a player talks to the friend with these. */
 const TALK = ['KeyQ', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4'];
 
-const isFree = (set: SetName, code: string): boolean => FREE.test(code) && code !== MUTE && keyName(code) !== 'M' && !(set === 'own' && TALK.includes(code));
+const isUsable = (set: SetName, code: string): boolean => FREE.test(code) && !(set === 'own' && TALK.includes(code));
+/** The sound is turned on and off with M, wherever this keyboard has it. */
+const isFree = (set: SetName, code: string): boolean => isUsable(set, code) && keyName(code) !== 'M';
 
 /** The sets whose keys may not meet: those that are used at the same time. */
 const together = (set: SetName): SetName[] => (set === 'own' ? ['own'] : ['wren', 'bodkin']);
@@ -55,12 +55,15 @@ export function changeKey(sets: KeySets, set: SetName, action: Action, code: str
 
 export const isRefusal = (result: KeySets | Refusal): result is Refusal => 'why' in result;
 
-/** Sets that were kept somewhere. What is damaged there, or would leave a hero without a key, is as it was at first. */
+/**
+ * Sets that were kept somewhere. What is damaged there, or would leave a hero without a key, is as it was at first. What
+ * is written on the keys does not matter here: that is not known at once, and changes with the layout.
+ */
 export function checkedKeys(kept: unknown): KeySets {
   const found = Object(kept) as Partial<Record<SetName, unknown>>;
   const read = (set: SetName): KeySet | null => {
     const keys = Object(found[set]) as Record<Action, unknown>;
-    const isGood = ACTIONS.every((a) => Array.isArray(keys[a]) && keys[a].length > 0 && keys[a].every((code) => typeof code === 'string' && isFree(set, code)));
+    const isGood = ACTIONS.every((a) => Array.isArray(keys[a]) && keys[a].length > 0 && keys[a].every((code) => typeof code === 'string' && isUsable(set, code)));
     return isGood ? (Object.fromEntries(ACTIONS.map((a) => [a, [...(keys[a] as string[])]])) as unknown as KeySet) : null;
   };
   const isClear = (...sets: KeySet[]): boolean => {
