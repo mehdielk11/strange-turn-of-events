@@ -3,6 +3,7 @@ import { Btn, type Buttons } from '../../src/sim/buttons';
 import { fingerprint } from '../../src/sim/math';
 import { greyRoom } from '../../src/sim/levels/grey';
 import { flatRoom, type Box, type Room } from '../../src/sim/room';
+import { crookedSteeple } from '../../src/sim/levels';
 import { initSim, SimWorld } from '../../src/sim/world';
 import { block, junkSaves, randomButtons, roomOf } from './helpers';
 
@@ -234,6 +235,29 @@ describe('determinism', () => {
       }
       expect(troubled.fingerprint(), bad.name).toBe(steady.fingerprint());
     }
+  });
+
+  test('the state of one room with the physics of another is refused, and so are corners that do not agree with what is solid', () => {
+    const parts = (save: Uint8Array): [Uint8Array, any] => {
+      const end = 4 + new DataView(save.buffer, save.byteOffset).getUint32(0);
+      return [save.subarray(0, end), JSON.parse(new TextDecoder().decode(save.subarray(end)))];
+    };
+    const join = (physics: Uint8Array, state: unknown): Uint8Array => new Uint8Array([...physics, ...new TextEncoder().encode(JSON.stringify(state))]);
+    const { rooms } = crookedSteeple;
+    const w = new SimWorld(rooms);
+    const before = w.fingerprint();
+    const saves = rooms.map((room, n) => {
+      const [physics, state] = parts(make(room).save());
+      return { physics, state: { ...state, room: n } };
+    });
+    saves.forEach(({ physics }, p) => saves.forEach(({ state }, s) => {
+      if (p === s) expect(() => new SimWorld(rooms).restore(join(physics, state)), `room ${p}`).not.toThrow();
+      else expect(() => w.restore(join(physics, state)), `physics of ${p}, state of ${s}`).toThrow('a world of another room');
+    }));
+    const { physics, state } = saves.find((_, n) => rooms[n].cracked.length > 0)!;
+    const active = state.active.map((is: boolean, c: number) => (c === state.active.length - 1 ? !is : is));
+    expect(() => w.restore(join(physics, { ...state, active }))).toThrow('not a saved state');
+    expect(w.fingerprint()).toBe(before);
   });
 
   test('a world that broke in the middle of a step can still be put back', () => {

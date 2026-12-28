@@ -1,7 +1,7 @@
 import type { Emote, PlayerSignal } from '../net/link';
 import type { Signs } from '../render/signalsArt';
 import type { Vec } from '../sim/math';
-import type { Room } from '../sim/room';
+import { distanceTo, type Room } from '../sim/room';
 import type { WorldView } from '../sim/world';
 import { Bubbles } from '../ui/bubbles';
 
@@ -36,13 +36,15 @@ export class Signals {
   /** The tick on which GO falls. */
   private go: number | null = null;
   private readonly bubbles: Bubbles;
+  /** How far they have come in this room since the last failure: which of its hints counts, 0 for `hint`. */
+  private reached = { since: '', hint: 0 };
   private readonly sending: () => boolean;
   private readonly taking: () => boolean;
 
   /** `now` is in ms. `words` are those of the rooms' bubbles. */
   constructor(
     private readonly player: 0 | 1,
-    rooms: Room[],
+    private readonly rooms: Room[],
     private readonly send: (s: PlayerSignal) => void,
     now: () => number,
     words: Readonly<Record<string, string>>,
@@ -72,7 +74,7 @@ export class Signals {
   }
 
   /** Call every frame with the world as it is and as it is shown. No guess can change the world of tick `certain` any more. */
-  see(world: WorldView, shown: WorldView, certain: number): Signs {
+  see(world: WorldView, shown: WorldView, certain: number): Signs & { hint: Vec } {
     const { tick } = world;
     if (this.world && tick < this.world.tick) this.beginAnew();
     this.world = world;
@@ -84,7 +86,18 @@ export class Signals {
       made: [...this.made],
       bubble: this.bubbles.see(shown),
       crow: failedAt !== null && fails - (failedAt <= certain ? 0 : 1) >= FAILS,
+      hint: this.hintFor(shown),
     };
+  }
+
+  /** Where the crow sits. */
+  private hintFor({ room, fails, heroes }: WorldView): Vec {
+    const { hint, hints = [] } = this.rooms[room];
+    const since = `${room} ${fails}`;
+    if (since !== this.reached.since) this.reached = { since, hint: 0 };
+    const now = hints.findLastIndex(({ inside }) => heroes.some(({ pos }) => distanceTo(inside, pos) === 0)) + 1;
+    this.reached.hint = Math.max(this.reached.hint, now);
+    return this.reached.hint === 0 ? hint : hints[this.reached.hint - 1].at;
   }
 
   private use(who: 0 | 1, signal: PlayerSignal): void {

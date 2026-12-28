@@ -221,6 +221,7 @@ export const bubbles: Readonly<Record<string, string>> = {
   beamLedge: 'You weigh nothing, miss. I mean it kindly.',
   beamSecond: 'Up I go! Mind your knees!',
   beamOutside: 'So. Same time tomorrow?',
+  liftWrongSide: 'Wrong side. Shall I break this one too?',
 };
 
 /** `pad` is what does the same on a gamepad, if there is anything; `short` is for the line below the picture. */
