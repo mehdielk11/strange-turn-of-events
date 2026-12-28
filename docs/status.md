@@ -11,6 +11,7 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
   The Last Beam. A recorded solution finishes each. Searches look for short cuts, for ways past with one hero idle or
   without a skill, and for dead ends.
 - Play with a friend by link, or both on one keyboard. Pauses, reconnecting, saved progress, help, bubbles, a crow that hints.
+- A shrine at the start of each room that lights once both are there, and books that come down as the tower falls.
 - Painted backdrops, human-shaped heroes, sounds and music made by the program itself, no voices.
 - Title, menus, settings, changeable keys, gamepads, an ending with the pair's own tale.
 
@@ -33,9 +34,7 @@ a real gamepad.
 - One of the broad windows in The Sideways Stair can be crossed without Glow.
 - `e2e/rtc.spec.ts`, "largest world", failed once on a busy computer and passed all twelve repeats.
 - Speech bubbles hop about more than they should in windows of about 640 x 380.
-- From the design, not built: a shrine that lights up at the start of a room (only the lamps at the way out do), books that
-  fall in the Topple, and the heroes complaining as they fall. The last would need the voices that were taken out; the other
-  two are for the eye only.
+- From the design, not built: the heroes don't complain as they fall. That would need the voices that were taken out.
 
 ## Decisions made without asking
 
@@ -69,7 +68,7 @@ Each with the reason and what it costs if it was wrong.
 - Ruling: Sideways Stair's broad window can be crossed without Glow (minor 3) - lowering its floor made a dead end - none.
 - Ruling: bubble for the wrong cell may also show when only Bodkin is there - none.
 - Ruling: hands that let go above some speed of falling were tried (2, 4 and 6 m/s) against the skipped hoists and not kept - the way round stayed - none
-- Ruling: the shrine at the start of a room, falling books and complaints stay unbuilt - see Known faults and gaps - a little less charm
+- Ruling: the shrine and the falling books are only drawn; the shrine is no place to come back to, that is where both last stood safely - none
 - Ruling: the grey room is not in the published game - it is a tool for whoever works on the game - none
 - Ruling: online, one player pressing Start from the beginning is enough - the game begins in the earlier of the two rooms anyway - the friend is not asked
 - Ruling: two speed checks were changed, not the game - random play has the chain taut in 8% of the steps where 10% was asked for, and the two self-steering robots lost step in First Steps, so they now play the recorded chapter - none

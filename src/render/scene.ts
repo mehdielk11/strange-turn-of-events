@@ -4,9 +4,10 @@ import type { GameEvent } from '../app/events';
 import type { Vec } from '../sim/math';
 import { solidBoxes, solidIn } from '../sim/props';
 import { distanceTo, wallBeside, type Bell, type Box, type Room } from '../sim/room';
-import { CHAIN_CLEARANCE, CHAIN_LENGTH, GLOW_RADIUS } from '../sim/tuning';
+import { CHAIN_CLEARANCE, CHAIN_LENGTH, DT, GLOW_RADIUS } from '../sim/tuning';
 import type { WorldView } from '../sim/world';
 import { Backdrop, Motes, Paintings } from './backdrop';
+import { BooksArt } from './books';
 import { Camera, rollOf } from './camera';
 import { ChainView, layLinks } from './chainView';
 import { HeroArt } from './heroArt';
@@ -18,6 +19,7 @@ import { mix, moodOf } from './palette';
 import { Particles } from './particles';
 import { PropsArt } from './props';
 import type { Picture } from './roomChange';
+import { ShrineArt, shrineOf } from './shrine';
 import { SignalsArt, type Signs } from './signalsArt';
 import { StoneArt } from './stone';
 
@@ -34,7 +36,7 @@ const NOT_LOADED = /dynamically imported module|module script/i;
 const PATIENCE = 1500;
 
 /** What is ready of each room before the heroes come into it. `chain` hangs between the places where they start. */
-type Ready = { room: Room; behind: Container; front: Container; stone: StoneArt; backdrop: Backdrop; props: PropsArt; chain: ChainView };
+type Ready = { room: Room; behind: Container; front: Container; stone: StoneArt; backdrop: Backdrop; props: PropsArt; chain: ChainView; shrine: ShrineArt | null; books: BooksArt | null };
 /** The room that is shown. What moves is made anew whenever the heroes come into it. */
 type Place = Ready & { camera: Camera; chainView: ChainView };
 
@@ -115,13 +117,19 @@ export class Scene {
       const [stone, props, backdrop] = [new StoneArt(rooms, n), new PropsArt(room), new Backdrop(room, paintings)];
       const behind = new Container({ visible: false });
       const front = new Container({ visible: false });
+      // After the fall the two are still where they were: nothing new begins there, but all that stood on shelves comes down.
+      const hasFallen = room.bell?.loose === true;
+      const at = hasFallen ? null : shrineOf(room);
+      const shrine = at && new ShrineArt(at, moodOf(room.name).stone);
+      const books = hasFallen ? new BooksArt(room) : null;
       // There is no way out of a tower before it falls.
       behind.addChild(...(room.topples ? [] : [props.door.shape]), stone.behind);
+      for (const art of [shrine, books]) if (art) behind.addChild(art.shape);
       front.addChild(props.shape, stone.front, stone.light);
       backdrop.shape.visible = false;
       const chain = new ChainView(room.boxes);
       chain.update(chainAtFirst(room), false, 0);
-      return { room, behind, front, stone, backdrop, props, chain };
+      return { room, behind, front, stone, backdrop, props, chain, shrine, books };
     });
     this.place = this.placeIn(0);
 
@@ -210,7 +218,7 @@ export class Scene {
     const { width, height } = this.fitToHost();
     if (width === 0 || height === 0) return;
     const [wren, bodkin] = v.heroes;
-    const { room, props, stone, backdrop, camera } = this.place;
+    const { room, props, stone, backdrop, camera, shrine, books } = this.place;
     const shot = camera.follow([wren.pos, bodkin.pos], width, height, dt, (wren.vel.x + bodkin.vel.x) / 2, this.calm);
     const { shake } = this.particles;
     const [t, rocks] = [this.time, this.calm ? 0 : shake * shot.zoom];
@@ -235,6 +243,8 @@ export class Scene {
 
     stone.draw(dt, v.turned);
     props.draw(v, isNew, dt);
+    shrine?.draw([wren.pos, bodkin.pos], isNew, dt);
+    books?.draw(this.calm ? Infinity : v.turned * DT);
     const solid = solidBoxes(room, solidIn(room, v));
     const { bends, boxes } = room.bell ? swungWith(room.bell, v.bell!.angle, v.bends, solid) : { bends: v.bends, boxes: solid };
     // One that snaps on is tight for a moment.

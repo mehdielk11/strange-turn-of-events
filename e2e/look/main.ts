@@ -14,8 +14,8 @@ import { Pair } from '../../tests/sim/steps';
 
 /**
  * For look.spec.ts and for looking: one room of the chapter, played by its recorded solution without a partner's window.
- * `?room=2` is the second room, `&turned=1` shows it on its side, `&play=1` plays at normal speed. `?poses=1` shows what
- * the heroes do, large.
+ * `?room=2` is the second room, `&on=1` goes on into the next one, `&turned=1` shows it on its side, `&play=1` plays at normal
+ * speed. `?poses=1` shows what the heroes do, large.
  */
 export type Look = {
   /** Plays on by so many ticks, drawing each, and waits for the screen. False once the room is done. */
@@ -40,10 +40,11 @@ async function showRoom(n: number): Promise<void> {
   await initSim();
   const room = crookedSteeple.rooms[n];
   const isTurned = asked.has('turned');
-  const rooms = [isTurned ? quarterTurn(room) : room];
+  const played = [room, ...(asked.has('on') ? [crookedSteeple.rooms[n + 1]] : [])];
+  const rooms = isTurned ? [quarterTurn(room)] : played;
   const scene = await Scene.create(stage, rooms);
-  const world = new SimWorld([room]);
-  const pair = new Pair(Object.values(solved).find((s) => s.room === room)!.legs());
+  const world = new SimWorld(played);
+  const pairs = played.map((room) => new Pair(Object.values(solved).find((s) => s.room === room)!.legs()));
   const change = new RoomChange(rooms);
   const times: number[] = [];
   let was = world.view();
@@ -57,7 +58,7 @@ async function showRoom(n: number): Promise<void> {
   };
   const step = (): void => {
     if (!done && !isTurned) {
-      world.step(pair.press(was));
+      world.step(pairs[was.room].press(was));
       const is = world.view();
       for (const event of eventsOf(was, is)) scene.happened(event);
       done = is.finished;
