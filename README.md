@@ -51,9 +51,8 @@ game to see all of this.
 |---|---|---|
 | Move | `A` `D` or `←` `→` | left stick |
 | Jump | `Space`, `W` or `↑` | `A` |
-| Brace: stand firm and hold the chain | `S` | left trigger |
-| Tug the partner; in the air, climb the chain to a partner who braces or holds on to a wall | `E` | `X` |
-| Hold on to a wall or a ledge, for three seconds at most; jump to hop off | `C` or `Shift` | right trigger |
+| Hold on: on the ground you stand firm and hold the chain, in the air you grab a wall or a ledge for three seconds at most; jump to hop off | `S`, `↓` or `Shift` | either trigger |
+| Tug the partner; in the air, climb the chain to a partner who holds on | `E` | `X` |
 | Wren: hold up the lantern, which makes ghost platforms near her solid | `F` | `B` |
 | Bodkin: be heavy, for as long as you hold it | `F` | `B` |
 | Back to the start of the room, when both hold it for half a second | `Backspace` | |
@@ -79,9 +78,8 @@ window in front. How far the two of you have come is kept apart from what you pl
 |---|---|---|
 | Move | `A` `D` | `←` `→` |
 | Jump | `Space` or `W` | `↑` |
-| Brace | `S` | `↓` |
+| Hold on | `S` | `↓` |
 | Tug or climb | `E` | `.` |
-| Hold on to a wall | `Q` | `,` |
 | Glow or go heavy | `F` | `/` |
 | Back to the start of the room, held for half a second | `Backspace` | `Backspace` |
 
@@ -110,6 +108,12 @@ last room, **Play again** and the next game begin with the first.
   works until ten minutes after both have left.
 - **Hide my address,** under Settings, is chosen before you go into a room. It needs a relay, which there is only once
   the game is on the internet with a key for one. Until then the game says that it cannot hide the address.
+
+## The test climb
+
+`/?climb` in place of `/` opens one tall tower of 40 m instead of the nine rooms, to try out how climbing feels. A fall is real
+there: you fall until there is something below, or until your partner holds on. Where no jump goes, one holds on at the edge
+and the other swings; when the holder lets go as the swing goes up, both fly across. Whoever lands first holds on.
 
 ## What to try
 
@@ -147,9 +151,8 @@ It does not matter which of the two windows is in front:
 |---|---|---|
 | Move | `A` `D` | `←` `→` |
 | Jump | `Space` or `W` | `↑` |
-| Brace | `S` | `↓` |
+| Hold on | `S` | `↓` |
 | Tug or climb | `E` | `.` |
-| Hold on to a wall | `Q` | `,` |
 | Glow or go heavy | `F` | `/` |
 | Back to the start, held for half a second | `Backspace` | `Backspace` |
 

@@ -4,7 +4,7 @@ import { INPUT_DELAY } from '../net/tuning';
 import type { Scene } from '../render/scene';
 import type { Signs } from '../render/signalsArt';
 import type { Buttons } from '../sim/buttons';
-import { crookedSteeple } from '../sim/levels';
+import { played } from './chapter';
 import { greyRoom } from '../sim/levels/grey';
 import type { Room } from '../sim/room';
 import { DT } from '../sim/tuning';
@@ -70,7 +70,7 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
 
   window.__grey = Object.defineProperties({
     run: runScript,
-    chapter: crookedSteeple.rooms,
+    chapter: played.rooms,
     session,
     stats: session.stats,
     prints,
@@ -137,7 +137,7 @@ export function addLocalHook(session: LocalSession, world: SimWorld, scene: Scen
   window.__grey = Object.defineProperties(
     {
       run: runScript,
-      chapter: crookedSteeple.rooms,
+      chapter: played.rooms,
       session,
       stats: session.stats,
       prints: new Map(),

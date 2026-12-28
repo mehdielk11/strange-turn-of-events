@@ -2,7 +2,7 @@ import { RoomClient, type RoomState } from '../net/roomClient';
 import { LOST_AFTER_MS } from '../net/tuning';
 import { Lobby, messageScreen, type Parting, type Screen } from '../ui/lobby';
 import * as words from '../ui/words';
-import { crookedSteeple } from '../sim/levels';
+import { addressOf, played } from './chapter';
 import { now } from './clock';
 import { loadGame } from './loadGame';
 import type { Lost, OnlineGame } from './onlineGame';
@@ -54,12 +54,12 @@ export class Visit {
   constructor(code: string, page: Page) {
     this.page = page;
     this.client = new RoomClient(code, loadSettings());
-    this.lobby = new Lobby(new URL(`/r/${code}`, location.href).href, {
+    this.lobby = new Lobby(new URL(addressOf(`/r/${code}`), location.href).href, {
       choose: (hero) => this.client.chooseHero(hero),
       ready: (ready) => this.client.setReady(ready),
       leave: page.goToStart,
-      hasBegun: () => savedRoom(crookedSteeple) > 0,
-      anew: () => saveRoom(crookedSteeple, 0),
+      hasBegun: () => savedRoom(played) > 0,
+      anew: () => saveRoom(played, 0),
     }, loadSettings().keys);
     // For the browser checks. Not in the published game.
     if (import.meta.env.MODE === 'e2e') void import('./testHook').then((hook) => hook.showClient(this.client));

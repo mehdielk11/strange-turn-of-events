@@ -19,21 +19,22 @@ function setUp(keys?: typeof OWN) {
   return { target, keyboard, send, read };
 }
 
+/** One key braces on the ground and grabs in the air. */
+const HOLD = Btn.Brace | Btn.Grab;
+
 test('key sets map to the right player and buttons', () => {
   const { send, read } = setUp();
   const keys: [string, number, number][] = [
     ['KeyA', Btn.Left, 0],
     ['KeyD', Btn.Right, 0],
     ['KeyW', Btn.Jump, 0],
-    ['KeyS', Btn.Brace, 0],
+    ['KeyS', HOLD, 0],
     ['KeyE', Btn.Tug, 0],
     ['KeyF', Btn.Skill, 0],
-    ['KeyQ', Btn.Grab, 0],
-    ['Comma', 0, Btn.Grab],
     ['ArrowLeft', 0, Btn.Left],
     ['ArrowRight', 0, Btn.Right],
     ['ArrowUp', 0, Btn.Jump],
-    ['ArrowDown', 0, Btn.Brace],
+    ['ArrowDown', 0, HOLD],
     ['Period', 0, Btn.Tug],
     ['Slash', 0, Btn.Skill],
     ['Backspace', Btn.Reset, Btn.Reset],
@@ -126,12 +127,12 @@ test('a player alone at the keyboard has all of it, whichever the hero', () => {
     ['KeyW', Btn.Jump],
     ['ArrowUp', Btn.Jump],
     ['Space', Btn.Jump],
-    ['KeyS', Btn.Brace],
+    ['KeyS', HOLD],
+    ['ArrowDown', HOLD],
     ['KeyE', Btn.Tug],
     ['KeyF', Btn.Skill],
-    ['ShiftLeft', Btn.Grab],
-    ['KeyC', Btn.Grab],
-    ['ShiftRight', Btn.Grab],
+    ['ShiftLeft', HOLD],
+    ['ShiftRight', HOLD],
     ['Backspace', Btn.Reset],
     // Bodkin's in the grey room.
     ['Comma', 0],
@@ -177,7 +178,7 @@ test('Shift lets go although Windows says nothing when the first of both Shift k
   send('keydown', 'ShiftLeft', { shiftKey: true });
   send('keydown', 'ShiftRight', { shiftKey: true });
   // The left one comes up unheard; of the right one there is word.
-  expect(read()).toEqual([Btn.Grab, Btn.Grab]);
+  expect(read()).toEqual([HOLD, HOLD]);
   send('keyup', 'ShiftRight', { shiftKey: false });
   expect(read()).toEqual([0, 0]);
 
@@ -189,7 +190,7 @@ test('Shift lets go although Windows says nothing when the first of both Shift k
   // While it is held, other keys work as ever.
   send('keydown', 'ShiftLeft', { shiftKey: true });
   send('keydown', 'KeyW', { shiftKey: true });
-  expect(read()).toEqual([Btn.Right | Btn.Jump | Btn.Grab, Btn.Right | Btn.Jump | Btn.Grab]);
+  expect(read()).toEqual([Btn.Right | Btn.Jump | HOLD, Btn.Right | Btn.Jump | HOLD]);
 });
 
 test('keys that do something else do it once for each press, and leave the browser its own', () => {

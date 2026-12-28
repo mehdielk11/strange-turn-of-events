@@ -5,8 +5,8 @@ const HELD: [number, Buttons][] = [
   [0, Btn.Jump], // A
   [1, Btn.Skill], // B
   [2, Btn.Tug], // X
-  [6, Btn.Brace], // left trigger
-  [7, Btn.Grab], // right trigger
+  [6, Btn.Brace | Btn.Grab], // left trigger
+  [7, Btn.Brace | Btn.Grab], // right trigger
 ];
 const ACTS = [
   [3, 'point'], // Y

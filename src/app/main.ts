@@ -5,7 +5,7 @@ import { learnKeyboard } from '../input/keys';
 import { MenuPad } from '../input/menuPad';
 import { RoomClient } from '../net/roomClient';
 import { warmUpRtc } from '../net/rtcLink';
-import { crookedSteeple } from '../sim/levels';
+import { addressOf, played } from './chapter';
 import { focusButton, moveFocus } from '../ui/dom';
 import { joinScreen, messageScreen, startScreen, type Screen } from '../ui/lobby';
 import { oneKeyboardScreen } from '../ui/oneKeyboard';
@@ -54,7 +54,7 @@ const page: Page = {
     document.title = what && what !== words.TITLE ? `${what} - ${words.TITLE}` : words.TITLE;
   },
   goToStart() {
-    history.pushState(null, '', '/');
+    history.pushState(null, '', addressOf('/'));
     route();
   },
   again: () => enter(codeInAddress()),
@@ -81,7 +81,7 @@ async function makeRoom(): Promise<string | null> {
   try {
     const code = await RoomClient.create();
     if (move !== moves) return null;
-    history.pushState(null, '', `/r/${code}`);
+    history.pushState(null, '', addressOf(`/r/${code}`));
     enter(code);
     return null;
   } catch (error) {
@@ -103,9 +103,9 @@ const showSettings = (back: () => void, at?: string): void =>
 const showKeys = (back: () => void): void => show(keysScreen(settingsStore, back));
 
 function showOneKeyboard(at?: string): void {
-  const hasBegun = savedRoom(crookedSteeple, 'here') > 0;
+  const hasBegun = savedRoom(played, 'here') > 0;
   const anew = (): void => {
-    saveRoom(crookedSteeple, 0, 'here');
+    saveRoom(played, 0, 'here');
     void playHere();
   };
   const go = {
@@ -155,12 +155,12 @@ const showNoPicture = (): void => show(messageScreen(words.endings.picture, refr
 function route(): void {
   leave();
   if (!/^\/r(\/|$)/.test(location.pathname)) {
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', addressOf('/'));
     return showStart();
   }
   const code = codeInAddress();
   if (!isRoomCode(code)) return show(messageScreen(words.endings.badLink, { words: words.back, press: page.goToStart }));
-  history.replaceState(null, '', `/r/${code}`);
+  history.replaceState(null, '', addressOf(`/r/${code}`));
   // Only who has a seat already comes in without asking: a page loaded again.
   if (RoomClient.hadSeat(code)) return enter(code);
   const showJoin = (at?: string): void =>

@@ -3,9 +3,12 @@ import { Btn, type Buttons } from './buttons';
 import { bendsAtFirst, cornersOf, pathLength, releaseBends, totalTurn, updateBends, type Bend, type Corner } from './chainPath';
 import { pullHeroes, stopAtContacts } from './chainSolver';
 import {
+  calmSwing,
+  canFling,
   climbOn,
   climbSpeed,
   edgeInHands,
+  fling,
   hangOn,
   holds,
   invMass,
@@ -762,6 +765,7 @@ export class SimWorld {
       const partner = heroes[i === 0 ? 1 : 0];
       return taut && along[i].y > T.GRAB_HELP_UP && (isAnchor(partner) || partner.heavy);
     });
+    const held = ([0, 1] as const).map((i) => isAnchor(heroes[i]));
     for (const i of [0, 1] as const) {
       takeStance(heroes[i], buttons[i], grounded[i], feetTouch(contacts[i]));
       useHands(heroes[i], buttons[i], at[i], grounded[i], walls[i], helped[i]);
@@ -770,10 +774,19 @@ export class SimWorld {
     const footings = ([0, 1] as const).map((i) => {
       const edge = this.edgeInReach(i, now);
       const pressed = grounded[i] ? stepOnto(heroes[i], buttons[i], v[i], (dx) => this.hasFloor(this.body(i), dx)) : buttons[i];
-      if (!heroes[i].grabbing) return move(heroes[i], pressed, v[i], grounded[i], taut, toward[i].x - at[i].x, edge);
+      if (!heroes[i].grabbing) return move(heroes[i], pressed, v[i], grounded[i], taut, toward[i].x - at[i].x, edge, this.room.tall);
       hangOn(heroes[i], buttons[i], v[i], grounded[i], walls[i]!, edge);
       return null;
     });
+
+    for (const i of [0, 1] as const) {
+      const partner = i === 0 ? 1 : 0;
+      if (!this.room.tall || !held[i] || isAnchor(heroes[i]) || !taut || grounded[partner] || !canFling(heroes[partner], v[partner])) continue;
+      fling(heroes[i], v[i], heroes[partner], v[partner]);
+      footings[i] = null;
+      // Both go the same way at the same speed. Over the edge that it is still bent round, the chain would brake them.
+      now.over = -Infinity;
+    }
 
     for (const i of [0, 1] as const) {
       this.tug(i, now, footings);
@@ -855,6 +868,7 @@ export class SimWorld {
     if (climbs || lifted) climbOn(hero);
     else hero.climbTicks = 0;
     if (!climbs || lifted) return;
+    if (this.room.tall) calmSwing(v[i], along[i]);
     pullAlong(v[i], along[i], climbSpeed(hero));
     hero.lift = this.liftOnto(i, at, toward[i]);
   }

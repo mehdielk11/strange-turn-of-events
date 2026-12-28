@@ -454,3 +454,25 @@ test('two heroes who both hold on with a taut chain between them stay where they
     }
   }
 });
+
+test('one key to hold on: it holds fast with a foot on a ledge, and whoever lets go then walks on', () => {
+  const room = roomOf([block(-10, 0, -1, 0), block(0, 5, -1, 1.9)], [{ x: -0.4, y: 0.5 }, { x: -1.5, y: 0.5 }]);
+  const w = make(room);
+  run(w, 10);
+  run(w, 15, Right | Jump);
+  run(w, 10, Right | Brace | Grab);
+  expect(hero(w, WREN).grabbing).toBe(true);
+  run(w, 4, Right | Jump);
+  runUntil(w, () => hero(w, WREN).bracing, Right | Brace | Grab);
+  runUntil(w, () => pos(w, WREN).x > 0.3, Right);
+  expect(pos(w, WREN).y).toBeCloseTo(2.4, 1);
+});
+
+test('one key to hold on: whoever steers off an edge with it stops there, and does not grab', () => {
+  const w = make(roomOf([block(-6, 0, -1, 0)], [{ x: -0.6, y: 0.5 }, { x: -2, y: 0.5 }]));
+  run(w, 20);
+  runUntil(w, () => pos(w, WREN).x > 0.05, Right);
+  run(w, 60, Right | Brace | Grab);
+  expect(hero(w, WREN).bracing).toBe(true);
+  expect(pos(w, WREN).y).toBeGreaterThan(0.3);
+});

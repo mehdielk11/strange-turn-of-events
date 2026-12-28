@@ -89,3 +89,9 @@ test('chosen keys outlast another layout, and only the key with M on it is the s
   await on([['KeyM', 'ь']]);
   expect(changeKey(DEFAULT_KEYS, 'own', 'tug', 'KeyM')).toEqual({ why: 'notFree' });
 });
+
+test('whoever had changed the key to brace holds on with it now, as there is none to grab any more', () => {
+  const { hold: _, ...rest } = DEFAULT_KEYS.own;
+  const old = { ...DEFAULT_KEYS, own: { ...rest, brace: ['KeyX'], grab: ['KeyC'] } };
+  expect(checkedKeys(old).own).toEqual({ ...rest, hold: ['KeyX'] });
+});

@@ -3,7 +3,7 @@ import type { KeyMap, KeySets } from '../input/keys';
 import type { Link } from '../net/link';
 import type { Session } from '../net/session';
 import { Btn, type Buttons } from '../sim/buttons';
-import { crookedSteeple } from '../sim/levels';
+import { played } from './chapter';
 import { Menu } from '../ui/menu';
 import { Overlay, type Notice } from '../ui/overlay';
 import { keysScreen, settingsScreen } from '../ui/settings';
@@ -60,7 +60,7 @@ export abstract class Play {
   ) {
     this.failed = act.failed;
     this.mode = hero === null ? 'here' : 'online';
-    this.story = new Story(crookedSteeple, this.mode);
+    this.story = new Story(played, this.mode);
     this.overlay = new Overlay(hero, { again: () => (this.again = !this.again), leave: act.leave, menu: () => this.menu.open() });
     this.keyboard = new Keyboard(window, undefined, acts);
     const { overlay } = this;
@@ -95,14 +95,14 @@ export abstract class Play {
   protected async start(link: Link | null): Promise<void> {
     const { signal } = this.playing;
     try {
-      const { rooms } = crookedSteeple;
+      const { rooms } = played;
       const scene = await Game.prepare(this.overlay.stage, rooms, signal);
       if (!scene) return;
       this.game = new Game({
         scene,
         rooms,
         // After a lost connection too: both have saved the room that they were in, or a later one.
-        start: savedRoom(crookedSteeple, this.mode),
+        start: savedRoom(played, this.mode),
         story: this.story,
         link,
         player: this.hero ?? 0,
@@ -170,7 +170,7 @@ export abstract class Play {
     this.remember(session.reached);
     // A pair that has finished and leaves begins at the start next time.
     if (win.reached && !this.finished) {
-      saveRoom(crookedSteeple, 0, this.mode);
+      saveRoom(played, 0, this.mode);
       this.tale = this.story.told;
     }
     this.finished = win.reached;
@@ -195,6 +195,6 @@ export abstract class Play {
   private remember(reached: Session['reached']): void {
     if (reached === this.reached) return;
     this.reached = reached;
-    if (reached.at > 0) saveRoom(crookedSteeple, reached.room, this.mode);
+    if (reached.at > 0) saveRoom(played, reached.room, this.mode);
   }
 }

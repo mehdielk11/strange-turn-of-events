@@ -225,12 +225,13 @@ export const where = ({ heroes }: WorldView): string =>
 export type Played = { script: Script; legs: { leg: Leg; at: number }[] };
 
 /** Plays the room to its end from wherever both stand. Throws at the first thing that does not go as planned. */
-export function follow(world: SimWorld, legs: Leg[]): Played {
+export function follow(world: SimWorld, legs: Leg[], press: (buttons: Buttons, me: HeroView) => Buttons = (buttons) => buttons): Played {
   const { room, tick } = world.view();
   const pair = new Pair(legs, tick);
   const script: Script = [];
   for (let view = world.view(); view.room === room && !view.finished; view = world.view()) {
-    const buttons = pair.press(view);
+    const [wren, bodkin] = pair.press(view);
+    const buttons: [Buttons, Buttons] = [press(wren, view.heroes[0]), press(bodkin, view.heroes[1])];
     const again = pair.begun.length - new Set(pair.begun.map(({ leg }) => leg)).size;
     if (again > 0) throw new Error(`"${pair.begun.at(-1)!.leg.name}" for the second time: ${where(view)}`);
     if (pair.trouble.length > 0) throw new Error(pair.trouble[0]);

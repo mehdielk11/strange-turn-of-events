@@ -80,7 +80,7 @@ test('the controls are shown while nothing else is to be said, and give way to a
   const seen = (): string => fake(overlay.stage).seen;
   overlay.showControls(true);
   expect(seen()).toContain('hold to be heavy');
-  expect(seen()).toContain('Right trigger');
+  expect(seen()).toContain('Trigger');
   overlay.showControls(false);
   expect(seen()).toBe('');
   overlay.show({ kind: 'notFocused' });

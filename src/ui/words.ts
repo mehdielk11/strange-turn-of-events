@@ -208,6 +208,10 @@ export const bubbles: Readonly<Record<string, string>> = {
   snapGallery: 'Miss? I believe your soup is glowing.',
   snapChained: 'I ordered a familiar, not a wardrobe.',
   snapStairs: 'Pleased to meet you. We appear to be attached.',
+  climbStart: 'All the way up? With these knees?',
+  climbFling: 'One holds, one swings. Let go going up!',
+  climbAgain: 'Whoever lands first holds on. Agreed?',
+  climbTop: 'Do not look down. Do NOT look down.',
   stepsStart: 'After you. No, really. I insist.',
   stepsBlock: 'I shall simply not look down. Oh. I looked.',
   stepsIsland: 'Again! Again!',
@@ -242,9 +246,8 @@ export function keysOf(hero: Hero | null, set: KeySet = DEFAULT_KEYS.own): Contr
   return [
     { keys: ways, pad: 'Left stick', does: 'move', short: 'move' },
     { keys: keyNames(set.jump), pad: 'A', does: 'jump', short: 'jump' },
-    { keys: keyNames(set.brace), pad: 'Left trigger', does: 'hold to brace', short: 'brace' },
+    { keys: keyNames(set.hold), pad: 'Trigger', does: 'hold on: to the floor, or to a wall', short: 'hold on' },
     { keys: keyNames(set.tug), pad: 'X', does: 'tug, or hold to climb', short: 'tug, climb' },
-    { keys: keyNames(set.grab), pad: 'Right trigger', does: 'hold on to a wall', short: 'hold on' },
     { keys: keyNames(set.skill), pad: 'B', does: skill, short: hero === null ? 'skill' : hero === 0 ? 'glow' : 'be heavy' },
     resetKey,
   ];
@@ -259,9 +262,8 @@ export const actionName = (action: Action, hero: Hero | null): string =>
     left: 'go left',
     right: 'go right',
     jump: 'jump',
-    brace: 'brace',
+    hold: 'hold on',
     tug: 'tug, climb',
-    grab: 'hold on to a wall',
     skill: hero === null ? 'glow, or be heavy' : hero === 0 ? 'glow' : 'be heavy',
   })[action];
 

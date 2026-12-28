@@ -156,6 +156,7 @@ export type Footing = { speed: number; spare: number };
 /**
  * Runs, swings, jumps and falls: changes `v`. `reach` is how far to the right the chain leads, to the partner or a bend.
  * `edge` is on which side an edge is that the hero hangs from by the chain, within reach of the hands; 0 if there is none.
+ * `tall`: whether swings are as strong as in a tall room.
  */
 export function move(
   hero: HeroState,
@@ -165,6 +166,7 @@ export function move(
   taut: boolean,
   reach: number,
   edge: number,
+  tall = false,
 ): Footing | null {
   const direction = steering(buttons);
   const wanted = direction * (hero.heavy ? T.HEAVY_RUN_SPEED : T.RUN_SPEED);
@@ -192,9 +194,8 @@ export function move(
   } else if (taut) {
     hero.flung = true;
     const ahead = v.x * direction;
-    if (direction !== 0 && ahead < T.SWING_MAX_SPEED) {
-      v.x = direction * Math.min(ahead + T.SWING_ACCEL * T.DT, T.SWING_MAX_SPEED);
-    }
+    const [most, accel] = tall ? [T.TALL_SWING_MAX_SPEED, T.TALL_SWING_ACCEL] : [T.SWING_MAX_SPEED, T.SWING_ACCEL];
+    if (direction !== 0 && ahead < most) v.x = direction * Math.min(ahead + accel * T.DT, most);
   } else if (direction === 0 ? !hero.flung : v.x * direction < Math.abs(wanted)) {
     const change = T.AIR_ACCEL * T.DT;
     v.x += Math.max(-change, Math.min(change, wanted - v.x));
@@ -301,6 +302,29 @@ export function slowToStopWithin(v: Vec, reach: number): void {
   v.x = way * Math.min(Math.abs(v.x), most);
 }
 
+/**
+ * An anchor who lets go of a partner in full swing, `other`, is taken along at the same speed, as if both were one: that is how
+ * two get further than any jump. Changes the speeds `v` and `from` of both.
+ */
+export function fling(hero: HeroState, v: Vec, other: HeroState, from: Vec): void {
+  const speed = Math.sqrt(from.x * from.x + from.y * from.y);
+  if (from.y < T.FLING_UP * speed) {
+    from.x = (from.x < 0 ? -1 : 1) * T.FLING_ALONG * speed;
+    from.y = T.FLING_UP * speed;
+  }
+  from.x *= T.FLING_BOOST;
+  from.y *= T.FLING_BOOST;
+  v.x = from.x;
+  v.y = from.y;
+  for (const h of [hero, other]) h.flung = true;
+  hero.airTicks = T.COYOTE_TICKS + 1;
+  hero.jumpBuffer = 0;
+}
+
+/** Whether somebody with the speed `v` swings fast enough, and upwards, to take the partner along. */
+export const canFling = (hero: HeroState, v: Vec): boolean =>
+  !isAnchor(hero) && hero.lift.length === 0 && !hero.heavy && v.y > 0 && v.x * v.x + v.y * v.y >= T.FLING_LEAST * T.FLING_LEAST;
+
 /** Whether this step is a tug on the ground: a new press, at most one per second, and not with the lantern in hand. */
 export function tugs(hero: HeroState, buttons: Buttons, grounded: boolean): boolean {
   if (hero.tugWait > 0) hero.tugWait--;
@@ -318,6 +342,13 @@ export function pullAlong(v: Vec, along: Vec, speed: number): void {
   if (short <= 0) return;
   v.x += short * along.x;
   v.y += short * along.y;
+}
+
+/** Takes away some of the speed across the unit vector `along`: whoever climbs a chain stops it from swinging. */
+export function calmSwing(v: Vec, along: Vec): void {
+  const up = v.x * along.x + v.y * along.y;
+  v.x = up * along.x + (v.x - up * along.x) * T.CLIMB_CALMS;
+  v.y = up * along.y + (v.y - up * along.y) * T.CLIMB_CALMS;
 }
 
 /** How fast a hero who climbs goes up the chain in this step: a pull, and a rest while the other hand reaches up. */

@@ -20,7 +20,7 @@ test('gamepad maps every action; unplugging releases everything; small stick dri
   expect(read(gamepad())).toBe(0);
   expect(read(gamepad({}, -1))).toBe(Btn.Left);
   expect(read(gamepad({}, 1))).toBe(Btn.Right);
-  const buttons: [number, number][] = [[0, Btn.Jump], [1, Btn.Skill], [2, Btn.Tug], [6, Btn.Brace], [7, Btn.Grab]];
+  const buttons: [number, number][] = [[0, Btn.Jump], [1, Btn.Skill], [2, Btn.Tug], [6, Btn.Brace | Btn.Grab], [7, Btn.Brace | Btn.Grab]];
   for (const [button, does] of buttons) expect(read(gamepad({ [button]: 1 })), `button ${button}`).toBe(does);
   // A trigger is held long before it is all the way down.
   expect(read(gamepad({ 6: 0.5, 7: 0.5 }))).toBe(Btn.Brace | Btn.Grab);
@@ -34,7 +34,7 @@ test('gamepad maps every action; unplugging releases everything; small stick dri
 
   for (const x of [-0.2, 0.05, 0.2]) expect(read(gamepad({}, x)), `drift ${x}`).toBe(0);
 
-  expect(read(gamepad({ 0: 1, 7: 1 }, 1))).toBe(Btn.Jump | Btn.Grab | Btn.Right);
+  expect(read(gamepad({ 0: 1, 7: 1 }, 1))).toBe(Btn.Jump | Btn.Brace | Btn.Grab | Btn.Right);
   expect(read(null)).toBe(0);
   expect(read(gamepad({ 0: 1 }, 1, { connected: false }))).toBe(0);
   expect(read()).toBe(0);
@@ -80,5 +80,5 @@ test('what is held when it is listened to again counts only once it was let go',
   pad.release();
   expect(read(gamepad({ 0: 1, 7: 0.5 }))).toBe(0);
   expect(read(gamepad({ 0: 1 }))).toBe(0);
-  expect(read(gamepad({ 0: 1, 7: 0.5 }))).toBe(Btn.Grab);
+  expect(read(gamepad({ 0: 1, 7: 0.5 }))).toBe(Btn.Brace | Btn.Grab);
 });

@@ -1,7 +1,7 @@
 import { Btn, type Buttons } from '../sim/buttons';
 
 /** What a player can do with the keys, in the order in which it is shown. */
-export const ACTIONS = ['left', 'right', 'jump', 'brace', 'tug', 'grab', 'skill'] as const;
+export const ACTIONS = ['left', 'right', 'jump', 'hold', 'tug', 'skill'] as const;
 export type Action = (typeof ACTIONS)[number];
 /** The keys for each action, by their place on the keyboard: `KeyboardEvent.code`. Never none. */
 export type KeySet = Readonly<Record<Action, readonly string[]>>;
@@ -14,15 +14,12 @@ export const DEFAULT_KEYS: KeySets = {
     left: ['KeyA', 'ArrowLeft'],
     right: ['KeyD', 'ArrowRight'],
     jump: ['Space', 'KeyW', 'ArrowUp'],
-    brace: ['KeyS'],
+    hold: ['KeyS', 'ArrowDown', 'ShiftLeft', 'ShiftRight'],
     tug: ['KeyE'],
-    // Pressing Shift five times brings up a question of Windows, so there is another one.
-    grab: ['KeyC', 'ShiftLeft', 'ShiftRight'],
     skill: ['KeyF'],
   },
-  wren: { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW', 'Space'], brace: ['KeyS'], tug: ['KeyE'], grab: ['KeyQ'], skill: ['KeyF'] },
-  // Not Ctrl: with Wren's W it would close the tab. Nor the right Shift: Windows takes offence when that is held for long.
-  bodkin: { left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ArrowUp'], brace: ['ArrowDown'], tug: ['Period'], grab: ['Comma'], skill: ['Slash'] },
+  wren: { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW', 'Space'], hold: ['KeyS'], tug: ['KeyE'], skill: ['KeyF'] },
+  bodkin: { left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ArrowUp'], hold: ['ArrowDown'], tug: ['Period'], skill: ['Slash'] },
 };
 
 /** Both hold it to start the room again. It can't be changed, so that it is the same for both. */
@@ -65,7 +62,9 @@ export const isRefusal = (result: KeySets | Refusal): result is Refusal => 'why'
 export function checkedKeys(kept: unknown): KeySets {
   const found = Object(kept) as Partial<Record<SetName, unknown>>;
   const read = (set: SetName): KeySet | null => {
-    const keys = Object(found[set]) as Record<Action, unknown>;
+    const kept = Object(found[set]) as Record<Action, unknown> & { brace?: unknown };
+    // Once there was a key to brace and another to grab.
+    const keys: Record<Action, unknown> = { ...kept, hold: kept.hold ?? kept.brace };
     const isGood = ACTIONS.every((a) => Array.isArray(keys[a]) && keys[a].length > 0 && keys[a].every((code) => typeof code === 'string' && isUsable(set, code)));
     return isGood ? (Object.fromEntries(ACTIONS.map((a) => [a, [...(keys[a] as string[])]])) as unknown as KeySet) : null;
   };
@@ -85,9 +84,9 @@ const BUTTON: Record<Action, Buttons> = {
   left: Btn.Left,
   right: Btn.Right,
   jump: Btn.Jump,
-  brace: Btn.Brace,
+  // On the ground the feet brace, and in the air the hands grab a wall: never both, so one key does.
+  hold: Btn.Brace | Btn.Grab,
   tug: Btn.Tug,
-  grab: Btn.Grab,
   skill: Btn.Skill,
 };
 

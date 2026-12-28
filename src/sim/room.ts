@@ -52,6 +52,11 @@ export type Room = {
   cracked: Box[];
   bell?: Bell;
   /**
+   * A tall climb: whoever swings goes faster and faster, and an anchor who lets go is flung along. A fall ends where there is
+   * floor, and nobody is put back, so it must have a floor below everything.
+   */
+  tall?: true;
+  /**
    * If a room has this, it has no way out until its bell has rung in full. Then the tower shakes and falls on its side: the
    * next room is this one, turned with `toppled`, and both come into it as they are.
    */

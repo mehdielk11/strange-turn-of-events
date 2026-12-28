@@ -48,6 +48,18 @@ export const TAUT_GROUND_ACCEL = 8;
 export const SWING_ACCEL = 8;
 /** Pumping adds no speed beyond this, so that a swing cannot build up for ever. */
 export const SWING_MAX_SPEED = 9;
+/** The same in a tall room, where a swing goes further than any jump. */
+export const TALL_SWING_ACCEL = 13;
+export const TALL_SWING_MAX_SPEED = 14.5;
+/** What is left of a swing after each step of climbing the chain in a tall room: after a fling it would go on for ever. */
+export const CLIMB_CALMS = 0.94;
+/** An anchor who lets go is flung along with a partner who is at least this fast, and on the way up, */
+export const FLING_LEAST = 6;
+/** and both are then this much faster. */
+export const FLING_BOOST = 1.12;
+/** At least this share of the speed goes up, or the fastest swings would only skim off flat. The other is what is left for sideways. */
+export const FLING_UP = 0.6;
+export const FLING_ALONG = 0.8;
 
 // Bodkin's Skill.
 export const HEAVY_INV_MASS = 0.25;
