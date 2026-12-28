@@ -726,6 +726,7 @@ test('who comes back to a room without the friend, and then loses the server, is
 
 test('hiding the address without a relay says so, and playing without hiding it is one press away', async ({ pages: [page] }) => {
   await page.goto('/');
+  await expect(title(page)).toHaveText('Strange Turn Of Events');
   await tabTo(page, 'Settings');
   await page.keyboard.press('Enter');
   await tabTo(page, 'Hide my address');
