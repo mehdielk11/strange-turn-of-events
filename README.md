@@ -1,12 +1,13 @@
 # Strange Turn Of Events
 
-A game for two. Wren and Bodkin are chained together and have to cross a room neither could cross alone: one holds on
-while the other swings, climbs or is hoisted up.
+A game for two. Wren the witch and Bodkin the knight are chained together and have to get up a crooked tower that neither
+could climb alone: one holds on while the other swings, climbs or is hoisted up.
 
 One of you makes a room and sends the other its link. You choose heroes, press Ready, and play, each on your own
-computer. Its rooms come one after another. For now they are the first four rooms of the story,
-which are still being worked on, and a small room to try out a bell. The game is
-not on the internet yet: you start it yourself.
+computer. Or you share one keyboard. Chapter One has nine rooms. The game is not on the internet yet: you start it yourself.
+
+![The title page](docs/pictures/title.webp)
+![The Last Beam](docs/pictures/last-beam.webp)
 
 ## Start
 
@@ -93,7 +94,7 @@ Sound begins when you first press a key or click on the page. With two windows o
 The ring beside a hero's head is the grip that is left. It fills up again on the ground. Heavy or glowing hands can't hold
 on.
 
-When both stand by the green flag for half a second, the next room begins. Each browser remembers the furthest room it has
+When both stand at the door with the lanterns for half a second, the next room begins. Each browser remembers the furthest room it has
 come to, and the next game begins there: if the two of you are not equally far, in the earlier of the two rooms. After the
 last room, **Play again** and the next game begin with the first.
 
