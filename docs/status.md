@@ -14,14 +14,19 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 - A shrine at the start of each room that lights once both are there, and books that come down as the tower falls.
 - Climbing hand over hand: the hand that holds stays on its link, the feet work on the wall, the slack hangs below. At the top the
   hands take the edge, pull, press, and a knee goes over. Hands that catch a wall in a fall slide to a stop.
-- Painted backdrops, human-shaped heroes, sounds and music made by the program itself, no voices.
+- Painted backdrops, human-shaped heroes, every sound cut from a real recording (`docs/sounds.md`), no music yet, no voices.
 - A room server for Cloudflare and one for Vercel, by the same rules (`server/seats.ts`) and the same tests (`tests/server/routes.ts`).
 - Title, menus, settings, changeable keys, gamepads, an ending with the pair's own tale.
+
+## On the branch `long-climb`, not published
+
+The first three steps of `docs/audit-2026-12-28.md`: real sounds, flings with one key to hold on, and a test climb of 40 m at
+`/?climb`. Only if two people laugh there and want another go is the whole tower built.
 
 ## Next
 
 1. **Two people play it** (`docs/playtest.md`). No check can say whether it is fun, or 15 to 25 minutes long.
-2. Somebody listens to the sounds and the music. They were only measured.
+2. Somebody listens to the sounds. They were only measured.
 3. Go through "After publishing" in `docs/publishing.md`: two computers, two internet connections.
 
 ## Never tried
@@ -44,6 +49,13 @@ a real gamepad.
 ## Decisions made without asking
 
 Each with the reason and what it costs if it was wrong.
+
+### 2026-12-28-long-climb
+
+- Ruling: strong swings and flings only in rooms that are `tall` - in the nine rooms they would open short cuts - two kinds of swing in one game until the tower replaces the rooms
+- Ruling: a fling always goes up by at least 37 degrees - the fastest part of a swing is the lowest, and there it only skimmed off flat - less a matter of skill
+- Ruling: whoever holds the key while climbing over a ledge stands fast with a foot on it, and has to let go to walk on - two rules against that also let go when a partner had to be saved - a short stop at the top
+- Ruling: climbing the chain calms the swing, in tall rooms - after a fling the partner swung on for ever and could not get up - none
 
 ### 2026-12-26-chapter-one
 
