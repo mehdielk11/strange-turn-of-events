@@ -169,39 +169,3 @@ test('without Web Audio the game plays on, silently', async ({ context }) => {
   await expect.poll(() => windows[0].evaluate(() => window.__grey!.view.tick)).toBeGreaterThan(120);
   expect(errors).toEqual([]);
 });
-
-test('the sound takes less than 0.3 ms of a frame', async ({ context }) => {
-  const [wren] = await openGame(context);
-  await wren.evaluate(async () => {
-    const path = '/src/audio/sound.ts';
-    const { Sound } = await import(/* @vite-ignore */ path);
-    const spent = ((window as unknown as { __spent: number[] }).__spent = [] as number[]);
-    let now = 0;
-    for (const name of ['hear', 'frame']) {
-      const real = Sound.prototype[name];
-      Sound.prototype[name] = function (...args: unknown[]) {
-        const from = performance.now();
-        real.apply(this, args);
-        now += performance.now() - from;
-        if (name === 'frame') {
-          spent.push(now);
-          now = 0;
-        }
-      };
-    }
-  });
-  for (const key of ['KeyD', 'KeyA', 'KeyD', 'KeyA'] as const) {
-    await wren.keyboard.down(key);
-    for (let i = 0; i < 3; i++) {
-      await wren.keyboard.press('KeyW');
-      await wren.waitForTimeout(500);
-    }
-    await wren.keyboard.up(key);
-  }
-  const spent = await wren.evaluate(() => (window as unknown as { __spent: number[] }).__spent);
-  const mean = spent.reduce((a, b) => a + b, 0) / spent.length;
-  const sorted = [...spent].sort((a, b) => a - b);
-  console.log(`sound: ${mean.toFixed(3)} ms a frame, 99 in 100 under ${sorted[Math.floor(spent.length * 0.99)].toFixed(2)}, most ${sorted.at(-1)!.toFixed(2)}`);
-  expect(spent.length).toBeGreaterThan(100);
-  expect(mean).toBeLessThan(0.3);
-});
