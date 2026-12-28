@@ -25,6 +25,8 @@ export const rubble = (x: number, lowest: number, way: 1 | -1, steps: number, bo
  * `x` under a wall that hangs down from `roof`: so nobody gets there before Bodkin has broken it. Then a hole with steps is
  * open on the left of the beam and a chimney on its right. One hangs in the chimney, the other sinks into the hole and
  * hoists the partner up to the way on, just as far as the hole is deep.
+ *
+ * That is not the only way: Bodkin can also break the floor from beyond the beam, and catch the edge as he falls past it.
  */
 export const overBeam = (x: number, y: number, depth: number, bottom: number, roof: number): { boxes: Box[]; floor: Box } => ({
   boxes: [

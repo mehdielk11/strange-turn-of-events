@@ -53,6 +53,8 @@ export const bellLift: Room = {
     { who: 0, words: 'liftOver', when: 'start' },
     { who: 1, words: 'liftDown', when: { inside: box(-3.2, -0.3, -4, -0.6) } },
     { who: 0, words: 'liftLight', when: { inside: box(6.9, 14.1, 0.3, 1.5) } },
+    // On her side, and too far from the wall to be a weight for her.
+    { who: 1, words: 'liftWrongSide', when: { inside: box(10.6, 14.1, 0.3, 1.5) } },
     { who: 1, words: 'liftUp', when: { inside: box(14.1, 17, 2.6, 4.2) } },
   ],
   hint: { x: -1.2, y: 0 },

@@ -3,7 +3,7 @@ import { MAX_GUESSED } from '../../src/net/tuning';
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import { crookedSteeple } from '../../src/sim/levels';
 import type { Room } from '../../src/sim/room';
-import { EXIT_TICKS, RESET_TICKS } from '../../src/sim/tuning';
+import { CRACK_TICKS, EXIT_TICKS, RESET_TICKS } from '../../src/sim/tuning';
 import { initSim, SimWorld } from '../../src/sim/world';
 import { expectSame, start, type Duel } from '../net/helpers';
 import { block, randomButtons, roomOf } from './helpers';
@@ -262,13 +262,14 @@ describe('saving', () => {
   });
 
   test('which corners the chain can bend round is part of what is saved', () => {
-    const post = roomOf([floor, block(-0.3, 0.3, 0, 1.2)], [{ x: -0.1, y: 1.7 }, { x: 0.1, y: 1.7 }]);
+    const post = roomOf([floor], [{ x: -0.1, y: 1.7 }, { x: 0.1, y: 1.7 }], { cracked: [block(-0.3, 0.3, 0, 1.2)] });
     const [w, copy] = [make([post]), make([post])];
-    const active = w['state'].active;
+    const { active, solid: isThere, cracks } = w['state'];
     expect(active).toHaveLength(6);
     expect(active.every(Boolean)).toBe(true);
-    // As if the post were not there for the chain.
-    active[4] = active[5] = false;
+    // As if the post were broken, but for the heroes.
+    active[4] = active[5] = isThere[0] = false;
+    cracks[0] = CRACK_TICKS;
     expect(w.fingerprint()).not.toBe(copy.fingerprint());
     copy.restore(w.save());
     run(copy, 60, Left, Right);

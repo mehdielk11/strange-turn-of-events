@@ -261,22 +261,23 @@ const isBell = (v: unknown, has: boolean): boolean =>
   has ? v !== null && Object.keys(newBell()).every((key) => Number.isFinite((Object(v) as Record<string, unknown>)[key])) : v === null;
 
 /**
- * Whether the simulation can go on from `v`, with these rooms and that many corners in each. A save may come from the
+ * Whether the simulation can go on from `v`, with these rooms and their corners. A save may come from the
  * partner, who may send anything.
  */
-function isState(v: unknown, rooms: Room[], cornersIn: number[]): v is State {
+function isState(v: unknown, rooms: Room[], cornersIn: Corner[][]): v is State {
   const { tick, room: n, since, finishedAt, fails, failedAt, heroes, chained, bends, active, solid, cracks, bell, shaking, turned, safe, safeTicks, resetTicks, exitTicks } =
     Object(v) as Partial<State>;
   const { at, chained: safeChained, bends: safeBends, solid: safeSolid } = Object(safe) as Partial<Place>;
   if (!Number.isInteger(n) || !(n! in rooms)) return false;
   const room = rooms[n!];
-  const corners = cornersIn[n!];
+  const corners = cornersIn[n!].length;
   const props = propsOf(room).length;
   return (
     [tick, since, fails, shaking, turned, safeTicks, resetTicks, exitTicks].every(Number.isFinite) &&
     [finishedAt, failedAt].every((at) => at === null || Number.isFinite(at)) &&
     areFlags(active, corners) &&
     areFlags(solid, props) &&
+    cornersIn[n!].every(({ box }, c) => active![c] === (box < room.boxes.length || solid![box - room.boxes.length])) &&
     areNumbers(cracks, room.cracked.length) &&
     isBell(bell, room.bell !== undefined) &&
     arePair(heroes, isHeroState) &&
@@ -317,6 +318,21 @@ function build(room: Room): Built {
     return body.handle;
   };
   return { physics, bodies: [addHero(room.spawns[0]), addHero(room.spawns[1])] };
+}
+
+/** Whether these are the physics of this room: as many colliders, and every box and prop where `build` puts it. */
+function fits(physics: RAPIER.World, room: Room): boolean {
+  const boxes = [...room.boxes, ...propsOf(room)];
+  const colliders = physics.colliders.getAll();
+  if (colliders.length !== boxes.length + 2) return false;
+  // As exact as Rapier keeps them. A clapper swings.
+  const clapper = room.bell ? boxes.length - 1 : -1;
+  const isAt = (a: number, b: number): boolean => Math.abs(a - b) < 1e-3;
+  return boxes.every(({ x, y }, i) => {
+    if (i === clapper) return true;
+    const at = colliders[i].translation();
+    return isAt(at.x, x) && isAt(at.y, y);
+  });
 }
 
 /** Gives back the memory of a world. One that broke in the middle of a step cannot be freed: that memory stays taken. */
@@ -393,13 +409,17 @@ export class SimWorld {
   restore(data: Uint8Array): void {
     const end = 4 + new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(0);
     const state: unknown = JSON.parse(new TextDecoder().decode(data.subarray(end)));
-    if (!isState(state, this.rooms, this.allCorners.map((corners) => corners.length))) throw new Error('not a saved state');
+    if (!isState(state, this.rooms, this.allCorners)) throw new Error('not a saved state');
     // Null if it cannot be read, whatever its type says.
     const physics = RAPIER.World.restoreSnapshot(data.slice(4, end)) as RAPIER.World | null;
     if (!physics) throw new Error('not a saved world');
     if (!this.bodies.every((handle) => isSound(physics.getRigidBody(handle)))) {
       physics.free();
       throw new Error('a world without its heroes');
+    }
+    if (!fits(physics, this.rooms[state.room])) {
+      physics.free();
+      throw new Error('a world of another room');
     }
     release(this.physics);
     this.physics = physics;
