@@ -5,6 +5,7 @@ import * as words from '../ui/words';
 import { now } from './clock';
 import { loadGame } from './loadGame';
 import type { Lost, OnlineGame } from './onlineGame';
+import type { Play } from './play';
 import { loadSettings, saveSettings } from './settings';
 
 /** How long a friend whose connection is lost is waited for. */
@@ -24,7 +25,7 @@ export type Page = {
   /** Shows a screen in place of what was there. */
   show(screen: Screen): void;
   /** Shows the game in place of a screen. */
-  showGame(game: OnlineGame): void;
+  showGame(game: Play): void;
   /** Names the page's tab: whoever has gone elsewhere to send the link sees there that the friend has come. */
   setTitle(what: string | null): void;
   goToStart(): void;
@@ -55,7 +56,7 @@ export class Visit {
       choose: (hero) => this.client.chooseHero(hero),
       ready: (ready) => this.client.setReady(ready),
       leave: page.goToStart,
-    });
+    }, loadSettings().keys);
     // For the browser checks. Not in the published game.
     if (import.meta.env.MODE === 'e2e') void import('./testHook').then((hook) => hook.showClient(this.client));
     this.client.onChange((state) => {

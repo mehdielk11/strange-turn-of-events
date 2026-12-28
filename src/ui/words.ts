@@ -1,13 +1,19 @@
 /** All words that players see, except those drawn into the picture and those of the grey room. */
 
+import { DEFAULT_KEYS, keyName, keyNames, type Action, type KeySet, type SetName } from '../input/keys';
+import type { Tale } from '../app/story';
+
 type Hero = 0 | 1;
 
 export const TITLE = 'Strange Turn Of Events';
 export const HEROES = ['Wren', 'Bodkin'] as const;
 
 export const start = {
-  about: 'Two heroes, one chain. Play with a friend, each on your own computer.',
+  about: 'Two heroes, one chain, and a tower that would rather lie down.',
   play: 'Play together',
+  playAbout: 'With a friend, each on your own computer',
+  oneKeyboard: 'Play on one keyboard',
+  oneKeyboardAbout: 'Side by side at this computer',
   making: 'Making a room…',
   tooMany: 'Too many rooms were made from here just now. Wait a minute, then try again.',
   noServer: 'The game’s server can’t be reached. Check your internet connection, then try again.',
@@ -15,9 +21,17 @@ export const start = {
 
 export const settings = {
   title: 'Settings',
+  music: 'Music',
+  effects: 'Sounds',
+  muted: 'No sound at all',
+  mutedAbout: 'The M key does the same while you play.',
+  calm: 'Calm camera',
+  calmAbout: 'No shaking, rolling or zooming.',
+  keys: 'Change keys',
+  done: 'Done',
   hideAddress: 'Hide my address',
   hideAddressAbout:
-    'Your computer talks to your friend’s directly, so it could find out your internet address. With this on it can’t, but the game may be a little slower.',
+    'Your friend’s computer can’t find out your internet address, but the game may be a little slower.',
 };
 
 export const join = {
@@ -85,8 +99,66 @@ export const endings = {
     title: 'Could not connect to your friend',
     about: 'Your two computers did not find a way to each other. Some networks, such as those at work or school, don’t allow it.',
   },
+  problemHere: { title: 'The game had a problem and stopped', about: 'The room that you were in is kept. You can go on from there.', again: 'Go on' },
+  notLoaded: { title: 'The game could not be loaded', about: 'Check your internet connection, then try again.' },
   problem: { title: 'The game had a problem and stopped', about: 'Your friend was told that you left. You can go back to the room and start again.', again: 'Go back to the room' },
 };
+
+export const keys = {
+  title: 'Change keys',
+  about: 'Choose a key to change it, then press the new one.',
+  sets: { own: 'With a friend far away', wren: 'One keyboard: Wren', bodkin: 'One keyboard: Bodkin' } satisfies Record<SetName, string>,
+  press: 'Press a key',
+  pressing: 'Press the new key now, or Escape to leave it as it is.',
+  notFree: (key: string) => `${key} is used for something else. Choose another key.`,
+  taken: (key: string, who: string, action: string) => `${key} is already ${who}“${action}”. Choose another key, or change that one first.`,
+  changed: (key: string, action: string) => `${key} is now “${action}”.`,
+  reset: 'Reset to defaults',
+  wasReset: 'All keys are as they were at first.',
+};
+
+export const oneKeyboard = {
+  title: 'One keyboard, two heroes',
+  about: 'Decide who sits on which side. You are chained together, so be nice.',
+  sides: ['Left side', 'Right side'],
+  both: 'Hold Backspace to start a room again. Escape opens the menu.',
+  start: 'Start',
+  goOn: 'Go on where you were',
+  anew: 'Start from the beginning',
+  back: 'Back',
+};
+
+export const menu = {
+  title: 'Paused',
+  titleOnline: 'Menu',
+  online: 'The game goes on for your friend while this is open.',
+  goOn: 'Continue',
+  restart: 'Restart room',
+  leave: 'Leave the game',
+};
+
+/** Seconds, as on a clock. */
+export function clock(seconds: number): string {
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds) % 60];
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}
+
+/** The ending, told by what was counted. */
+export function endingOf({ falls, dragged }: Tale): { falls: string; dragged: string; verdict: string } {
+  const [wren, bodkin] = dragged.map(Math.round);
+  const metres = (n: number): string => (n === 1 ? '1 metre' : `${n} metres`);
+  const isEven = Math.abs(wren - bodkin) <= 0.1 * Math.max(wren, bodkin);
+  return {
+    falls: falls === 0 ? 'None. The tower is offended.' : falls === 1 ? '1. Nobody saw it.' : falls < 15 ? `${falls}. All of them on purpose.` : `${falls}. The floor knows you by name.`,
+    dragged: `Bodkin pulled Wren ${metres(wren)}. Wren pulled Bodkin ${metres(bodkin)}.`,
+    verdict: isEven
+      ? 'So nobody dragged anybody. You were both just going the same way, loudly.'
+      : wren > bodkin
+        ? 'He calls it escorting a lady. She calls it being luggage.'
+        : 'He weighs four times as much. He would like that not to be mentioned.',
+  };
+}
 
 export const game = {
   you: (hero: Hero) => `You are ${HEROES[hero]}`,
@@ -100,7 +172,13 @@ export const game = {
   waiting: 'Waiting for your friend',
   slow: 'Slow connection',
   notFocused: 'Click here to play',
+  menu: 'Menu',
+  both: 'Wren and Bodkin',
+  asking: 'Starting the room again: your friend has to hold Backspace too.',
   won: 'You made it!',
+  time: 'Time',
+  falls: 'Falls',
+  drags: 'Dragging',
   again: 'Play again',
   againAbout: 'To play again, you both press the button.',
   againWaiting: 'Waiting for your friend to press it too.',
@@ -142,32 +220,51 @@ export const bubbles: Readonly<Record<string, string>> = {
   beamOutside: 'So. Same time tomorrow?',
 };
 
-/** `pad` is what does the same on a gamepad, if there is anything. */
-export type Control = { keys: string[]; pad?: string; does: string };
+/** `pad` is what does the same on a gamepad, if there is anything; `short` is for the line below the picture. */
+export type Control = { keys: string[]; pad?: string; does: string; short: string };
 
 /** What each key does in play. Without a hero, for both. */
-export function keysOf(hero: Hero | null): Control[] {
+export function keysOf(hero: Hero | null, set: KeySet = DEFAULT_KEYS.own): Control[] {
+  const [left, right] = [keyNames(set.left), keyNames(set.right)];
+  // Those that belong together stand together.
+  const ways = Array.from({ length: Math.max(left.length, right.length) }, (_, i) => [left[i], right[i]]).flat().filter((key) => key !== undefined);
+  const skill = hero === null ? 'hold to glow, or be heavy' : hero === 0 ? 'hold to glow' : 'hold to be heavy';
   return [
-    { keys: ['A', 'D', '←', '→'], pad: 'Left stick', does: 'move' },
-    { keys: ['Space', 'W', '↑'], pad: 'A', does: 'jump' },
-    { keys: ['S'], pad: 'Left trigger', does: 'hold to brace' },
-    { keys: ['E'], pad: 'X', does: 'tug, or hold to climb' },
-    { keys: ['C', 'Shift'], pad: 'Right trigger', does: 'hold on to a wall' },
-    { keys: ['F'], pad: 'B', does: hero === null ? 'hold to glow, or be heavy' : hero === 0 ? 'hold to glow' : 'hold to be heavy' },
-    { keys: ['Backspace'], does: 'both hold to start again' },
+    { keys: ways, pad: 'Left stick', does: 'move', short: 'move' },
+    { keys: keyNames(set.jump), pad: 'A', does: 'jump', short: 'jump' },
+    { keys: keyNames(set.brace), pad: 'Left trigger', does: 'hold to brace', short: 'brace' },
+    { keys: keyNames(set.tug), pad: 'X', does: 'tug, or hold to climb', short: 'tug, climb' },
+    { keys: keyNames(set.grab), pad: 'Right trigger', does: 'hold on to a wall', short: 'hold on' },
+    { keys: keyNames(set.skill), pad: 'B', does: skill, short: hero === null ? 'skill' : hero === 0 ? 'glow' : 'be heavy' },
+    resetKey,
   ];
 }
+export const resetKey: Control = { keys: ['Backspace'], does: 'both hold to start again', short: 'both: start again' };
+/** On one keyboard one key does it for both. */
+export const resetTogether: Control = { keys: ['Backspace'], does: 'hold to start the room again', short: 'start again' };
+
+/** What an action is called where its key can be changed. Without a hero, for both. */
+export const actionName = (action: Action, hero: Hero | null): string =>
+  ({
+    left: 'go left',
+    right: 'go right',
+    jump: 'jump',
+    brace: 'brace',
+    tug: 'tug, climb',
+    grab: 'hold on to a wall',
+    skill: hero === null ? 'glow, or be heavy' : hero === 0 ? 'glow' : 'be heavy',
+  })[action];
 
 /** What tells the friend something without a microphone. */
-export const signalKeys: Control[] = [
-  { keys: ['Q'], pad: 'Y', does: 'point, also with the mouse' },
-  { keys: ['R'], pad: 'D-pad up', does: 'count: 3, 2, 1, GO!' },
-  { keys: ['1'], does: 'cheer' },
-  { keys: ['2'], does: 'sorry' },
-  { keys: ['3'], does: 'laugh' },
-  { keys: ['4'], does: 'panic' },
+export const signalKeys = (): Control[] => [
+  { keys: [keyName('KeyQ')], pad: 'Y', does: 'point, also with the mouse', short: 'point' },
+  { keys: [keyName('KeyR')], pad: 'D-pad up', does: 'count: 3, 2, 1, GO!', short: 'count' },
+  { keys: ['1'], does: 'cheer', short: 'cheer' },
+  { keys: ['2'], does: 'sorry', short: 'sorry' },
+  { keys: ['3'], does: 'laugh', short: 'laugh' },
+  { keys: ['4'], does: 'panic', short: 'panic' },
 ];
-export const moreKeys: Control = { keys: ['Tab'], does: 'hold to see all keys' };
+export const moreKeys: Control = { keys: ['Tab'], does: 'hold to see all keys', short: 'all keys' };
 
 export const controls = {
   title: 'Controls',

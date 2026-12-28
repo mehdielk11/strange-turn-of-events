@@ -1,66 +1,76 @@
-import type { Settings } from '../app/settings';
 import type { RoomState } from '../net/roomClient';
 import { controls } from './controls';
 import { announce, button, el, heading, setText } from './dom';
-import { heroPicture, pairPicture } from './heroPicture';
+import type { KeySets } from '../input/keys';
+import { heroPicture } from './heroPicture';
 import * as words from './words';
 
 /** What fills the page in place of the game. The focus goes to its heading. */
-export type Screen = { root: HTMLElement; title: HTMLElement };
+export type Screen = {
+  root: HTMLElement;
+  title: HTMLElement;
+  /** Where Escape leads, if there is a way back that loses nothing. */
+  back?: () => void;
+};
 
 /** For how long a player waits for a friend who is there but not ready before being told what may be the reason. */
 const PATIENCE_MS = 20_000;
 
-function settingsPanel(settings: Settings, save: (s: Partial<Settings>) => void): HTMLElement {
-  const about = el('p', { id: 'hide-about' }, words.settings.hideAddressAbout);
-  const hide = el('input', { type: 'checkbox', checked: settings.hideAddress });
-  hide.setAttribute('aria-describedby', about.id);
-  hide.addEventListener('change', () => save({ hideAddress: hide.checked }));
-  return el(
-    'details',
-    { className: 'settings' },
-    el('summary', {}, words.settings.title),
-    el('label', {}, hide, words.settings.hideAddress),
-    about,
-  );
-}
+/** The game's name, as it stands on the first page: one of its words has taken a knock. */
+const gameName = (): HTMLHeadingElement => el('h1', { tabIndex: -1 }, 'Strange ', el('span', { className: 'turned' }, 'Turn'), ' ', el('span', { className: 'events' }, 'Of Events'));
+
+/** A button of the first page, with a line on what it leads to. */
+const choice = (name: string, about: string, press: () => void): HTMLButtonElement => {
+  const made = button('', press);
+  made.append(el('b', {}, name), el('span', {}, about));
+  return made;
+};
 
 /** The first page. `play` gives the words for what went wrong, if it did. */
-export function startScreen(settings: Settings, save: (s: Partial<Settings>) => void, play: () => Promise<string | null>): Screen {
-  const title = heading(words.TITLE);
+export function startScreen(go: { play: () => Promise<string | null>; oneKeyboard: () => void; settings: () => void }): Screen {
+  const title = gameName();
   const problem = el('p', { className: 'problem' });
-  const go = button(
-    words.start.play,
-    async () => {
-      if (go.ariaDisabled === 'true') return;
-      go.ariaDisabled = 'true';
-      setText(go, words.start.making);
-      setText(problem, '');
-      const wrong = await play();
-      if (wrong === null) return;
-      go.ariaDisabled = 'false';
-      setText(go, words.start.play);
-      setText(problem, wrong);
-      announce(wrong);
-    },
-    'main',
+  const name = el('b', {}, words.start.play);
+  const play = button('', async () => {
+    if (play.ariaDisabled === 'true') return;
+    play.ariaDisabled = 'true';
+    setText(name, words.start.making);
+    setText(problem, '');
+    const wrong = await go.play();
+    if (wrong === null) return;
+    play.ariaDisabled = 'false';
+    setText(name, words.start.play);
+    setText(problem, wrong);
+    announce(wrong);
+  });
+  play.append(name, el('span', {}, words.start.playAbout));
+  const root = el(
+    'div',
+    { className: 'start' },
+    title,
+    el('p', { className: 'about' }, words.start.about),
+    el(
+      'div',
+      { className: 'choices' },
+      play,
+      choice(words.start.oneKeyboard, words.start.oneKeyboardAbout, go.oneKeyboard),
+      button(words.settings.title, go.settings),
+    ),
+    problem,
   );
-  const root = el('div', { className: 'start' }, pairPicture(), title, el('p', {}, words.start.about), go, problem, settingsPanel(settings, save));
   return { root, title };
 }
 
 /** What a link leads to. Only pressing Join takes a seat, as chat programs open links by themselves. */
-export function joinScreen(settings: Settings, save: (s: Partial<Settings>) => void, join: () => void): Screen {
+export function joinScreen(go: { join: () => void; settings: () => void }): Screen {
   const title = heading(words.join.title);
   const root = el(
     'div',
-    { className: 'start' },
-    pairPicture(),
+    { className: 'start join' },
     el('p', { className: 'game-name' }, words.TITLE),
     title,
-    el('p', {}, words.start.about),
-    button(words.join.join, join, 'main'),
-    settingsPanel(settings, save),
+    el('p', { className: 'about' }, words.start.about),
+    el('div', { className: 'choices' }, button(words.join.join, go.join), button(words.settings.title, go.settings)),
   );
   return { root, title };
 }
@@ -71,7 +81,7 @@ export function messageScreen(
   ...choices: { words: string; press: () => void; quiet?: boolean }[]
 ): Screen {
   const title = heading(message.title);
-  const root = el('div', { className: 'message' }, title);
+  const root = el('div', { className: 'panel message' }, title);
   if (message.about) {
     const about = el('p', { id: 'message-about' }, message.about);
     title.setAttribute('aria-describedby', about.id);
@@ -118,7 +128,7 @@ export class Lobby implements Screen {
   private state!: RoomState;
   private patience: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(link: string, act: LobbyActions) {
+  constructor(link: string, act: LobbyActions, keys?: KeySets) {
     this.invitation = invitation(link);
     this.heroes = ([0, 1] as const).map((hero) => {
       const who = el('span', { className: 'who' });
@@ -138,7 +148,7 @@ export class Lobby implements Screen {
     const heroes = el('div', { className: 'heroes', role: 'group', ariaLabel: words.lobby.heroes }, ...this.heroes.map((h) => h.choose));
     this.root = el(
       'div',
-      { className: 'lobby' },
+      { className: 'panel lobby' },
       this.note,
       this.refresh,
       this.title,
@@ -146,7 +156,7 @@ export class Lobby implements Screen {
       heroes,
       el('div', { className: 'row' }, this.ready, button(words.back, act.leave)),
       this.hint,
-      el('section', { ariaLabel: words.controls.title }, controls(null)),
+      el('section', { ariaLabel: words.controls.title }, controls(null, keys)),
     );
   }
 

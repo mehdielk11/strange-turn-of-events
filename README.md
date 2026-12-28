@@ -43,7 +43,7 @@ The first time after Chrome was started, connecting may take a few seconds.
 
 ## Keys
 
-Each player has the whole keyboard. A gamepad works too, beside it: plug it in and press any button on it. Hold `Tab` in the
+With a friend far away, each player has the whole keyboard. A gamepad works too, beside it: plug it in and press any button on it. Hold `Tab` in the
 game to see all of this.
 
 | | Keyboard | Gamepad |
@@ -65,6 +65,26 @@ To tell your partner something without a microphone:
 | Count "3, 2, 1, GO!" for both at the same time | `R` | up on the D-pad |
 | Cheer, say sorry, laugh, panic | `1` `2` `3` `4` | |
 | All sound off, and on again, in your own window | `M` | |
+
+`Escape` opens the menu, with **Restart room**, **Settings** and **Leave the game**. With a friend far away the game goes on
+meanwhile. The keys of the first table, except `Backspace`, can be changed under **Settings**, **Change keys**.
+
+### On one keyboard
+
+**Play on one keyboard** needs no friend's computer and no network. `Escape` stops the game for both.
+
+| | Wren | Bodkin |
+|---|---|---|
+| Move | `A` `D` | `←` `→` |
+| Jump | `W` | `↑` |
+| Brace | `S` | `↓` |
+| Tug or climb | `E` | `.` |
+| Hold on to a wall | `Q` | `,` |
+| Glow or go heavy | `F` | `/` |
+| Back to the start of the room, held for half a second | `Backspace` | `Backspace` |
+
+The tables name the keys of an English keyboard. On another one the same places count, and the game shows what is
+printed there.
 
 After four falls or restarts in one room a ghostly crow shows where to look next.
 
@@ -120,7 +140,7 @@ It does not matter which of the two windows is in front:
 | Jump | `W` | `↑` |
 | Brace | `S` | `↓` |
 | Tug or climb | `E` | `.` |
-| Hold on to a wall | left `Shift` | `,` |
+| Hold on to a wall | `Q` | `,` |
 | Glow or go heavy | `F` | `/` |
 | Back to the start, held for half a second | `Backspace` | `Backspace` |
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { noiseFrom } from '../../src/render/palette';
-import { placeOver, type Rect } from '../../src/render/signalsArt';
+import { besideOf, placeOver, type Rect } from '../../src/render/signalsArt';
 
 const screen = { width: 800, height: 600 };
 const size = { width: 200, height: 40 };
@@ -56,4 +56,14 @@ test('words and faces cover neither hero nor name if there is any room, are alwa
   }
   // It is only in the smallest window that there may be none.
   expect(tight).toBeLessThan(750);
+});
+
+test('what would cover a hero goes to the nearer side of them, if there is room', () => {
+  const screen = { width: 800, height: 600 };
+  const at = { x: 300, y: 100, width: 200, height: 60 };
+  expect(besideOf(at, { x: 100, y: 100, width: 60, height: 100 }, screen)).toEqual(at);
+  expect(besideOf(at, { x: 320, y: 100, width: 60, height: 100 }, screen).x).toBe(388);
+  expect(besideOf(at, { x: 440, y: 100, width: 60, height: 100 }, screen).x).toBe(232);
+  // At the edge there is only one side.
+  expect(besideOf({ ...at, x: 8 }, { x: 40, y: 100, width: 60, height: 100 }, screen).x).toBe(108);
 });

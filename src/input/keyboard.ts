@@ -1,47 +1,5 @@
-import { Btn, type Buttons } from '../sim/buttons';
-
-/** What each key presses, for Wren and for Bodkin. By place on the keyboard, so other layouts and input methods change nothing. */
-type Keys = Record<string, [wren: Buttons, bodkin: Buttons]>;
-
-/** Both players on one keyboard. */
-const SHARED: Keys = {
-  KeyA: [Btn.Left, 0],
-  KeyD: [Btn.Right, 0],
-  KeyW: [Btn.Jump, 0],
-  KeyS: [Btn.Brace, 0],
-  KeyE: [Btn.Tug, 0],
-  KeyF: [Btn.Skill, 0],
-  ShiftLeft: [Btn.Grab, 0],
-  ArrowLeft: [0, Btn.Left],
-  ArrowRight: [0, Btn.Right],
-  ArrowUp: [0, Btn.Jump],
-  ArrowDown: [0, Btn.Brace],
-  Period: [0, Btn.Tug],
-  Slash: [0, Btn.Skill],
-  Comma: [0, Btn.Grab],
-  Backspace: [Btn.Reset, Btn.Reset],
-};
-
-const both = (button: Buttons): [Buttons, Buttons] => [button, button];
-
-/** The whole keyboard for one player, whichever hero that is. */
-export const OWN: Keys = {
-  KeyA: both(Btn.Left),
-  ArrowLeft: both(Btn.Left),
-  KeyD: both(Btn.Right),
-  ArrowRight: both(Btn.Right),
-  KeyW: both(Btn.Jump),
-  ArrowUp: both(Btn.Jump),
-  Space: both(Btn.Jump),
-  KeyS: both(Btn.Brace),
-  KeyE: both(Btn.Tug),
-  KeyF: both(Btn.Skill),
-  ShiftLeft: both(Btn.Grab),
-  ShiftRight: both(Btn.Grab),
-  // Pressing Shift five times brings up a question of Windows.
-  KeyC: both(Btn.Grab),
-  Backspace: both(Btn.Reset),
-};
+import type { Buttons } from '../sim/buttons';
+import { DEFAULT_KEYS, sharedMap, type KeyMap } from './keys';
 
 /** The keys that are held, as buttons. */
 export class Keyboard {
@@ -50,11 +8,14 @@ export class Keyboard {
   /** Buttons that went down since each player's last read, so that no tap is too short to count. */
   private readonly tapped: [Buttons, Buttons] = [0, 0];
   private readonly listening = new AbortController();
-  private readonly keys: Keys;
+  /** What the keys press. Set it anew when the player has changed them. */
+  keys: KeyMap;
+  /** While it is off no key presses anything, and the browser has them all: a menu is open. */
+  private on = true;
   private readonly acts: Record<string, () => void>;
 
   /** `acts` are keys that press no button, but do something each time they go down. */
-  constructor(target: Window, keys = SHARED, acts: Record<string, () => void> = {}) {
+  constructor(target: Window, keys: KeyMap = sharedMap(DEFAULT_KEYS), acts: Record<string, () => void> = {}) {
     this.keys = keys;
     this.acts = acts;
     const { signal } = this.listening;
@@ -75,8 +36,15 @@ export class Keyboard {
   read(player: 0 | 1): Buttons {
     let buttons = this.tapped[player];
     this.tapped[player] = 0;
-    for (const code of this.held) buttons |= this.keys[code][player];
+    for (const code of this.held) buttons |= this.keys[code]?.[player] ?? 0;
     return buttons;
+  }
+
+  /** Lets go of everything, and hears nothing until it is turned on again. */
+  turn(on: boolean): void {
+    if (on === this.on) return;
+    this.on = on;
+    this.releaseAll();
   }
 
   dispose(): void {
@@ -91,7 +59,7 @@ export class Keyboard {
 
   private press(e: KeyboardEvent): void {
     this.checkShift(e);
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!this.on || e.ctrlKey || e.metaKey || e.altKey) return;
     const act = this.acts[e.code];
     if (act) {
       e.preventDefault();
@@ -99,8 +67,8 @@ export class Keyboard {
       return;
     }
     const isSpace = e.code === 'Space';
-    // Space must still press a button that has the focus.
-    if (isSpace && (e.target as Partial<Element> | null)?.closest?.('button, a')) return;
+    // Space and Enter must still press a button that has the focus.
+    if ((isSpace || e.code === 'Enter') && (e.target as Partial<Element> | null)?.closest?.('button, a')) return;
     const keys = this.keys[e.code];
     // Where it is not used, it would scroll the page.
     if (keys || isSpace) e.preventDefault();

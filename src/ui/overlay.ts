@@ -1,5 +1,7 @@
+import type { Tale } from '../app/story';
+import { DEFAULT_KEYS, type KeySets } from '../input/keys';
 import type { Pause } from '../net/session';
-import { controls } from './controls';
+import { caps, controls, sharedControls, sharedKeys } from './controls';
 import { announce, button as makeButton, el, setText } from './dom';
 import * as words from './words';
 
@@ -13,8 +15,10 @@ export type Notice =
   /** `left` is in ms, and null while somebody is still away. */
   | { kind: 'paused'; who: 'me' | 'friend'; left: number | null }
   | { kind: 'waiting' }
-  /** `again`: this player has asked for another game. */
-  | { kind: 'won'; again: boolean }
+  /** `again`: this player has asked for another game. `tale`: what there is to tell of this one. */
+  | { kind: 'won'; again: boolean; tale?: Tale }
+  /** This player wants to start the room again, which takes both. */
+  | { kind: 'asking' }
   | { kind: 'notFocused' }
   | null;
 
@@ -37,6 +41,21 @@ export class PausedBy {
 const SLOW_ICON = `<svg viewBox="0 0 32 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
   <path d="M2 21h20c4 0 6-2 6-5v-5M28 11l2-5M28 11l-3-5"/><path d="M5 21a8.2 8.2 0 1 1 15-4.5a5.3 5.3 0 0 1-10.3-1a3 3 0 0 1 5.6-1"/></svg>`;
 
+/** The chain at rest, and a small leaf that comes out of one of its links. Drawn once: links that alternate, along a curve. */
+const CHAIN_WITH_LEAF = (() => {
+  const at = (t: number): [number, number] => [20 + 440 * t, 14 + 4 * 46 * t * (1 - t)];
+  const links = Array.from({ length: 19 }, (_, i) => {
+    const [[x, y], [x2, y2]] = [at(i / 19), at((i + 1) / 19)];
+    const turn = (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI;
+    const shape = i % 2 === 0 ? '<rect x="-15" y="-6.5" width="30" height="13" rx="6.5" fill="none" stroke-width="4"/>' : '<path d="M-13 0H13" stroke-width="5"/>';
+    return `<g transform="translate(${(x + x2) / 2} ${(y + y2) / 2}) rotate(${turn})">${shape}</g>`;
+  });
+  return `<svg viewBox="0 0 480 84" aria-hidden="true"><g stroke="#e8d5ae" stroke-linecap="round">${links.join('')}</g>
+    <g transform="translate(296 53)"><g class="leaf"><path d="M0 0C-2-10 1-18 6-24" fill="none" stroke="#7fae5a" stroke-width="3" stroke-linecap="round"/>
+    <path d="M6-24C4-40 16-50 32-50 32-34 22-24 6-24Z" fill="#9ccc6e" stroke="#2c4422" stroke-width="2"/><path d="M8-26 25-44" stroke="#4f7a38" stroke-width="1.6"/>
+    <path d="M2-13C-6-22-16-22-23-17-17-9-8-7 2-13Z" fill="#84b85c" stroke="#2c4422" stroke-width="2"/></g></g></svg>`;
+})();
+
 /** The page while a game is on: the picture, a line above it and one below, and what is to be said. */
 export class Overlay {
   readonly root: HTMLElement;
@@ -45,24 +64,42 @@ export class Overlay {
   private readonly slow = el('span', { className: 'slow', hidden: true });
   private readonly card = el('div', { className: 'card', hidden: true });
   /** All that can be pressed, while Tab is held. */
-  private readonly help: HTMLElement;
+  private readonly help = el('div', { className: 'card help', hidden: true });
+  /** The keys, below the picture. */
+  private readonly keys = el('div', { className: 'keys' });
   private readonly big = el('p', { className: 'count' });
   /** Those made for the card, which may not have all of them. */
   private buttons: HTMLButtonElement[] = [];
   private shown = '';
 
+  /** Without a hero both players are at this computer. */
   constructor(
-    hero: 0 | 1,
-    private readonly act: { again: () => void; leave: () => void },
+    private readonly hero: 0 | 1 | null,
+    private readonly act: { again: () => void; leave: () => void; menu?: () => void },
+    keys: KeySets = DEFAULT_KEYS,
   ) {
     const icon = el('span', { className: 'icon' });
     icon.innerHTML = SLOW_ICON;
     this.slow.append(icon, words.game.slow);
-    const you = el('b', { className: words.HEROES[hero].toLowerCase() }, words.game.you(hero));
-    this.help = el('div', { className: 'card help', hidden: true }, controls(hero));
-    const keys = [...words.keysOf(hero), words.moreKeys].map(({ keys, does }) => el('li', {}, ...keys.map((key) => el('kbd', {}, key)), ` ${does}`));
+    const you = hero === null ? el('b', {}, words.game.both) : el('b', { className: words.HEROES[hero].toLowerCase() }, words.game.you(hero));
+    const menu = makeButton(words.game.menu, () => act.menu?.(), 'openMenu');
+    menu.append(' ', ...caps(['Esc']));
+    this.setKeys(keys);
     this.stage.append(this.card, this.help);
-    this.root = el('div', { className: 'game' }, el('header', {}, you, this.slow), this.stage, el('ul', { className: 'keys' }, ...keys));
+    this.root = el('div', { className: 'game' }, el('header', {}, you, this.slow, menu), this.stage, this.keys);
+  }
+
+  /** What is pressed, as the player has it. */
+  setKeys(keys: KeySets): void {
+    const { hero } = this;
+    const list = (controls: words.Control[], name = ''): HTMLElement =>
+      el('ul', { className: name.toLowerCase() }, ...(name ? [el('li', {}, el('b', {}, name))] : []), ...controls.map(({ keys, short }) => el('li', {}, ...caps(keys), ` ${short}`)));
+    this.help.replaceChildren(hero === null ? sharedControls(keys) : controls(hero, keys));
+    this.keys.replaceChildren(
+      ...(hero === null
+        ? [list(sharedKeys(0, keys), words.HEROES[0]), list(sharedKeys(1, keys), words.HEROES[1])]
+        : [list([...words.keysOf(hero, keys.own), words.moreKeys])]),
+    );
   }
 
   showSlow(slow: boolean): void {
@@ -134,11 +171,32 @@ export class Overlay {
         announce(text.waiting);
         return [strong(text.waiting), toStart];
       case 'won': {
-        announce(notice.again ? text.againWaiting : `${text.won} ${text.againAbout}`);
+        const isAlone = this.hero === null;
+        const { tale } = notice;
+        const told = tale && words.endingOf(tale);
+        announce(notice.again && !isAlone ? text.againWaiting : `${text.won} ${told ? `${told.dragged} ${told.verdict}` : ''} ${isAlone ? '' : text.againAbout}`);
         const again = button(text.again, this.act.again, 'main');
         again.ariaPressed = String(notice.again);
-        return [strong(text.won), el('p', {}, notice.again ? text.againWaiting : text.againAbout), el('div', { className: 'row' }, again, toStart)];
+        const line = (name: string, what: string): HTMLElement => el('div', {}, el('dt', {}, name), el('dd', {}, what));
+        const chain = el('div', { className: 'chain' });
+        chain.innerHTML = CHAIN_WITH_LEAF;
+        return [
+          el(
+            'div',
+            { className: 'panel ending' },
+            chain,
+            strong(text.won),
+            ...(tale && told
+              ? [el('dl', {}, line(text.time, words.clock(tale.seconds)), line(text.falls, told.falls), line(text.drags, told.dragged)), el('p', { className: 'verdict' }, told.verdict)]
+              : []),
+            el('div', { className: 'row' }, again, toStart),
+            ...(isAlone ? [] : [el('p', { className: 'hint' }, notice.again ? text.againWaiting : text.againAbout)]),
+          ),
+        ];
       }
+      case 'asking':
+        announce(text.asking);
+        return [text.asking];
       case 'notFocused':
         return [text.notFocused];
     }

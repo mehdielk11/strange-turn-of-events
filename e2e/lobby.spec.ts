@@ -3,7 +3,7 @@ import type {} from '../src/app/testHook';
 import { crookedSteeple } from '../src/sim/levels';
 import { greyRoom } from '../src/sim/levels/grey';
 import { initSim, type SimWorld } from '../src/sim/world';
-import { throughChapter, throughRoom } from '../tests/sim/walk';
+import { throughRoom } from '../tests/sim/walk';
 import { address, expectConnected, openGame, press, tickOf } from './helpers';
 import { expectReadable, look } from './looks';
 import { OwnChrome } from './ownChrome';
@@ -457,20 +457,16 @@ test.describe(() => {
 test.describe(() => {
   test.use({ allowed: [['The picture cannot start', 'WebGL', 'WebGPU'], { scope: 'test' }] });
 
-  test('with the graphics turned off, the player is told that, and not that the server is gone', async ({ pages }) => {
+  test('with the graphics turned off, whoever follows a link is told that, before a seat is taken', async ({ pages }) => {
     const [wren, bodkin] = pages;
-    await wren.addInitScript(() => {
+    await bodkin.addInitScript(() => {
       HTMLCanvasElement.prototype.getContext = () => null;
       Object.defineProperty(navigator, 'gpu', { value: undefined });
     });
-    const link = await makeRoom(wren);
-    await bodkin.goto(link);
-    await click(bodkin, 'Join');
-    await click(wren, 'Wren');
-    await click(bodkin, 'Bodkin');
-    for (const page of pages) await click(page, 'Ready');
-    await expect(title(wren)).toHaveText('The picture can’t start');
-    await expectReadable(wren, 'no picture');
+    await bodkin.goto(await makeRoom(wren));
+    await expect(title(bodkin)).toHaveText('The picture can’t start');
+    await expectReadable(bodkin, 'no picture');
+    await expect(title(wren)).toHaveText('Waiting for your friend');
   });
 });
 
@@ -551,11 +547,18 @@ test.describe(() => {
 
 test('after the last room both have to ask for another game, and both worlds begin again in the first', async ({ pages }) => {
   await initSim();
-  await meet(pages);
-  test.setTimeout(180_000);
-  await press(pages, throughChapter());
-  // The chapter alone takes 65 s.
-  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 100_000 });
+  test.setTimeout(120_000);
+  const [wren, bodkin] = pages;
+  // Both have come as far as the last room before.
+  const last = crookedSteeple.rooms.length - 1;
+  await bodkin.goto(await makeRoom(wren));
+  for (const page of pages) await saveIn(page, `${last}`);
+  await click(bodkin, 'Join');
+  await getReady(pages);
+  for (const page of pages) expect(await roomOf(page)).toBe(last);
+  await press(pages, throughRoom(last));
+  // The room alone takes 33 s.
+  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 60_000 });
   // Whoever stops here begins at the start next time, and not in the last room.
   for (const page of pages) await expect.poll(() => savedBy(page)).toBe('0');
   await expectReadable(pages[0], 'won');
@@ -576,6 +579,34 @@ test('after the last room both have to ask for another game, and both worlds beg
   await pages[0].keyboard.down('d');
   await expect.poll(() => xOf(pages[1], 0)).toBeGreaterThan(crookedSteeple.rooms[0].spawns[0].x + 1);
   await pages[0].keyboard.up('d');
+  await expectSamePrints(pages);
+});
+
+test('the menu says that the game goes on, stops nobody, and asks both to start the room again', async ({ pages }) => {
+  await meet(pages);
+  const [wren, bodkin] = pages;
+  await wren.keyboard.down('d');
+  const { spawns } = crookedSteeple.rooms[0];
+  await expect.poll(() => xOf(bodkin, 0)).toBeGreaterThan(spawns[0].x + 1);
+  await wren.keyboard.press('Escape');
+  await expect(says(wren, 'The game goes on for your friend while this is open.')).toBeVisible();
+  await expectReadable(wren, 'menu in a game with a friend');
+  // The key that is still down counts no more, and the friend can go on.
+  await wren.waitForTimeout(700);
+  const [stood, tick] = [await xOf(bodkin, 0), await tickOf(bodkin)];
+  await bodkin.keyboard.down('d');
+  await expect.poll(() => xOf(wren, 1)).toBeGreaterThan(spawns[1].x + 0.7);
+  await bodkin.keyboard.up('d');
+  expect(await xOf(bodkin, 0)).toBeCloseTo(stood, 1);
+  expect(await tickOf(bodkin)).toBeGreaterThan(tick);
+  await click(wren, 'Restart room');
+  await expect(says(wren, 'your friend has to hold Backspace too')).toBeVisible();
+  await wren.keyboard.up('d');
+  expect(await xOf(bodkin, 0)).toBeCloseTo(stood, 1);
+  await bodkin.keyboard.down('Backspace');
+  for (const page of pages) await expect.poll(() => xOf(page, 0)).toBeCloseTo(spawns[0].x, 1);
+  await bodkin.keyboard.up('Backspace');
+  await expect(says(wren, 'your friend has to hold Backspace too')).toBeHidden();
   await expectSamePrints(pages);
 });
 
@@ -665,15 +696,16 @@ test('hiding the address without a relay says so, and playing without hiding it 
   await expectReadable(page, 'start, with settings');
   // It is kept.
   await page.reload();
-  await page.getByText('Settings').click();
+  await click(page, 'Settings');
   await expect(page.getByLabel('Hide my address')).toBeChecked();
+  await click(page, 'Done');
   await click(page, 'Play together');
   await expect(title(page)).toHaveText('Your address can’t be hidden right now');
   await expectReadable(page, 'no relay');
   await click(page, 'Play without hiding it');
   await expect(title(page)).toHaveText('Waiting for your friend');
   await click(page, 'Back to start');
-  await page.getByText('Settings').click();
+  await click(page, 'Settings');
   await expect(page.getByLabel('Hide my address')).not.toBeChecked();
 });
 
@@ -698,7 +730,7 @@ test('with a relay, no address of a player who hides it reaches the friend', asy
       };
     });
     await hiding.goto('/');
-    await hiding.getByText('Settings').click();
+    await click(hiding, 'Settings');
     await hiding.getByLabel('Hide my address').check();
     await meet(pages);
     await expect.poll(() => tickOf(friend), { timeout: 20_000 }).toBeGreaterThan(120);
