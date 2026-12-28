@@ -1,6 +1,11 @@
 # Putting the game on Vercel
 
-Everything Vercel needs is in the project: the page, the room server and their settings. Nobody has published it there yet.
+The game is at **https://strange-turn-of-events.vercel.app** since 28 December 2026. Its Vercel project is `strange-turn-of-events`, on
+the free plan, and its database `strange-turn-of-events-rooms`, Redis' free plan with 30 MB. Both are in Paris, near
+the players. The free database allows 30 connections, and every copy of the server uses two of them, and
+100 operations a second: enough for friends, not for a crowd.
+
+This is how it was done. Everything Vercel needs is in the project: the page, the room server and their settings.
 You need a Vercel account and, from inside Vercel, a small Redis database. The rooms are kept in it, because Vercel runs
 several copies of the server and two friends may be on different ones.
 

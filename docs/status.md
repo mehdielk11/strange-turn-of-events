@@ -1,7 +1,7 @@
 # Where the game stands
 
-28 December 2026: the first chapter is complete and reviewed, merged into `main` and on GitHub. It has not been published,
-and no two people have played it yet.
+28 December 2026: the first chapter is complete and reviewed, on GitHub, and published
+at https://strange-turn-of-events.vercel.app. No two people have played it yet.
 How to start and play it: `README.md`. Publishing: `docs/vercel.md`, or `docs/publishing.md` for Cloudflare. Watching a first pair: `docs/playtest.md`.
 Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
@@ -22,11 +22,11 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
 1. **Two people play it** (`docs/playtest.md`). No check can say whether it is fun, or 15 to 25 minutes long.
 2. Somebody listens to the sounds and the music. They were only measured.
-3. Publish it on Vercel (`docs/vercel.md`), then go through "After publishing" in `docs/publishing.md`.
+3. Go through "After publishing" in `docs/publishing.md`: two computers, two internet connections.
 
 ## Never tried
 
-Two real computers, the real internet, a relay, Vercel, Cloudflare; Apple computers, other browsers than Chrome, screens faster than 60 Hz,
+Two real computers, two internet connections, a relay, Cloudflare; Apple computers, other browsers than Chrome, screens faster than 60 Hz,
 a real gamepad.
 
 ## Known faults and gaps

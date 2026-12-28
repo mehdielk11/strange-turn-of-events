@@ -1,6 +1,6 @@
 # Putting the game on Cloudflare
 
-The other way is [Vercel](vercel.md). Nobody has done either yet, so take these steps as a plan. They publish the game from
+The game is published on [Vercel](vercel.md). Nobody has done it on Cloudflare yet, so take these steps as a plan. They publish the game from
 your own Cloudflare account.
 
 1. Make an account at [dash.cloudflare.com](https://dash.cloudflare.com). The free plan should do for two players: see
@@ -60,7 +60,7 @@ Check what cannot be checked on one computer:
 
 ## Still untested
 
-All of this has only ever run on one Windows computer, with the server on that same computer:
+The game has only ever run on one Windows computer, though since 28 December 2026 with the server on Vercel, too:
 
 - Cloudflare itself: publishing, its servers and its free plan
 - a real relay, with a real key

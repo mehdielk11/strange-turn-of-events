@@ -4,7 +4,7 @@ A game for two. Wren the witch and Bodkin the knight are chained together and ha
 could climb alone: one holds on while the other swings, climbs or is hoisted up.
 
 One of you makes a room and sends the other its link. You choose heroes, press Ready, and play, each on your own
-computer. Or you share one keyboard. Chapter One has nine rooms. The game is not on the internet yet: you start it yourself.
+computer. Or you share one keyboard. Chapter One has nine rooms. **Play it at [strange-turn-of-events.vercel.app](https://strange-turn-of-events.vercel.app)**, in Chrome.
 
 ![The title page](docs/pictures/title.webp)
 ![The Last Beam](docs/pictures/last-beam.webp)
@@ -167,7 +167,7 @@ then: **replayed/s** counts the steps the game had to work out again because you
 
 ## Putting it on the internet
 
-[docs/vercel.md](docs/vercel.md) says how to publish the game on Vercel.
+[docs/vercel.md](docs/vercel.md) says how the game is published on Vercel, and how to do it again.
 [docs/publishing.md](docs/publishing.md) says how to publish it from a Cloudflare account, what it may cost, and
 what to check afterwards. [docs/playtest.md](docs/playtest.md) says how to watch two people play it for the first time.
 
