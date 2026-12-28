@@ -3,7 +3,7 @@ import type {} from '../src/app/testHook';
 import { crookedSteeple } from '../src/sim/levels';
 import { greyRoom } from '../src/sim/levels/grey';
 import { initSim, type SimWorld } from '../src/sim/world';
-import { throughChapter, throughRoom } from '../tests/sim/walk';
+import { throughRoom } from '../tests/sim/walk';
 import { address, expectConnected, openGame, press, tickOf } from './helpers';
 import { expectReadable, look } from './looks';
 import { OwnChrome } from './ownChrome';
@@ -547,11 +547,18 @@ test.describe(() => {
 
 test('after the last room both have to ask for another game, and both worlds begin again in the first', async ({ pages }) => {
   await initSim();
-  await meet(pages);
-  test.setTimeout(180_000);
-  await press(pages, throughChapter());
-  // The chapter alone takes 65 s.
-  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 100_000 });
+  test.setTimeout(120_000);
+  const [wren, bodkin] = pages;
+  // Both have come as far as the last room before.
+  const last = crookedSteeple.rooms.length - 1;
+  await bodkin.goto(await makeRoom(wren));
+  for (const page of pages) await saveIn(page, `${last}`);
+  await click(bodkin, 'Join');
+  await getReady(pages);
+  for (const page of pages) expect(await roomOf(page)).toBe(last);
+  await press(pages, throughRoom(last));
+  // The room alone takes 33 s.
+  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 60_000 });
   // Whoever stops here begins at the start next time, and not in the last room.
   for (const page of pages) await expect.poll(() => savedBy(page)).toBe('0');
   await expectReadable(pages[0], 'won');
