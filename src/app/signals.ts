@@ -74,7 +74,7 @@ export class Signals {
   }
 
   /** Call every frame with the world as it is and as it is shown. No guess can change the world of tick `certain` any more. */
-  see(world: WorldView, shown: WorldView, certain: number): Signs & { hint: Vec } {
+  see(world: WorldView, shown: WorldView, certain: number): Signs {
     const { tick } = world;
     if (this.world && tick < this.world.tick) this.beginAnew();
     this.world = world;

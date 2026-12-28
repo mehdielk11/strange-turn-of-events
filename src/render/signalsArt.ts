@@ -14,8 +14,9 @@ export type Signs = {
   /** How many emotes each has made so far: the same one may come again while it is still there. */
   made: [number, number];
   bubble: { who: 0 | 1; words: string } | null;
-  /** Whether somebody shows where to look next. */
+  /** Whether somebody shows where to look next, and where that is in the room. */
   crow: boolean;
+  hint: Vec;
 };
 
 /** In pixels of the screen, with the upper left corner. */
@@ -51,7 +52,7 @@ export class SignalsArt {
   }
 
   /** `heads` are the middles of the heroes on the screen, `zoom` its pixels per metre, `names` the words that stand there already. */
-  draw(signs: Signs, hint: Vec, heads: Vec[], zoom: number, names: Text[], onScreen: (p: Vec) => Vec, screen: Size, dt: number): void {
+  draw(signs: Signs, heads: Vec[], zoom: number, names: Text[], onScreen: (p: Vec) => Vec, screen: Size, dt: number): void {
     this.time += dt;
     const figures = heads.map((at) => figureAt(at, zoom));
     const taken = [...names.filter((t) => t.visible).map(rectOf), ...figures];
@@ -89,7 +90,7 @@ export class SignalsArt {
     });
 
     this.crow.shape.visible = signs.crow;
-    if (signs.crow) this.crow.draw(onScreen(hint), screen, this.time);
+    if (signs.crow) this.crow.draw(onScreen(signs.hint), screen, this.time);
   }
 }
 

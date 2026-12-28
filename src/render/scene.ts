@@ -282,7 +282,7 @@ export class Scene {
 
     this.placeNames(v, onScreen);
     const names = this.heroes.map((h) => h.name);
-    if (signs) this.signals.draw(signs, room.hint, v.heroes.map((h) => onScreen(h.pos)), shot.zoom, names, onScreen, { width, height }, dt);
+    if (signs) this.signals.draw(signs, v.heroes.map((h) => onScreen(h.pos)), shot.zoom, names, onScreen, { width, height }, dt);
     this.dark.visible = light * roll.light < 1;
     this.dark.alpha = 1 - light * roll.light;
     this.dark.scale.set(width, height);
