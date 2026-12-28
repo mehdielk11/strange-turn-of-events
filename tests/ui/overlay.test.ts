@@ -101,3 +101,19 @@ test('who is asked to start the room again reads what to do', () => {
   overlay.show({ kind: 'asking', who: 'me' });
   expect(fake(overlay.stage).seen).toContain('your friend has to hold Backspace too');
 });
+
+test('the heroes have the names that the players give them, also in an ending that is shown already', () => {
+  const tale = { seconds: 61, falls: 2, dragged: [3, 9] as [number, number] };
+  const overlay = new Overlay(1, { again: () => {}, leave: () => {} });
+  expect(fake(overlay.root).seen).toContain('You are Bodkin');
+  overlay.show({ kind: 'won', again: false, tale });
+  overlay.setNames(['Mia', 'Clank']);
+  overlay.show({ kind: 'won', again: false, tale });
+  expect(fake(overlay.root).seen).toContain('You are Clank');
+  expect(fake(overlay.stage).seen).toContain('Clank pulled Mia 3 metres. Mia pulled Clank 9 metres.');
+
+  const both = new Overlay(null, { again: () => {}, leave: () => {} });
+  both.setNames(['Mia', 'Bodkin']);
+  expect(fake(both.root).seen).toMatch(/^Mia and Bodkin/);
+  expect(fake(both.root).seen).not.toContain('Wren');
+});

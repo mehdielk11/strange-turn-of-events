@@ -1,3 +1,4 @@
+import { isNames, type Names } from './names';
 import { Btn } from '../sim/buttons';
 import { MAX_BUTTONS, MAX_ROOM } from './tuning';
 
@@ -47,6 +48,8 @@ export type Message =
    * whether its own has arrived, and wants an answer.
    */
   | { t: 'pause'; run: number; turn: number; heard: number; known: boolean }
+  /** What the sender calls the heroes. It counts in every run, as it has no part in the game. */
+  | { t: 'names'; run: number; names: Names }
   | ({ t: 'signal'; run: number } & PlayerSignal);
 
 /** No place in any room is this many metres away. */
@@ -69,7 +72,7 @@ export function isTale(m: unknown): m is Tale {
 /** Whether something that came over a link has the form of a message. */
 export function isMessage(m: unknown): m is Message {
   if (typeof m !== 'object' || m === null) return false;
-  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known, kind, at, tale } = m as Record<string, unknown>;
+  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known, kind, at, tale, names } = m as Record<string, unknown>;
   if (!isCount(run)) return false;
   switch (t) {
     case 'hello':
@@ -92,6 +95,8 @@ export function isMessage(m: unknown): m is Message {
       return isCount(tick) && data instanceof Uint8Array;
     case 'pause':
       return isCount(turn, 0xffff_ffff) && isCount(heard, 0xffff_ffff) && typeof known === 'boolean';
+    case 'names':
+      return isNames(names);
     case 'signal':
       if (kind === 'point') return isPlace(at);
       if (kind === 'count') return isCount(at, 0xffff_ffff);

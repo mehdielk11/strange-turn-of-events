@@ -9,6 +9,7 @@ import { addressOf, played } from './chapter';
 import { focusButton, moveFocus } from '../ui/dom';
 import { joinScreen, messageScreen, startScreen, type Screen } from '../ui/lobby';
 import { oneKeyboardScreen } from '../ui/oneKeyboard';
+import { shownNames } from '../net/names';
 import { keysScreen, settingsScreen } from '../ui/settings';
 import * as words from '../ui/words';
 import { canDraw } from './canDraw';
@@ -114,7 +115,7 @@ function showOneKeyboard(at?: string): void {
     keys: () => showKeys(() => showOneKeyboard(words.settings.keys)),
     back: () => showStart(words.start.oneKeyboard),
   };
-  show(oneKeyboardScreen(loadSettings().keys, go), at);
+  show(oneKeyboardScreen(loadSettings().keys, shownNames(loadSettings().names), go), at);
 }
 
 /** Both heroes on this keyboard. */

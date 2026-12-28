@@ -242,9 +242,33 @@ input {
   margin-top: 6px;
 }
 
+.names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 16px;
+}
+.names label {
+  display: grid;
+  gap: 4px;
+}
+.names input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--quiet);
+  border-radius: 6px;
+  background: rgb(8 13 22 / 0.6);
+  color: inherit;
+  font: inherit;
+}
+.names p {
+  grid-column: 1 / -1;
+  color: var(--quiet);
+  font-size: 14px;
+}
 .volume {
   display: grid;
-  grid-template-columns: 5.5em 1fr 3.2em;
+  grid-template-columns: 7.6em 1fr 3.2em;
   align-items: center;
   gap: 12px;
 }
@@ -272,6 +296,9 @@ input {
   padding-left: 32px;
   color: var(--quiet);
   font-size: 14px;
+}
+.panel.settings {
+  gap: 10px;
 }
 .settings > .row {
   margin-top: 6px;

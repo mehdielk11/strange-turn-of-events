@@ -1,6 +1,7 @@
 import { loadSounds } from '../audio/effects';
 import { Sound } from '../audio/sound';
 import type { Link } from '../net/link';
+import type { Names } from '../net/names';
 import { Session } from '../net/session';
 import { RoomChange } from '../render/roomChange';
 import { Scene } from '../render/scene';
@@ -54,6 +55,8 @@ export type GameOptions = {
   player: 0 | 1;
   /** With a link: what this player has to tell of the chapter so far, and what is to go on when a run begins. */
   story?: Pick<Story, 'told' | 'agree'>;
+  /** With a link: what this player calls the heroes, and what hears how the partner does. */
+  names?: { mine: () => Names; theirs: (names: Names) => void };
   /** The buttons held now by a hero's player. Asked first of all in each frame: for `player` alone, or for both without a link. */
   buttons(hero: 0 | 1): Buttons;
   /** The frame's ticks have run, and all that they have to tell the partner was given to the link. */
@@ -93,7 +96,7 @@ export class Game {
 
   constructor(opts: GameOptions) {
     this.opts = opts;
-    const { scene, rooms, start, link, player, story } = opts;
+    const { scene, rooms, start, link, player, story, names } = opts;
     this.world = new SimWorld(rooms, start);
     this.picture = new RoomChange(rooms);
     this.news = new News(player, rooms);
@@ -112,6 +115,7 @@ export class Game {
         signalled: (s) => this.signals.take(s),
         tale: story && (() => story.told),
         met: (...told) => story?.agree(...told),
+        names,
       }));
       const run = testHook?.addTestHook(session, this.world, player, scene) ?? session.frame.bind(session);
       this.runFrame = (at) => run(opts.buttons(player), at);
@@ -135,6 +139,16 @@ export class Game {
   /** Less movement of the camera, from now on. */
   set calm(calm: boolean) {
     this.opts.scene.calm = calm;
+  }
+
+  /** What stands over the heroes. */
+  set names(names: Names) {
+    this.opts.scene.names = names;
+  }
+
+  /** This player calls the heroes something else now. */
+  tellNames(): void {
+    if (!this.stopped && this.session instanceof Session) this.session.tellNames();
   }
 
   /** Ends it for good. The link stays as it is. */

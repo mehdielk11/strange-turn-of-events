@@ -1,5 +1,6 @@
 import type { Settings, SettingsStore } from '../app/settings';
 import { ACTIONS, changeKey, DEFAULT_KEYS, isRefusal, keyName, keyNames, type Action, type SetName } from '../input/keys';
+import { cleanName, MAX_NAME, shownNames, USUAL_NAMES, type Names } from '../net/names';
 import { caps } from './controls';
 import { announce, button, el, heading, setText } from './dom';
 import type { Screen } from './lobby';
@@ -44,10 +45,25 @@ export function settingsScreen(store: SettingsStore, go: { keys: () => void; bac
     input.addEventListener('change', () => save({ [name]: input.checked }));
     return el('div', { className: 'choice' }, el('label', {}, input, text[name]), about);
   };
+  const nameField = (hero: 0 | 1): HTMLElement => {
+    const input = el('input', { type: 'text', maxLength: MAX_NAME, placeholder: USUAL_NAMES[hero], autocomplete: 'off', spellcheck: false });
+    input.setAttribute('aria-describedby', 'names-about');
+    // Not while it is typed in: a space at the end would be gone before the next letter comes.
+    uses.push(({ names }) => document.activeElement !== input && (input.value = names[hero]));
+    input.addEventListener('input', () => {
+      const names: [string, string] = [...store.now().names];
+      names[hero] = cleanName(input.value);
+      save({ names });
+    });
+    input.addEventListener('change', () => (input.value = store.now().names[hero]));
+    return el('label', { className: words.HEROES[hero] }, el('span', {}, text.nameOf(USUAL_NAMES[hero])), input);
+  };
+  const names = el('div', { className: 'names', role: 'group', ariaLabel: text.names }, nameField(0), nameField(1), el('p', { id: 'names-about' }, text.namesAbout));
   const root = el(
     'section',
     { className: 'panel settings' },
     title,
+    names,
     volume('music'),
     volume('effects'),
     choice('muted'),
@@ -75,14 +91,16 @@ export function keysScreen(store: SettingsStore, back: () => void): Screen {
   let waiting: AbortController | null = null;
 
   const buttons = new Map<string, HTMLButtonElement>();
+  const names = (): Names => shownNames(store.now().names);
   const show = (): void => {
     const { keys } = store.now();
+    const sets = text.sets(names());
     for (const set of SETS) {
       for (const action of ACTIONS) {
         const names = keyNames(keys[set][action]);
         const b = buttons.get(`${set} ${action}`)!;
         b.replaceChildren(...caps(names));
-        b.ariaLabel = `${text.sets[set]}, ${words.actionName(action, heroOf(set))}: ${names.join(', ')}`;
+        b.ariaLabel = `${sets[set]}, ${words.actionName(action, heroOf(set))}: ${names.join(', ')}`;
         b.classList.remove('waits');
       }
     }
@@ -95,7 +113,7 @@ export function keysScreen(store: SettingsStore, back: () => void): Screen {
       return say(text.changed(name, words.actionName(action, heroOf(set))));
     }
     if (result.why === 'notFree') return say(text.notFree(name));
-    const whose = result.by === set ? '' : `${words.HEROES[heroOf(result.by)!]}’s `;
+    const whose = result.by === set ? '' : `${names()[heroOf(result.by)!]}’s `;
     say(text.taken(name, whose, words.actionName(result.action, heroOf(result.by))));
   };
   const wait = (set: SetName, action: Action): void => {
@@ -134,7 +152,7 @@ export function keysScreen(store: SettingsStore, back: () => void): Screen {
     el(
       'div',
       { className: `keySet ${set}` },
-      el('h2', {}, text.sets[set]),
+      el('h2', {}, text.sets(names())[set]),
       ...ACTIONS.map((action) => {
         const b = button('', () => wait(set, action));
         buttons.set(`${set} ${action}`, b);

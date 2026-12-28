@@ -2,7 +2,7 @@ import { EMOTES, isMessage, type Message } from './link';
 import { MAX_BUTTONS, MAX_STATE_BYTES, PART_BYTES } from './tuning';
 
 /** The first byte of everything that is sent. */
-const TYPE = { inputs: 1, print: 2, hello: 3, state: 4, part: 5, pause: 6, signal: 7 } as const;
+const TYPE = { inputs: 1, print: 2, hello: 3, state: 4, part: 5, pause: 6, signal: 7, names: 8 } as const;
 
 /** Type and run, which every message begins with. */
 const HEAD_BYTES = 7;
@@ -21,6 +21,8 @@ const KINDS = ['point', 'count', ...EMOTES] as const;
 const INPUTS_BYTES = HEAD_BYTES + 11;
 /** Without the world. */
 const STATE_BYTES = HEAD_BYTES + 8;
+/** Without the names. Of each, its length comes first. */
+const NAMES_BYTES = HEAD_BYTES + 2;
 /** Before the piece itself: type, length of the whole, and where in it the piece begins. */
 const PART_HEAD_BYTES = 9;
 
@@ -72,6 +74,15 @@ export function encode(m: Message): Uint8Array<ArrayBuffer> {
       view.setUint32(7, m.turn);
       view.setUint32(11, m.heard);
       view.setUint8(15, Number(m.known));
+      return bytes;
+    }
+    case 'names': {
+      const [wren, bodkin] = m.names.map((name) => new TextEncoder().encode(name));
+      const { bytes, view } = start(m, NAMES_BYTES + wren.length + bodkin.length);
+      view.setUint8(7, wren.length);
+      bytes.set(wren, 8);
+      view.setUint8(8 + wren.length, bodkin.length);
+      bytes.set(bodkin, NAMES_BYTES + wren.length);
       return bytes;
     }
     case 'signal': {
@@ -131,6 +142,12 @@ function read(view: DataView<ArrayBuffer>, run: number): Message | null {
     case TYPE.pause:
       if (length !== PAUSE_BYTES || view.getUint8(15) > 1) return null;
       return { t: 'pause', run, turn: view.getUint32(7), heard: view.getUint32(11), known: view.getUint8(15) === 1 };
+    case TYPE.names: {
+      const wren = length > HEAD_BYTES ? view.getUint8(7) : 0;
+      if (length < NAMES_BYTES + wren || length !== NAMES_BYTES + wren + view.getUint8(8 + wren)) return null;
+      const text = (from: number, size: number): string => new TextDecoder().decode(new Uint8Array(view.buffer, from, size));
+      return { t: 'names', run, names: [text(8, wren), text(NAMES_BYTES + wren, length - NAMES_BYTES - wren)] };
+    }
     case TYPE.signal: {
       if (length < SIGNAL_BYTES) return null;
       const kind = KINDS[view.getUint8(7)];

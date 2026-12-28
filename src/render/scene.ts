@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, type Text } from 'pixi.js';
 import { chainAtFirst } from '../sim/chainPath';
 import type { GameEvent } from '../app/events';
+import type { Names } from '../net/names';
 import type { Vec } from '../sim/math';
 import { solidBoxes, solidIn } from '../sim/props';
 import { distanceTo, wallBeside, type Bell, type Box, type Room } from '../sim/room';
@@ -106,6 +107,15 @@ export class Scene {
       throw NOT_LOADED.test(String(error)) ? error : new Error(`The picture cannot start. ${error}`, { cause: 'picture' });
     }
     await loadKits();
+  }
+
+  get names(): Names {
+    return [this.heroes[0].name.text, this.heroes[1].name.text];
+  }
+
+  /** What stands over the heroes. */
+  set names(names: Names) {
+    this.heroes.forEach((hero, i) => (hero.name.text = names[i]));
   }
 
   private constructor(app: Application, host: HTMLElement, rooms: Room[], kits: Kits, paintings: Paintings) {

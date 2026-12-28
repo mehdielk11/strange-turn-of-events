@@ -160,6 +160,13 @@ test.each<[string, unknown, boolean]>([
   ['too large a turn', { t: 'pause', run: 1, turn: 2 ** 32, heard: 0, known: false }, false],
   ['less than nothing heard', { t: 'pause', run: 1, turn: 1, heard: -1, known: false }, false],
   ['known in words', { t: 'pause', run: 1, turn: 1, heard: 0, known: 'no' }, false],
+  ['names', { t: 'names', run: 1, names: ['Mia', ''] }, true],
+  ['no names', { t: 'names', run: 1 }, false],
+  ['one name', { t: 'names', run: 1, names: ['Mia'] }, false],
+  ['a hole for a name', { t: 'names', run: 1, names: Array(2) }, false],
+  ['a name that is too long', { t: 'names', run: 1, names: ['Mia', 'x'.repeat(13)] }, false],
+  ['a name of two lines', { t: 'names', run: 1, names: ['Mi\na', ''] }, false],
+  ['a name written backwards', { t: 'names', run: 1, names: ['\u202eaiM', ''] }, false],
   ['a state that is no bytes', { t: 'state', run: 1, tick: 30, data: [1, 2] }, false],
 ])('%s: a proper message or not', (_name, m, ok) => {
   expect(isMessage(m)).toBe(ok);

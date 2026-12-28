@@ -1,3 +1,4 @@
+import type { Names } from './names';
 import type { Buttons } from '../sim/buttons';
 import { fingerprint } from '../sim/math';
 import { DT } from '../sim/tuning';
@@ -117,6 +118,7 @@ export class Session {
   private readonly corrected: ((was: WorldView, is: WorldView) => void) | undefined;
   private readonly signalled: ((s: PlayerSignal) => void) | undefined;
   private readonly tale: (() => Tale) | undefined;
+  private readonly names: { mine: () => Names; theirs: (names: Names) => void } | undefined;
   private readonly met: ((mine: Tale, theirs: Tale, room: number) => void) | undefined;
   private run: Run;
   private lastReached: { readonly room: number; readonly at: number };
@@ -142,6 +144,7 @@ export class Session {
    * were run again. `signalled` is told what the partner signals.
    * `tale` is asked at the start of each run for what this player has to tell. `met` hears once in each run, before
    * anything of it is certain, what both have told, and in which room it begins.
+   * `names` gives what this player calls the heroes, and is told what the partner does.
    */
   constructor(opts: {
     world: SimWorld;
@@ -152,6 +155,7 @@ export class Session {
     signalled?: (s: PlayerSignal) => void;
     tale?: () => Tale;
     met?: (mine: Tale, theirs: Tale, room: number) => void;
+    names?: { mine: () => Names; theirs: (names: Names) => void };
   }) {
     this.world = opts.world;
     this.link = opts.link;
@@ -161,6 +165,7 @@ export class Session {
     this.signalled = opts.signalled;
     this.tale = opts.tale;
     this.met = opts.met;
+    this.names = opts.names;
     const { room } = this.world.view();
     this.lastReached = { room, at: 0 };
     this.run = new Run(Math.max(0, Math.floor(this.now())), room, this.tale?.());
@@ -269,6 +274,11 @@ export class Session {
   /** Tells the partner something that has no part in the game. Lost if the partner is not in this run yet. */
   say(signal: PlayerSignal): void {
     if (this.run.theirRoom !== null) this.link.send({ t: 'signal', run: this.run.id, ...signal });
+  }
+
+  /** Tells the partner what this player calls the heroes: by itself when they meet, and to be called when it changes. */
+  tellNames(): void {
+    if (this.names && this.run.theirRoom !== null) this.link.send({ t: 'names', run: this.run.id, names: this.names.mine() });
   }
 
   /** Ticks from the one the world is at to the moment of the last frame, 0 to 1: for drawing between two ticks. */
@@ -493,6 +503,7 @@ export class Session {
 
   private receive(m: unknown): void {
     if (!isMessage(m)) return;
+    if (m.t === 'names') return this.names?.theirs(m.names);
     const { run } = this;
     if (m.t === 'hello' && m.run > run.id) {
       this.restart(m.run);
@@ -517,6 +528,7 @@ export class Session {
     run.heardAt = this.now();
     if (run.theirRoom !== null) return;
     run.theirRoom = theirRoom;
+    this.tellNames();
     // The world is at the start of our own.
     if (theirRoom < run.room) this.begin(theirRoom);
     if (run.tale && tale) this.met?.(run.tale, tale, Math.min(theirRoom, run.room));
@@ -552,7 +564,7 @@ export class Session {
   }
 
   /** Uses a message of this run. False if it cannot be true. */
-  private take(m: Exclude<Message, HelloMessage>): boolean {
+  private take(m: Exclude<Message, HelloMessage | { t: 'names' }>): boolean {
     switch (m.t) {
       case 'inputs':
         return this.takeInputs(m);

@@ -1,4 +1,5 @@
 import { DEFAULT_KEYS, type KeySets } from '../input/keys';
+import type { Names } from '../net/names';
 import { el } from './dom';
 import * as words from './words';
 
@@ -36,11 +37,11 @@ export function controls(hero: 0 | 1 | null, keys: KeySets = DEFAULT_KEYS): HTML
 }
 
 /** The same for two players at one keyboard. */
-export function sharedControls(keys: KeySets): HTMLElement {
+export function sharedControls(keys: KeySets, names: Names): HTMLElement {
   return el(
     'div',
     { className: 'controls' },
-    table(words.HEROES[0], [...sharedKeys(0, keys), words.resetTogether], false),
-    table(words.HEROES[1], sharedKeys(1, keys), false),
+    table(names[0], [...sharedKeys(0, keys), words.resetTogether], false),
+    table(names[1], sharedKeys(1, keys), false),
   );
 }

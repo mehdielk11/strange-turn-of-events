@@ -1,4 +1,5 @@
 import type { RoomState } from '../net/roomClient';
+import { USUAL_NAMES, type Names } from '../net/names';
 import { controls } from './controls';
 import { announce, button, el, heading, setText } from './dom';
 import type { KeySets } from '../input/keys';
@@ -139,7 +140,7 @@ export class Lobby implements Screen {
   private state!: RoomState;
   private patience: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(link: string, act: LobbyActions, keys?: KeySets) {
+  constructor(link: string, act: LobbyActions, keys?: KeySets, names: Names = USUAL_NAMES) {
     this.invitation = invitation(link);
     this.heroes = ([0, 1] as const).map((hero) => {
       const who = el('span', { className: 'who' });
@@ -147,10 +148,10 @@ export class Lobby implements Screen {
         const mine = this.me.hero === hero;
         if (this.can(hero)) act.choose(mine ? null : hero);
       });
-      choose.className = `hero ${words.HEROES[hero].toLowerCase()}`;
+      choose.className = `hero ${words.HEROES[hero]}`;
       choose.append(
         heroPicture(hero),
-        el('span', { className: 'about' }, el('b', {}, words.HEROES[hero]), ' ', el('span', {}, words.lobby.skills[hero]), ' ', who),
+        el('span', { className: 'about' }, el('b', {}, names[hero]), ' ', el('span', {}, words.lobby.skills[hero]), ' ', who),
       );
       return { choose, who };
     });

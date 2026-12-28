@@ -108,6 +108,34 @@ test('create, copy link, join, choose heroes, ready, play: under 60 s and by key
   await expectSamePrints(pages);
 });
 
+test('each names the own hero, and both see the same names, also when one changes', async ({ pages }) => {
+  const [wren, bodkin] = pages;
+  const rename = async (page: Page, hero: string, name: string): Promise<void> => {
+    await click(page, 'Settings');
+    await page.getByLabel(`Name of ${hero}`).fill(name);
+    await click(page, 'Done');
+  };
+  await wren.goto('/');
+  await rename(wren, 'Wren', 'Mia');
+  await bodkin.goto('/');
+  await rename(bodkin, 'Wren', 'Lamp');
+  await rename(bodkin, 'Bodkin', 'Clank');
+  const link = await makeRoom(wren);
+  await bodkin.goto(link);
+  await click(bodkin, 'Join');
+  await click(wren, 'Mia');
+  await click(bodkin, 'Clank');
+  for (const page of pages) await click(page, 'Ready');
+  for (const page of pages) await isPlaying(page);
+  await expect(says(wren, 'You are Mia')).toBeVisible();
+  await expect(says(bodkin, 'You are Clank')).toBeVisible();
+  const names = (page: Page) => page.evaluate(() => window.__grey!.scene.names);
+  for (const page of pages) await expect.poll(() => names(page)).toEqual(['Mia', 'Clank']);
+  await wren.keyboard.press('Escape');
+  await rename(wren, 'Wren', 'Zoë');
+  for (const page of pages) await expect.poll(() => names(page)).toEqual(['Zoë', 'Clank']);
+});
+
 test('opening the link takes no seat and asks the server for nothing until Join is pressed', async ({ pages, stranger }) => {
   const link = await makeRoom(pages[0]);
   const asked: string[] = [];

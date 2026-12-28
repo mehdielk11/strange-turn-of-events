@@ -52,6 +52,8 @@ const messages: Message[] = [
   { t: 'pause', run: now, turn: 1, heard: 0, known: false },
   { t: 'signal', run: now, kind: 'point', at: { room: 3, x: -12.25, y: 0.5 } },
   { t: 'signal', run: now, kind: 'count', at: 2 ** 32 - 1 },
+  { t: 'names', run: now, names: ['', ''] },
+  { t: 'names', run: now, names: ['Zoë 🐉', 'ابن الحديد'] },
   { t: 'signal', run: now, kind: 'cheer' },
   { t: 'signal', run: now, kind: 'panic' },
   { t: 'pause', run: now, turn: 2 ** 32 - 1, heard: 2 ** 32 - 1, known: true },

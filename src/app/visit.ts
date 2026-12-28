@@ -1,4 +1,5 @@
 import { RoomClient, type RoomState } from '../net/roomClient';
+import { shownNames } from '../net/names';
 import { LOST_AFTER_MS } from '../net/tuning';
 import { Lobby, messageScreen, type Parting, type Screen } from '../ui/lobby';
 import * as words from '../ui/words';
@@ -60,7 +61,7 @@ export class Visit {
       leave: page.goToStart,
       hasBegun: () => savedRoom(played) > 0,
       anew: () => saveRoom(played, 0),
-    }, loadSettings().keys);
+    }, loadSettings().keys, shownNames(loadSettings().names));
     // For the browser checks. Not in the published game.
     if (import.meta.env.MODE === 'e2e') void import('./testHook').then((hook) => hook.showClient(this.client));
     this.client.onChange((state) => {

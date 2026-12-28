@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Settings } from '../../src/app/settings';
 import { DEFAULT_KEYS } from '../../src/input/keys';
+import { NOT_NAMED } from '../../src/net/names';
 import { Menu } from '../../src/ui/menu';
 import { keysScreen, settingsScreen } from '../../src/ui/settings';
 import { fake, openPage } from './fakePage';
@@ -9,7 +10,7 @@ beforeEach(() => void openPage());
 afterEach(() => void vi.unstubAllGlobals());
 
 function openMenu(online: boolean, canRestart = true) {
-  let settings: Settings = { hideAddress: false, music: 0.5, effects: 0.8, muted: false, calm: false, keys: DEFAULT_KEYS };
+  let settings: Settings = { hideAddress: false, music: 0.5, effects: 0.8, muted: false, calm: false, keys: DEFAULT_KEYS, names: NOT_NAMED };
   const followers = new Set<(s: Settings) => void>();
   const source = {
     now: () => settings,
@@ -65,7 +66,7 @@ test('the settings show what is changed elsewhere meanwhile, and hear of nothing
   const { root, source, followers, menu } = openMenu(false);
   root.press('Settings');
   const [muted] = root.all('input').filter((e) => 'checked' in e) as unknown as HTMLInputElement[];
-  const [music] = root.all('input') as unknown as HTMLInputElement[];
+  const [music] = root.all('input').filter((e) => 'type' in e && e.type === 'range') as unknown as HTMLInputElement[];
   source.save({ muted: true, music: 0.25 });
   expect(muted.checked).toBe(true);
   expect(music.value).toBe('25');
@@ -88,4 +89,16 @@ test('changing one key keeps those that another tab has changed meanwhile', () =
   listeners.at(-1)!({ code: 'KeyI', repeat: false, preventDefault() {}, stopImmediatePropagation() {} });
   expect(source.now().keys.bodkin.jump).toEqual(['KeyI']);
   expect(source.now().keys.wren.jump).toEqual(['KeyT']);
+});
+
+test('the settings show the names that were given, and the keys are listed under them', () => {
+  const { root, source } = openMenu(false);
+  root.press('Settings');
+  const [wren, bodkin] = root.all('input') as unknown as HTMLInputElement[];
+  expect([wren.value, wren.placeholder, bodkin.value, bodkin.placeholder]).toEqual(['', 'Wren', '', 'Bodkin']);
+  source.save({ names: ['', 'Sir Clank'] });
+  expect([wren.value, bodkin.value]).toEqual(['', 'Sir Clank']);
+  root.press('Change keys');
+  expect(root.seen).toContain('One keyboard: Wren');
+  expect(root.seen).toContain('One keyboard: Sir Clank');
 });

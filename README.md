@@ -69,6 +69,9 @@ To tell your partner something without a microphone:
 `Escape` opens the menu, with **Restart room**, **Settings** and **Leave the game**. With a friend far away the game goes on
 meanwhile. The keys of the first table, except `Backspace`, can be changed under **Settings**, **Change keys**.
 
+**Settings** is also where Wren and Bodkin get other names, of up to 12 letters. With a friend far away both see the same
+ones: each player names the hero they play, or else the friend's name for that hero counts.
+
 ### On one keyboard
 
 **Play on one keyboard** needs no friend's computer and no network. `Escape` stops the game for both, and so does another
@@ -207,7 +210,7 @@ screen at 60 Hz, Windows 11, Chrome 158, on 28 December 2026.
 | The slowest frame on the way from one room to the next | 2.9 to 6.7 ms of work | 8 ms |
 | Frames a second that the game plays and draws, in both windows at 100 ms ping and 2% loss | 60 | 58/60 of an empty page |
 | Frames a second of an empty page at the same moment | 60 | |
-| All files of the game, compressed | 2.2 MB | 2.5 MB |
+| All files of the game, compressed | 2.9 MB | 3.2 MB |
 
 The screen was unlocked. With a locked screen Chrome has nothing to keep time with, and all pages come to about 54 to 56 frames.
 

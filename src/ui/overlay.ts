@@ -1,6 +1,7 @@
 import type { Tale } from '../app/story';
 import { DEFAULT_KEYS, type KeySets } from '../input/keys';
 import type { Pause } from '../net/session';
+import { USUAL_NAMES, type Names } from '../net/names';
 import { caps, controls, sharedControls, sharedKeys } from './controls';
 import { announce, button as makeButton, el, setText } from './dom';
 import * as words from './words';
@@ -70,36 +71,49 @@ export class Overlay {
   private readonly big = el('p', { className: 'count' });
   /** Those made for the card, which may not have all of them. */
   private buttons: HTMLButtonElement[] = [];
+  private readonly you: HTMLElement;
+  private names: Names = USUAL_NAMES;
   private shown = '';
 
   /** Without a hero both players are at this computer. */
   constructor(
     private readonly hero: 0 | 1 | null,
     private readonly act: { again: () => void; leave: () => void; menu?: () => void },
-    keys: KeySets = DEFAULT_KEYS,
+    private sets: KeySets = DEFAULT_KEYS,
   ) {
     const icon = el('span', { className: 'icon' });
     icon.innerHTML = SLOW_ICON;
     this.slow.append(icon, words.game.slow);
-    const you = hero === null ? el('b', {}, words.game.both) : el('b', { className: words.HEROES[hero].toLowerCase() }, words.game.you(hero));
+    this.you = el('b', { className: hero === null ? '' : words.HEROES[hero] });
     const menu = makeButton(words.game.menu, () => act.menu?.(), 'openMenu');
     menu.append(' ', ...caps(['Esc']));
-    this.setKeys(keys);
+    this.setNames(this.names);
     this.stage.append(this.card, this.help);
-    this.root = el('div', { className: 'game' }, el('header', {}, you, this.slow, menu), this.stage, this.keys);
+    this.root = el('div', { className: 'game' }, el('header', {}, this.you, this.slow, menu), this.stage, this.keys);
   }
 
   /** What is pressed, as the player has it. */
   setKeys(keys: KeySets): void {
-    const { hero } = this;
-    const list = (controls: words.Control[], name = ''): HTMLElement =>
-      el('ul', { className: name.toLowerCase() }, ...(name ? [el('li', {}, el('b', {}, name))] : []), ...controls.map(({ keys, short }) => el('li', {}, ...caps(keys), ` ${short}`)));
-    this.help.replaceChildren(hero === null ? sharedControls(keys) : controls(hero, keys));
+    const { hero, names } = this;
+    this.sets = keys;
+    const list = (controls: words.Control[], name = '', className = ''): HTMLElement =>
+      el('ul', { className }, ...(name ? [el('li', {}, el('b', {}, name))] : []), ...controls.map(({ keys, short }) => el('li', {}, ...caps(keys), ` ${short}`)));
+    this.help.replaceChildren(hero === null ? sharedControls(keys, names) : controls(hero, keys));
     this.keys.replaceChildren(
       ...(hero === null
-        ? [list(sharedKeys(0, keys), words.HEROES[0]), list(sharedKeys(1, keys), words.HEROES[1])]
+        ? [list(sharedKeys(0, keys), names[0], words.HEROES[0]), list(sharedKeys(1, keys), names[1], words.HEROES[1])]
         : [list([...words.keysOf(hero, keys.own), words.moreKeys])]),
     );
+  }
+
+  /** What the heroes are called, by both players. */
+  setNames(names: Names): void {
+    const { hero } = this;
+    this.names = names;
+    setText(this.you, hero === null ? words.game.both(names) : words.game.you(names[hero]));
+    this.setKeys(this.sets);
+    // The ending tells of them: it is made anew with the next frame.
+    if (this.shown !== '') this.shown = 'renamed';
   }
 
   showSlow(slow: boolean): void {
@@ -173,7 +187,7 @@ export class Overlay {
       case 'won': {
         const isAlone = this.hero === null;
         const { tale } = notice;
-        const told = tale && words.endingOf(tale);
+        const told = tale && words.endingOf(tale, this.names);
         announce(notice.again && !isAlone ? text.againWaiting : `${text.won} ${told ? `${told.dragged} ${told.verdict}` : ''} ${isAlone ? '' : text.againAbout}`);
         const again = button(text.again, this.act.again, 'main');
         again.ariaPressed = String(notice.again);

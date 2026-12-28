@@ -2,11 +2,13 @@
 
 import { DEFAULT_KEYS, keyName, keyNames, type Action, type KeySet, type SetName } from '../input/keys';
 import type { Tale } from '../app/story';
+import type { Names } from '../net/names';
 
 type Hero = 0 | 1;
 
 export const TITLE = 'Strange Turn Of Events';
-export const HEROES = ['Wren', 'Bodkin'] as const;
+/** How the style sheet knows the heroes, whatever the players call them. */
+export const HEROES = ['wren', 'bodkin'] as const;
 
 export const start = {
   about: 'Two heroes, one chain, and a tower that would rather lie down.',
@@ -30,6 +32,9 @@ export const settings = {
   calmAbout: 'No shaking, rolling or zooming.',
   keys: 'Change keys',
   done: 'Done',
+  names: 'Names of the heroes',
+  nameOf: (usual: string) => `Name of ${usual}`,
+  namesAbout: 'Leave one empty to go back to the usual name. A friend sees them too.',
   hideAddress: 'Hide my address',
   hideAddressAbout:
     'Your friend’s computer can’t find out your internet address, but the game may be a little slower.',
@@ -111,7 +116,7 @@ export const endings = {
 export const keys = {
   title: 'Change keys',
   about: 'Choose a key to change it, then press the new one.',
-  sets: { own: 'With a friend far away', wren: 'One keyboard: Wren', bodkin: 'One keyboard: Bodkin' } satisfies Record<SetName, string>,
+  sets: ([wren, bodkin]: Names) => ({ own: 'With a friend far away', wren: `One keyboard: ${wren}`, bodkin: `One keyboard: ${bodkin}` }) satisfies Record<SetName, string>,
   press: 'Press a key',
   pressing: 'Press the new key now, or Escape to leave it as it is.',
   notFree: (key: string) => `${key} is used for something else. Choose another key.`,
@@ -149,13 +154,13 @@ export function clock(seconds: number): string {
 }
 
 /** The ending, told by what was counted. */
-export function endingOf({ falls, dragged }: Tale): { falls: string; dragged: string; verdict: string } {
+export function endingOf({ falls, dragged }: Tale, [first, second]: Names): { falls: string; dragged: string; verdict: string } {
   const [wren, bodkin] = dragged.map(Math.round);
   const metres = (n: number): string => (n === 1 ? '1 metre' : `${n} metres`);
   const isEven = Math.abs(wren - bodkin) <= 0.1 * Math.max(wren, bodkin);
   return {
     falls: falls === 0 ? 'None. The tower is offended.' : falls === 1 ? '1. Nobody saw it.' : falls < 15 ? `${falls}. All of them on purpose.` : `${falls}. The floor knows you by name.`,
-    dragged: `Bodkin pulled Wren ${metres(wren)}. Wren pulled Bodkin ${metres(bodkin)}.`,
+    dragged: `${second} pulled ${first} ${metres(wren)}. ${first} pulled ${second} ${metres(bodkin)}.`,
     verdict: isEven
       ? 'So nobody dragged anybody. You were both just going the same way, loudly.'
       : wren > bodkin
@@ -165,7 +170,7 @@ export function endingOf({ falls, dragged }: Tale): { falls: string; dragged: st
 }
 
 export const game = {
-  you: (hero: Hero) => `You are ${HEROES[hero]}`,
+  you: (name: string) => `You are ${name}`,
   paused: { me: 'Paused: you switched tab', friend: 'Paused: your friend switched tab' },
   goingOn: 'Going on in 3, 2, 1',
   lost: 'Lost your friend',
@@ -177,7 +182,7 @@ export const game = {
   slow: 'Slow connection',
   notFocused: 'Click here to play',
   menu: 'Menu',
-  both: 'Wren and Bodkin',
+  both: ([wren, bodkin]: Names) => `${wren} and ${bodkin}`,
   asking: {
     me: 'Starting the room again: your friend has to hold Backspace too.',
     friend: 'Your friend wants to start the room again. Hold Backspace too.',

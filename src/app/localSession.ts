@@ -5,7 +5,7 @@ import { DT } from '../sim/tuning';
 import type { SimWorld, WorldView } from '../sim/world';
 
 /** What the picture, the sound and the page need of a session, whether the partner is far away or beside us. */
-export type AnySession = Omit<Pick<Session, keyof Session>, 'frame'>;
+export type AnySession = Omit<Pick<Session, keyof Session>, 'frame' | 'tellNames'>;
 
 const TICK_MS = DT * 1000;
 

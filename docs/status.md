@@ -21,7 +21,7 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 ## On the branch `long-climb`, not published
 
 The first three steps of `docs/audit-2026-12-28.md`: real sounds, flings with one key to hold on, and a test climb of 40 m at
-`/?climb`. Only if two people laugh there and want another go is the whole tower built.
+`/?climb`. Since then also: other names for the two heroes, under Settings. Only if two people laugh there and want another go is the whole tower built.
 
 ## Next
 
@@ -169,6 +169,7 @@ Each with the reason and what it costs if it was wrong.
 - Ruling: the design's "sample pictures for approval before drawing the rest" is skipped - the user asked for no questions - the user may want another style; the art is in few files
 - Ruling: heroes become jointed human figures drawn by code (they need dozens of blended poses at any angle; generated pictures can't move that way); Flow makes painted backdrops and the title picture - bigger download, still under 3 MB - none
 - Ruling: download may grow to 2.5 MB, at most 1 MB before the first room can be played — painted art was asked for by the user — costs a slower first load if wrong.
+- Ruling: download may grow to 3.2 MB: the recordings asked for by the user take 0.8 MB. The design allows 10 MB and 10 s to play at 20 Mbps; 7.0 s were measured.
 - Ruling: room change may cost < 8 ms on top of the average drawing time (measured 5.8-8.1 ms in all) - half a 60 Hz frame still free - costs if wrong: one dropped frame when a room changes, on 120+ Hz screens or weak graphics.
 - Ruling: lobby.spec's "after the last room" starts in the last room; release.spec plays the whole chapter online.
 

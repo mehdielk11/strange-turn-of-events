@@ -1,4 +1,5 @@
 import { Container, Graphics, MeshPlane, Sprite, Text } from 'pixi.js';
+import { USUAL_NAMES } from '../net/names';
 import type { Vec } from '../sim/math';
 import type { HeroView } from '../sim/world';
 import { DETAIL } from './heroAtlas';
@@ -17,7 +18,6 @@ const FAR = 0x93a0b8;
 
 /** How a hero differs from the other, beside the parts. Places are in units from the joint of the neck. */
 type Looks = {
-  title: string;
   color: number;
   build: typeof WREN;
   /** Where the hat, or the plume, sits. */
@@ -35,7 +35,6 @@ type Looks = {
 
 const LOOKS: Record<'wren' | 'bodkin', Looks> = {
   wren: {
-    title: 'Wren',
     color: COLOR.wren,
     build: WREN,
     hat: { x: -1.3, y: -21.3 },
@@ -46,7 +45,6 @@ const LOOKS: Record<'wren' | 'bodkin', Looks> = {
     halo: 0xffd9a0,
   },
   bodkin: {
-    title: 'Bodkin',
     color: COLOR.bodkin,
     build: BODKIN,
     hat: { x: 0.8, y: -21.4 },
@@ -196,7 +194,7 @@ export class HeroArt {
     const looks = (this.looks = LOOKS[who]);
     this.build = looks.build;
     this.pose = new HeroPose(looks.build);
-    this.name = nameTag(looks.title, looks.color);
+    this.name = nameTag(USUAL_NAMES[who === 'wren' ? 0 : 1], looks.color);
 
     const part = (name: PartName, isFar = false): PartArt => this.add(new PartArt(kit[name]!, isFar));
     const pair = (name: PartName): Pair => ({ far: part(name, true), near: part(name) });

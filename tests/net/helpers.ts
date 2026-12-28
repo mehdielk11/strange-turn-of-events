@@ -1,5 +1,6 @@
 import { afterEach, expect } from 'vitest';
 import { LagLink, type Link, type Message, type PlayerSignal, type Tale } from '../../src/net/link';
+import { NOT_NAMED, type Names } from '../../src/net/names';
 import { Session } from '../../src/net/session';
 import type { Buttons } from '../../src/sim/buttons';
 import { greyRoom } from '../../src/sim/levels/grey';
@@ -69,6 +70,9 @@ export class Side {
   onCorrected: (was: WorldView, is: WorldView) => void = () => {};
   /** Told of each signal of the partner, as `Session` does. */
   onSignal: (s: PlayerSignal) => void = () => {};
+  /** What this player calls the heroes, and what the partner was heard to. */
+  names: Names = NOT_NAMED;
+  theirNames: Names | null = null;
   private press: (tick: number) => Buttons;
 
   constructor(duel: Duel, player: 0 | 1, wire: Link, now: () => number, seed: number) {
@@ -84,6 +88,7 @@ export class Side {
       signalled: (s) => this.onSignal(s),
       tale: duel.stories && (() => duel.stories!.tales[player]),
       met: (...what) => duel.stories?.met(player, ...what),
+      names: { mine: () => this.names, theirs: (names) => (this.theirNames = names) },
     });
     // Each side starts its frames at its own moment, as two windows do.
     this.nextFrameAt = duel.ms + (player + 1) * 5;

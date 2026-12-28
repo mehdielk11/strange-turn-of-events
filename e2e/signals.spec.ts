@@ -64,7 +64,7 @@ test('the keys are shown in the lobby and while Tab is held, and Tab still leads
   const [wren, bodkin] = pages;
   await makeRoom(wren);
   await expect(says(wren, 'Talk without a microphone')).toBeVisible();
-  await expect(says(wren, 'Right trigger')).toBeVisible();
+  await expect(says(wren, 'Trigger')).toBeVisible();
   await expectReadable(wren, 'lobby with controls');
   // They are wider than all else there, but push nothing aside.
   const heading = (await title(wren).boundingBox())!;

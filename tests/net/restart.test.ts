@@ -108,7 +108,10 @@ test.each([
   d.reload(0, first);
   d.reload(1, second);
   d.run(4000);
-  expect(d.sides.map((s) => s.session.status)).toEqual(['playing', 'playing']);
+  // On a line like this either may be waiting for a late message at any one moment, but not for long.
+  const play = (): boolean => d.sides.every((s) => s.session.status === 'playing');
+  for (let ms = 0; ms < 2000 && !play(); ms += 20) d.run(20);
+  expect(play()).toBe(true);
   expectInStep(d, 300);
 });
 

@@ -1,7 +1,8 @@
 import { checkedKeys, DEFAULT_KEYS, type KeySets } from '../input/keys';
+import { isNames, NOT_NAMED, type Names } from '../net/names';
 import { keep, kept } from './keep';
 
-/** What a player has chosen. This browser keeps it; it is never sent anywhere. */
+/** What a player has chosen. This browser keeps it. Only the names are ever sent: to the friend's browser, while they play. */
 export type Settings = {
   hideAddress: boolean;
   /** How loud, from 0 to 1. */
@@ -12,6 +13,7 @@ export type Settings = {
   /** Less movement of the camera. As the computer has it, until the player chooses. */
   calm: boolean;
   keys: KeySets;
+  names: Names;
 };
 
 const KEY = 'strange-turn-settings';
@@ -20,7 +22,7 @@ const wantsCalm = (): boolean => globalThis.matchMedia?.('(prefers-reduced-motio
 /** What the player chose for `calm`. */
 let calmChosen: boolean | undefined;
 /** For when the browser keeps nothing. */
-let chosen: Settings = { hideAddress: false, music: 0.5, effects: 0.8, muted: false, calm: wantsCalm(), keys: DEFAULT_KEYS };
+let chosen: Settings = { hideAddress: false, music: 0.5, effects: 0.8, muted: false, calm: wantsCalm(), keys: DEFAULT_KEYS, names: NOT_NAMED };
 const followers = new Set<(settings: Settings) => void>();
 
 const isVolume = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
@@ -28,7 +30,7 @@ const isVolume = (v: unknown): v is number => typeof v === 'number' && v >= 0 &&
 export function loadSettings(): Settings {
   try {
     const found: unknown = JSON.parse(kept(KEY) ?? 'null');
-    const { hideAddress, music, effects, muted, calm, keys } = Object(found) as Partial<Settings>;
+    const { hideAddress, music, effects, muted, calm, keys, names } = Object(found) as Partial<Settings>;
     if (typeof calm === 'boolean') calmChosen = calm;
     chosen = {
       hideAddress: typeof hideAddress === 'boolean' ? hideAddress : chosen.hideAddress,
@@ -37,6 +39,7 @@ export function loadSettings(): Settings {
       muted: typeof muted === 'boolean' ? muted : chosen.muted,
       calm: calmChosen ?? wantsCalm(),
       keys: keys === undefined ? chosen.keys : checkedKeys(keys),
+      names: isNames(names) ? names : chosen.names,
     };
   } catch {
     // What the browser holds is damaged.

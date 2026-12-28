@@ -309,5 +309,6 @@ export class Sound {
 }
 
 /** M, wherever the keyboard has it. Where it has other letters, the key at that place. */
-const isMuteKey = ({ key, code, ctrlKey, metaKey, altKey, repeat }: KeyboardEvent): boolean =>
-  !ctrlKey && !metaKey && !altKey && !repeat && (key.toLowerCase() === 'm' || (code === 'KeyM' && key.charCodeAt(0) > 127));
+const isMuteKey = ({ target, key, code, ctrlKey, metaKey, altKey, repeat }: KeyboardEvent): boolean =>
+  // In a name it is a letter.
+  !(target as Partial<Element> | null)?.matches?.('input[type=text]') && !ctrlKey && !metaKey && !altKey && !repeat && (key.toLowerCase() === 'm' || (code === 'KeyM' && key.charCodeAt(0) > 127));

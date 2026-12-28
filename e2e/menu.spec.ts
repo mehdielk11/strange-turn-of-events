@@ -140,6 +140,37 @@ test('settings survive a reload and take effect without one', async ({ page }) =
   await expect(page.getByLabel('Sounds')).toHaveValue('80');
 });
 
+test('the heroes can be given other names, before a game and in the middle of one', async ({ page }) => {
+  await page.goto('/');
+  await click(page, 'Settings');
+  await page.getByLabel('Name of Wren').pressSequentially('  Mia  Lou ');
+  await page.getByLabel('Name of Bodkin').pressSequentially('Bartholomew the Third');
+  await expectReadable(page, 'settings with names');
+  await click(page, 'Done');
+  await click(page, 'Play on one keyboard');
+  await expect(page.getByRole('heading', { name: 'Mia Lou' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bartholomew' })).toBeVisible();
+  await click(page, 'Start');
+  await expect.poll(() => page.evaluate(() => window.__grey?.view.tick ?? 0), { timeout: 30_000 }).toBeGreaterThan(60);
+  await expect(says(page, 'Mia Lou and Bartholomew')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await click(page, 'Settings');
+  const name = page.getByLabel('Name of Wren');
+  await expect(name).toHaveValue('Mia Lou');
+  // The letter M turns the sound off elsewhere.
+  await name.fill('');
+  await name.pressSequentially('mimi');
+  await expect(page.getByLabel('No sound at all')).not.toBeChecked();
+  await page.getByLabel('Name of Bodkin').fill('');
+  await click(page, 'Done');
+  await page.keyboard.press('Escape');
+  await expect(says(page, 'mimi and Bodkin')).toBeVisible();
+  await page.reload();
+  await click(page, 'Settings');
+  await expect(name).toHaveValue('mimi');
+});
+
 test('changed keys are used and shown in the controls card', async ({ page }) => {
   await page.goto('/');
   await click(page, 'Settings');

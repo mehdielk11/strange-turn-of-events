@@ -2,6 +2,7 @@ import { Keyboard } from '../input/keyboard';
 import type { KeyMap, KeySets } from '../input/keys';
 import type { Link } from '../net/link';
 import type { Session } from '../net/session';
+import { agreedNames, NOT_NAMED, shownNames, type Names } from '../net/names';
 import { Btn, type Buttons } from '../sim/buttons';
 import { played } from './chapter';
 import { Menu } from '../ui/menu';
@@ -50,6 +51,9 @@ export abstract class Play {
   private tale: Tale | undefined;
   private readonly failed: () => void;
   private readonly unfollow: () => void;
+  /** What this player calls the heroes, and what the friend does. */
+  private mine = NOT_NAMED;
+  private theirs = NOT_NAMED;
 
   /** Without a hero both players are at this computer. */
   constructor(
@@ -73,11 +77,21 @@ export abstract class Play {
       keys: (back) => keysScreen(settingsStore, back),
     });
     overlay.root.append(this.menu.root);
-    this.unfollow = followSettings(({ keys, calm }) => {
+    this.unfollow = followSettings(({ keys, calm, names }) => {
       this.keyboard.keys = this.mapOf(keys);
       overlay.setKeys(keys);
       if (this.game) this.game.calm = calm;
+      if (names[0] === this.mine[0] && names[1] === this.mine[1]) return;
+      this.mine = names;
+      this.showNames();
+      this.game?.tellNames();
     });
+  }
+
+  private showNames(): void {
+    const names = shownNames(this.hero === null ? this.mine : agreedNames(this.mine, this.theirs, this.hero));
+    this.overlay.setNames(names);
+    if (this.game) this.game.names = names;
   }
 
   /** What a hero's player holds down at the moment. */
@@ -104,6 +118,13 @@ export abstract class Play {
         // After a lost connection too: both have saved the room that they were in, or a later one.
         start: savedRoom(played, this.mode),
         story: this.story,
+        names: {
+          mine: () => this.mine,
+          theirs: (names: Names) => {
+            this.theirs = names;
+            this.showNames();
+          },
+        },
         link,
         player: this.hero ?? 0,
         buttons: (hero) => (this.menu.isOpen ? 0 : this.held(hero)) | (this.again || this.asks ? Btn.Reset : 0),
@@ -118,6 +139,7 @@ export abstract class Play {
     }
     const { game, overlay, story } = this;
     game.calm = loadSettings().calm;
+    this.showNames();
     game.news.watchers.push((sure) => story.see(sure));
     game.news.listeners.push((event) => event.t === 'fall' && story.fell());
     const seen = (): void => game.attempt(() => this.seen());

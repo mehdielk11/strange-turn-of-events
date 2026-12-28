@@ -19,7 +19,7 @@ async function load(kept: Map<string, string> | null) {
   return import('../../src/app/settings');
 }
 
-const USUAL = { hideAddress: false, music: 0.5, effects: 0.8, muted: false, calm: false, keys: DEFAULT_KEYS };
+const USUAL = { hideAddress: false, music: 0.5, effects: 0.8, muted: false, calm: false, keys: DEFAULT_KEYS, names: ['', ''] };
 
 test('settings last from one page to the next', async () => {
   const kept = new Map<string, string>();
@@ -31,7 +31,7 @@ test('settings last from one page to the next', async () => {
 });
 
 test('damaged settings are as good as none', async () => {
-  for (const junk of ['', '{', 'null', '7', '[]', '{"hideAddress":"yes"}', '{"hideAddress":null}', '{"music":2,"effects":"1","muted":1}', '{"calm":1,"keys":{"own":{"jump":[]}}}']) {
+  for (const junk of ['', '{', 'null', '7', '[]', '{"hideAddress":"yes"}', '{"hideAddress":null}', '{"music":2,"effects":"1","muted":1}', '{"names":["Mia"]}', '{"names":["Mia",7]}', '{"names":["  Mia",""]}', '{"names":["Far too long a name",""]}', '{"calm":1,"keys":{"own":{"jump":[]}}}']) {
     const kept = { get: () => junk, set: () => {} } as unknown as Map<string, string>;
     expect((await load(kept)).loadSettings(), junk).toEqual(USUAL);
   }
@@ -109,4 +109,10 @@ test('what is chosen in another tab counts here too', async () => {
   expect(heard).toEqual([false]);
   for (const listen of listeners) listen({ key: 'strange-turn-settings' });
   expect(heard).toEqual([false, true]);
+});
+
+test('names last', async () => {
+  const kept = new Map<string, string>();
+  (await load(kept)).saveSettings({ names: ['Mia', ''] });
+  expect((await load(kept)).loadSettings()).toEqual({ ...USUAL, names: ['Mia', ''] });
 });
