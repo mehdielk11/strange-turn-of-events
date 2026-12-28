@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { placeOver, type Rect } from '../../src/render/signalsArt';
+import { besideOf, placeOver, type Rect } from '../../src/render/signalsArt';
 
 const screen = { width: 800, height: 600 };
 const size = { width: 200, height: 40 };
@@ -22,4 +22,14 @@ test('words over a hero cover neither a name nor the exit label, and stay on the
       expect(at.y).toBeGreaterThanOrEqual(0);
     }
   }
+});
+
+test('what would cover a hero goes to the nearer side of them, if there is room', () => {
+  const screen = { width: 800, height: 600 };
+  const at = { x: 300, y: 100, width: 200, height: 60 };
+  expect(besideOf(at, { x: 100, y: 100, width: 60, height: 100 }, screen)).toEqual(at);
+  expect(besideOf(at, { x: 320, y: 100, width: 60, height: 100 }, screen).x).toBe(388);
+  expect(besideOf(at, { x: 440, y: 100, width: 60, height: 100 }, screen).x).toBe(232);
+  // At the edge there is only one side.
+  expect(besideOf({ ...at, x: 8 }, { x: 40, y: 100, width: 60, height: 100 }, screen).x).toBe(108);
 });

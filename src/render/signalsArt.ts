@@ -25,6 +25,11 @@ const INK = { color: COLOR.ink, width: 4, join: 'round', cap: 'round' } as const
 const GAP = 8;
 /** What points at a place off the screen stays this far inside. */
 const INSIDE = 34;
+/** The middle of the count, from the top of the screen, and the room it takes: out of the way of the heroes. */
+const COUNT = { y: 84, width: 260, height: 170 };
+/** Half of a hero, in metres. */
+const BODY = { x: 0.34, y: 0.6 };
+const PIN = { width: 40, height: 52 };
 /** From the crow to what it points at. */
 const CROW_WAY = { x: 92, y: 74 };
 
@@ -48,18 +53,25 @@ export class SignalsArt {
   /** `heads` are the middles of the heroes on the screen, `names` the words that stand there already. */
   draw(signs: Signs, hint: Vec, heads: Vec[], names: Text[], onScreen: (p: Vec) => Vec, screen: Size, dt: number): void {
     this.time += dt;
+    const metre = Math.hypot(onScreen({ x: 1, y: 0 }).x - onScreen({ x: 0, y: 0 }).x, onScreen({ x: 1, y: 0 }).y - onScreen({ x: 0, y: 0 }).y);
+    const bodies = heads.map((h) => rectAround(h, 2 * BODY.x * metre, 2 * BODY.y * metre));
+    const taken = names.filter((t) => t.visible).map(rectOf);
     this.marks.forEach((art, who) => {
       const mark = signs.marks.find((m) => m.who === who);
       art.visible = mark !== undefined;
       if (!mark) return;
       const at = onScreen(mark);
-      art.position.copyFrom(inside(at, screen, INSIDE));
+      // Who is pointed at stays in sight: the pin stands over the name then.
+      const on = bodies.findIndex((body) => meet(body, rectAround(at, 2, 2)));
+      const over = on < 0 ? null : placeOver(heads[on], PIN, taken, screen);
+      if (over) taken.push(over);
+      art.children[1].visible = !over;
+      art.position.copyFrom(over ? { x: over.x + over.width / 2, y: over.y + over.height } : inside(at, screen, INSIDE));
       art.children[0].y = -6 * Math.abs(Math.sin(this.time * 5));
     });
 
-    const taken = names.filter((t) => t.visible).map(rectOf);
     this.bubble.shape.visible = signs.bubble !== null;
-    if (signs.bubble) taken.push(this.bubble.draw(signs.bubble.words, heads[signs.bubble.who], taken, screen));
+    if (signs.bubble) taken.push(this.bubble.draw(signs.bubble.words, heads[signs.bubble.who], taken, screen, bodies[1 - signs.bubble.who]));
     this.emotes.forEach((art, who) => {
       const kind = signs.emotes[who];
       art.shape.visible = kind !== null;
@@ -73,7 +85,9 @@ export class SignalsArt {
     if (signs.count !== null) {
       this.count.text = signs.count;
       this.count.style.fill = signs.count === 'GO!' ? COLOR.lamp : COLOR.light;
-      this.count.position.set(screen.width / 2, screen.height * 0.36);
+      const middle = rectAround({ x: screen.width / 2, y: COUNT.y }, COUNT.width, COUNT.height);
+      const free = bodies.reduce((at, body) => besideOf(at, body, screen), middle);
+      this.count.position.set(free.x + free.width / 2, COUNT.y);
     }
   }
 }
@@ -84,6 +98,18 @@ const inside = ({ x, y }: Vec, { width, height }: Size, margin: number): Vec => 
 });
 
 const rectOf = ({ x, y, width, height }: Text): Rect => ({ x: x - width / 2, y: y - height, width, height });
+
+const rectAround = ({ x, y }: Vec, width: number, height: number): Rect => ({ x: x - width / 2, y: y - height / 2, width, height });
+
+const meet = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** Moves something sideways if it would cover `body`: to the side that is nearer and has room for it. */
+export function besideOf(at: Rect, body: Rect, screen: Size): Rect {
+  if (!meet(at, body)) return at;
+  const ways = [body.x - GAP - at.width, body.x + body.width + GAP].filter((x) => x >= 0 && x + at.width <= screen.width);
+  const x = ways.sort((a, b) => Math.abs(a - at.x) - Math.abs(b - at.x))[0] ?? at.x;
+  return { ...at, x };
+}
 
 /** Where something of this size goes over a hero whose middle is at `head`: above all that is there already. */
 export function placeOver(head: Vec, { width, height }: Size, taken: Rect[], screen: Size): Rect {
@@ -127,10 +153,11 @@ class BubbleArt {
     this.shape.addChild(this.ground, this.text);
   }
 
-  draw(said: string, head: Vec, taken: Rect[], screen: Size): Rect {
+  /** `other` is the hero who does not speak, and who is not to be covered. */
+  draw(said: string, head: Vec, taken: Rect[], screen: Size, other: Rect): Rect {
     this.text.text = said;
     const size = { width: this.text.width + 28, height: this.text.height + 18 };
-    const at = placeOver(head, { ...size, height: size.height + 8 }, taken, screen);
+    const at = besideOf(placeOver(head, { ...size, height: size.height + 8 }, taken, screen), other, screen);
     const [middle, bottom] = [at.x + size.width / 2, at.y + size.height];
     const tip = Math.max(at.x + 18, Math.min(at.x + size.width - 18, head.x));
     this.ground

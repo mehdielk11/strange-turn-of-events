@@ -122,15 +122,21 @@ input {
 .start {
   display: grid;
   gap: clamp(14px, 2.6vh, 26px);
-  width: min(100%, 560px);
+  align-self: start;
+  width: min(100%, 720px);
+  margin-top: 9vh;
 }
 .start > h1 {
-  max-width: 7.2em;
+  white-space: nowrap;
   color: #fff3d6;
-  font-size: clamp(42px, min(6.4vw, 12.5vh), 104px);
+  font-size: clamp(36px, min(6.4vw, 12.5vh), 104px);
   line-height: 0.98;
   letter-spacing: -0.015em;
   text-shadow: 0 3px 22px rgb(0 0 0 / 0.55);
+}
+/* Two lines, whatever the size. */
+.start > h1 .events {
+  display: block;
 }
 /* The tower isn't the only thing that leans. */
 .turned {
@@ -140,6 +146,7 @@ input {
 }
 .start.join > h1 {
   max-width: 11em;
+  white-space: normal;
   font-size: clamp(32px, 4vw, 56px);
 }
 .start > .game-name {
@@ -345,7 +352,7 @@ input {
 
 .lobby {
   justify-items: center;
-  width: min(100%, 780px);
+  width: min(100%, 980px);
   text-align: center;
 }
 .lobby > h1 {
@@ -667,6 +674,7 @@ kbd {
 .ending .verdict {
   color: var(--text);
   font: italic 400 19px/1.4 var(--book);
+  text-wrap: balance;
 }
 
 .menu {

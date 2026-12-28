@@ -17,7 +17,7 @@ export type Screen = {
 const PATIENCE_MS = 20_000;
 
 /** The game's name, as it stands on the first page: one of its words has taken a knock. */
-const gameName = (): HTMLHeadingElement => el('h1', { tabIndex: -1 }, 'Strange ', el('span', { className: 'turned' }, 'Turn'), ' Of Events');
+const gameName = (): HTMLHeadingElement => el('h1', { tabIndex: -1 }, 'Strange ', el('span', { className: 'turned' }, 'Turn'), ' ', el('span', { className: 'events' }, 'Of Events'));
 
 /** A button of the first page, with a line on what it leads to. */
 const choice = (name: string, about: string, press: () => void): HTMLButtonElement => {
