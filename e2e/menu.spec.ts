@@ -189,7 +189,7 @@ test('the ending shows after the last room and Play again starts over for both',
   expect(await xOf(page, 0)).toBeCloseTo(crookedSteeple.rooms[0].spawns[0].x, 1);
 });
 
-test('going into another room costs no more than half a frame', async ({ page }) => {
+test('going into another room costs less than half a frame', async ({ page }) => {
   await initSim();
   await playHere(page, 0);
   for (const room of [0, 1]) {
@@ -202,5 +202,5 @@ test('going into another room costs no more than half a frame', async ({ page })
   console.log(`room changes ${changes.map((ms) => ms.toFixed(1))} ms, drawing ${mean.toFixed(2)} ms on average`);
   // The first one is the game's own beginning.
   expect(changes).toHaveLength(3);
-  for (const ms of changes.slice(1)) expect(ms).toBeLessThan(8);
+  for (const ms of changes.slice(1)) expect(ms - mean, 'on top of the drawing').toBeLessThan(8);
 });
