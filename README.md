@@ -71,7 +71,8 @@ meanwhile. The keys of the first table, except `Backspace`, can be changed under
 
 ### On one keyboard
 
-**Play on one keyboard** needs no friend's computer and no network. `Escape` stops the game for both.
+**Play on one keyboard** needs no friend's computer and no network. `Escape` stops the game for both, and so does another
+window in front. How far the two of you have come is kept apart from what you play with a friend far away.
 
 | | Wren | Bodkin |
 |---|---|---|
@@ -105,8 +106,8 @@ last room, **Play again** and the next game begin with the first.
   starts from its beginning.
 - **Nobody came back in time:** the other one is back in the lobby, with the link, and both can begin again there. The link
   works until ten minutes after both have left.
-- **Hide my address,** under Settings, needs a relay, which there is only once the game is on the internet with a key for
-  one. Until then the game says that it cannot hide the address.
+- **Hide my address,** under Settings, is chosen before you go into a room. It needs a relay, which there is only once
+  the game is on the internet with a key for one. Until then the game says that it cannot hide the address.
 
 ## What to try
 

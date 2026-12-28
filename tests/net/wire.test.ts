@@ -69,8 +69,9 @@ test('an inputs message is at most 40 bytes', () => {
   for (const m of messages) if (m.t === 'inputs') expect(encode(m).length).toBeLessThanOrEqual(38);
 });
 
-test('hello is 8 bytes, the last of them the room', () => {
-  expect(encode({ t: 'hello', run: now, room: 3 })).toHaveLength(8);
+test('hello is 9 bytes, with the room before the last, and 37 with a tale', () => {
+  expect(encode({ t: 'hello', run: now, room: 3 })).toHaveLength(9);
+  expect(encode({ t: 'hello', run: now, room: 3, tale: { seconds: 1, falls: 1, dragged: [1, 1] } })).toHaveLength(37);
   expect(encode({ t: 'hello', run: now, room: 3 })[7]).toBe(3);
 });
 
