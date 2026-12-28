@@ -1,6 +1,8 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import type { Vec } from '../sim/math';
 import { quarterTurn, turned, type Box, type Room } from '../sim/room';
+import { DT } from '../sim/tuning';
+import { ROLL_TIME } from './camera';
 import { clamp, PX } from './look';
 import { COLOR, mix, moodOf, noiseFrom, seedOf } from './palette';
 import { lightTexture, part } from './paint';
@@ -55,6 +57,25 @@ function upright(room: Room): Room {
   return back;
 }
 
+/**
+ * How room `n` is decorated: as it was when it still stood, turned `turns` quarters with it. One that a tower fell into has
+ * all from the room that this tower was, so that nothing changes its place as it falls. `noise` goes on for the stones.
+ */
+export function decorOf(rooms: Room[], n: number) {
+  const room = rooms[n];
+  const stood = upright(rooms[n - 1]?.topples ? rooms[n - 1] : room);
+  const turns = room.turns ?? 0;
+  const noise = noiseFrom(seedOf(stood.name));
+  const edges = edgesOf(stood.boxes);
+  const lanterns = placeLanterns(stood, edges, noise);
+  const places = lanterns.map((l) => {
+    let at: Vec = l;
+    for (let i = 0; i < turns; i++) at = turned(at);
+    return { x: at.x, y: at.y };
+  });
+  return { stood, turns, noise, edges, lanterns, places };
+}
+
 /** The masonry of one room, its lanterns and what grows on it. All but the light stands still, and is made only once. */
 export class StoneArt {
   /** Behind everything that moves. */
@@ -64,32 +85,32 @@ export class StoneArt {
   readonly light = new Container();
   /** Where the lanterns are. */
   readonly lanterns: Vec[];
+  /** The light on the edges that are up now, and in a room that fell, on those that were up before. */
+  private readonly rims: { now: Graphics; before: Graphics | null };
   private readonly pools: { shape: Sprite; phase: number; alpha: number }[];
   private time = 0;
 
-  constructor(room: Room) {
-    const base = upright(room);
-    const turns = room.turns ?? 0;
+  constructor(rooms: Room[], n: number) {
+    const { stood, turns, noise, edges, lanterns, places } = decorOf(rooms, n);
     const rotation = (turns * Math.PI) / 2;
-    const noise = noiseFrom(seedOf(room.name));
-    const edges = edgesOf(base.boxes);
-    const lanterns = placeLanterns(base, edges, noise);
-    this.lanterns = lanterns.map((l) => {
-      let at: Vec = l;
-      for (let i = 0; i < turns; i++) at = turned(at);
-      return { x: at.x, y: at.y };
-    });
+    this.lanterns = places;
 
     const growing = new Container({ rotation });
     growing.addChild(ivy(edges, noise), ...lanterns.map(drawLantern));
     this.behind.addChild(growing);
 
-    // Stones and lanterns lie on their sides in a turned room, but light and moss are on what is up now.
+    // All of it lies on its side in a turned room. Only the light comes over to the edges that are up now.
     const stone = new Container({ rotation });
-    const { stone: color, rim } = moodOf(room.name);
-    stone.addChild(masonry(base.boxes, edges, color, noise));
-    const now = edgesOf(room.boxes);
-    this.front.addChild(stone, rims(now, this.lanterns, rim, noise), moss(now, noise));
+    const { stone: color, rim } = moodOf(stood.name);
+    const stones = masonry(stood.boxes, edges, color, noise);
+    const light = rims(edges, lanterns, rim, noise);
+    stone.addChild(stones, light, moss(edges, noise));
+    this.front.addChild(stone);
+    this.rims = { now: light, before: null };
+    if (turns > 0) {
+      this.rims = { now: rims(edgesOf(rooms[n].boxes), places, rim, noise), before: light };
+      this.front.addChild(this.rims.now);
+    }
 
     this.pools = this.lanterns.flatMap(({ x, y }, i) =>
       [
@@ -105,7 +126,13 @@ export class StoneArt {
     );
   }
 
-  draw(dt: number): void {
+  /** `turned` is how many ticks ago the tower fell. */
+  draw(dt: number, turned: number): void {
+    const { now, before } = this.rims;
+    if (before) {
+      now.alpha = clamp((turned * DT) / ROLL_TIME, 0, 1);
+      before.alpha = 1 - now.alpha;
+    }
     this.time += dt;
     const t = this.time;
     for (const { shape, phase, alpha } of this.pools) {

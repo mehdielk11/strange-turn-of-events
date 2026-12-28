@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import type { GameEvent } from '../../src/app/events';
 import { News } from '../../src/app/news';
 import { NAMES, clipOf, kindsOf, type Clip, type SoundName } from '../../src/audio/effects';
-import type { Engine, Play } from '../../src/audio/engine';
+import type { Engine, Play, Voice } from '../../src/audio/engine';
 import { Sound } from '../../src/audio/sound';
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import { DT } from '../../src/sim/tuning';
@@ -19,6 +19,8 @@ beforeAll(() => {
 /** An engine that only writes down what it is to play. */
 function deaf() {
   const played: { name: SoundName; at: number; play: Play }[] = [];
+  /** The loops that nobody has ended yet. */
+  const going = new Map<unknown, SoundName>();
   const engine = {
     now: 0,
     isSilent: false,
@@ -26,11 +28,13 @@ function deaf() {
     play: (clip: Clip, play: Play) => {
       if (engine.isSilent) return null;
       played.push({ name: nameOf.get(clip)!, at: play.at ?? engine.now, play });
-      return { set: () => {} };
+      const voice = { set: () => {}, isCut: false };
+      if (clip.loop) going.set(voice, nameOf.get(clip)!);
+      return voice;
     },
-    end: () => {},
+    end: (voice: Voice) => void going.delete(voice),
   };
-  return { engine, played, count: (name: SoundName) => played.filter((p) => p.name === name).length };
+  return { engine, played, loops: () => [...going.values()].sort(), going, count: (name: SoundName) => played.filter((p) => p.name === name).length };
 }
 
 const flat = roomOf([block(-40, 40, -1, 0)], [{ x: -1, y: 0.5 }, { x: 1, y: 0.5 }], { name: 'Flat' });
@@ -113,27 +117,60 @@ test('in a pause nothing sounds, and the music goes on where it was', () => {
   expect(notes() - had).toBeLessThan(5);
 });
 
-test('the Topple turns the music upside down, and the next room turns it back', () => {
-  const { played, sound, run } = play([[0, 0, 10]]);
-  const tunes = (event: GameEvent): number[] => {
-    sound.hear(event);
-    const from = played.length;
-    run([[0, 0, 400]]);
-    return played.slice(from).filter((p) => p.name === 'box').map((p) => p.play.rate!);
+/** Both are about to pull the chain tight, and Wren holds up her lantern: all that there is of loops. */
+const STRAIN: [Buttons, Buttons, number][] = [[Btn.Left | Btn.Skill, Btn.Right, 20]];
+
+test('the loops end in a pause and when the game stops, and begin again after a pause', () => {
+  const { session, run, loops, sound } = play(STRAIN);
+  expect(loops()).toEqual(['hum', 'pull']);
+  session.status = 'paused';
+  run([[Btn.Left | Btn.Skill, Btn.Right, 1]]);
+  expect(loops()).toEqual([]);
+  session.status = 'playing';
+  run([[Btn.Left | Btn.Skill, Btn.Right, 2]]);
+  expect(loops()).toEqual(['hum', 'pull']);
+  sound.stop();
+  expect(loops()).toEqual([]);
+});
+
+test('a loop that had to make room is let go, and begins anew', () => {
+  const { run, loops, going } = play(STRAIN);
+  for (const voice of [...going.keys()]) {
+    (voice as { isCut: boolean }).isCut = true;
+    going.delete(voice);
+  }
+  run([[Btn.Left | Btn.Skill, Btn.Right, 1]]);
+  expect(loops()).toEqual(['hum', 'pull']);
+});
+
+test('the music is upside down in the room that fell, also for who comes in only then, and in no other', () => {
+  const lying = { ...flat, turns: 1 as const };
+  const ears = deaf();
+  const world = new SimWorld([flat]);
+  const sound = new Sound(0, [flat, lying, flat], ears.engine as unknown as Engine);
+  const isTurned = (room: number): boolean => {
+    const view = { ...world.view(), room };
+    sound.frame(view, { status: 'playing', confirmed: view } as never, { sideOf: () => 0, chainSpeed: 0 }, DT);
+    return (sound as unknown as { music: { upsideDown: boolean } }).music.upsideDown;
   };
-  expect(tunes({ t: 'topple' }).length).toBeGreaterThan(2);
-  expect(played.some((p) => p.name === 'topple')).toBe(true);
-  expect((sound as unknown as { music: { upsideDown: boolean } }).music.upsideDown).toBe(true);
-  tunes({ t: 'room', room: 1 });
-  expect((sound as unknown as { music: { upsideDown: boolean } }).music.upsideDown).toBe(false);
+  expect(isTurned(1)).toBe(true);
+  expect(isTurned(2)).toBe(false);
+  expect(isTurned(0)).toBe(false);
+  expect(isTurned(1)).toBe(true);
+  sound.hear({ t: 'topple' });
+  expect(ears.count('topple')).toBe(1);
+  expect(isTurned(1)).toBe(true);
 });
 
 test('a count and an emote are heard once each, and nobody talks', () => {
   const { played, sound, session } = play([[0, 0, 1]]);
   const before = played.length;
-  const signs = { marks: [], count: '3', emotes: [null, 'laugh'] as [null, 'laugh'], bubble: { who: 0 as const, words: 'Oh dear. Must we?' }, crow: false };
+  const signs = { marks: [], count: '3', emotes: [null, 'laugh'] as [null, 'laugh'], made: [0, 1] as [number, number], bubble: { who: 0 as const, words: 'Oh dear. Must we?' }, crow: false };
   for (let i = 0; i < 30; i++) sound.signs(signs, session.confirmed);
   expect(played.slice(before).map((p) => p.name)).toEqual(['count', 'emote']);
+  // The same once more, before it has gone.
+  for (let i = 0; i < 30; i++) sound.signs({ ...signs, made: [0, 2] }, session.confirmed);
+  expect(played.slice(before).map((p) => p.name)).toEqual(['count', 'emote', 'emote']);
 });
 
 test('a fault in the sound does not end the game', () => {

@@ -11,6 +11,8 @@ export type Signs = {
   count: string | null;
   /** Over Wren and over Bodkin. */
   emotes: [Emote | null, Emote | null];
+  /** How many emotes each has made so far: the same one may come again while it is still there. */
+  made: [number, number];
   bubble: { who: 0 | 1; words: string } | null;
   /** Whether somebody shows where to look next. */
   crow: boolean;
@@ -45,8 +47,8 @@ export class SignalsArt {
     this.shape.addChild(this.crow.shape, ...this.marks, ...this.emotes.map((e) => e.shape), this.bubble.shape, this.count);
   }
 
-  /** `heads` are the middles of the heroes on the screen, `names` the words that stand there already. */
-  draw(signs: Signs, hint: Vec, heads: Vec[], names: Text[], onScreen: (p: Vec) => Vec, screen: Size, dt: number): void {
+  /** `heads` are the middles of the heroes on the screen, `zoom` its pixels per metre, `names` the words that stand there already. */
+  draw(signs: Signs, hint: Vec, heads: Vec[], zoom: number, names: Text[], onScreen: (p: Vec) => Vec, screen: Size, dt: number): void {
     this.time += dt;
     this.marks.forEach((art, who) => {
       const mark = signs.marks.find((m) => m.who === who);
@@ -57,7 +59,7 @@ export class SignalsArt {
       art.children[0].y = -6 * Math.abs(Math.sin(this.time * 5));
     });
 
-    const taken = names.filter((t) => t.visible).map(rectOf);
+    const taken = [...names.filter((t) => t.visible).map(rectOf), ...heads.map((at) => figureAt(at, zoom))];
     this.bubble.shape.visible = signs.bubble !== null;
     if (signs.bubble) taken.push(this.bubble.draw(signs.bubble.words, heads[signs.bubble.who], taken, screen));
     this.emotes.forEach((art, who) => {
@@ -85,24 +87,49 @@ const inside = ({ x, y }: Vec, { width, height }: Size, margin: number): Vec => 
 
 const rectOf = ({ x, y, width, height }: Text): Rect => ({ x: x - width / 2, y: y - height, width, height });
 
-/** Where something of this size goes over a hero whose middle is at `head`: above all that is there already. */
+/** What a hero takes up around the middle, in metres: with hat, plume and cloak. */
+const FIGURE = { side: 0.42, up: 0.78, down: 0.52 };
+const figureAt = ({ x, y }: Vec, zoom: number): Rect => ({
+  x: x - FIGURE.side * zoom,
+  y: y - FIGURE.up * zoom,
+  width: 2 * FIGURE.side * zoom,
+  height: (FIGURE.up + FIGURE.down) * zoom,
+});
+
+/** How much of both is in the same place, in square pixels. */
+const shared = (a: Rect, b: Rect): number =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
+/**
+ * Where something of this size goes for a hero whose middle is at `head`: over it, or as near to there as it covers nothing
+ * of what is there already. If there is no such place, where it covers least. It is always on the screen.
+ */
 export function placeOver(head: Vec, { width, height }: Size, taken: Rect[], screen: Size): Rect {
-  const most = Math.max(GAP, screen.width - width - GAP);
-  const x = Math.max(GAP, Math.min(most, head.x - width / 2));
-  const at = { x, y: head.y - 34 - height, width, height };
-  const inWay = (): Rect | undefined =>
-    taken.find((o) => at.x < o.x + o.width && o.x < at.x + width && at.y < o.y + o.height && o.y < at.y + height);
-  // Each time it gets above one of them for good.
-  for (let o = inWay(); o; o = inWay()) at.y = o.y - GAP - height;
-  if (at.y >= GAP) return at;
-  // Not enough room up there: beside what is in the way, on the side that has more.
-  at.y = GAP;
-  const across = taken.filter((o) => o.y < at.y + height + GAP);
-  if (across.length === 0) return at;
-  const left = Math.min(...across.map((o) => o.x));
-  const right = Math.max(...across.map((o) => o.x + o.width));
-  at.x = left > screen.width - right ? Math.max(0, left - GAP - width) : Math.min(screen.width - width, right + GAP);
-  return at;
+  const wish = { x: head.x - width / 2, y: head.y - 34 - height };
+  let best = { x: 0, y: 0, width, height };
+  let least = Infinity;
+  // Where it must be tight, without a gap.
+  for (const gap of [GAP, 0]) {
+    const within = (at: number, size: number, all: number): number => {
+      const edge = Math.max(0, Math.min(gap, (all - size) / 2));
+      return Math.max(edge, Math.min(all - size - edge, at));
+    };
+    // If there is any free place, then there is one that touches something, or an edge of the screen.
+    const xs = [wish.x, 0, screen.width, ...taken.flatMap((o) => [o.x - gap - width, o.x + o.width + gap])];
+    const ys = [wish.y, 0, screen.height, ...taken.flatMap((o) => [o.y - gap - height, o.y + o.height + gap])];
+    for (const x of new Set(xs.map((n) => within(n, width, screen.width)))) {
+      for (const y of new Set(ys.map((n) => within(n, height, screen.height)))) {
+        const at = { x, y, width, height };
+        const covered = taken.reduce((sum, o) => sum + shared(at, o), 0);
+        // Rather above than below the hero.
+        const far = Math.abs(x - wish.x) + (y > wish.y ? 2 : 1) * Math.abs(y - wish.y);
+        const cost = covered > 0.01 ? 1e6 * (1 + covered) + far : far;
+        if (cost < least) [least, best] = [cost, at];
+      }
+    }
+    if (least < 1e6) break;
+  }
+  return best;
 }
 
 const words = (style: TextStyleOptions): Text =>
@@ -132,15 +159,22 @@ class BubbleArt {
     const size = { width: this.text.width + 28, height: this.text.height + 18 };
     const at = placeOver(head, { ...size, height: size.height + 8 }, taken, screen);
     const [middle, bottom] = [at.x + size.width / 2, at.y + size.height];
-    const tip = Math.max(at.x + 18, Math.min(at.x + size.width - 18, head.x));
+    // The tip is on the side where the hero is.
+    const [x, y] = [Math.max(at.x + 18, Math.min(at.x + size.width - 18, head.x)), at.y + size.height / 2];
+    const [left, right] = [at.x, at.x + size.width];
+    const tip =
+      head.y > bottom ? [x - 9, bottom - 2, x + 9, bottom - 2, x, bottom + 9]
+      : head.y < at.y ? [x - 9, at.y + 2, x + 9, at.y + 2, x, at.y - 9]
+      : head.x < left ? [left + 2, y - 9, left + 2, y + 9, left - 9, y]
+      : [right - 2, y - 9, right - 2, y + 9, right + 9, y];
     this.ground
       .clear()
       .roundRect(at.x, at.y, size.width, size.height, 14)
       .stroke({ ...INK, width: 6 })
-      .poly([tip - 9, bottom - 2, tip + 9, bottom - 2, tip, bottom + 9])
+      .poly(tip)
       .stroke({ ...INK, width: 6 })
       .roundRect(at.x, at.y, size.width, size.height, 14)
-      .poly([tip - 9, bottom - 2, tip + 9, bottom - 2, tip, bottom + 9])
+      .poly(tip)
       .fill(COLOR.light);
     this.text.position.set(middle, at.y + size.height / 2);
     return at;

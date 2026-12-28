@@ -47,6 +47,7 @@ type Channel = {
 export class Voice {
   /** What was last set: gain, rate and pan. */
   private last = [-1, 0, 0];
+  private cutOff = false;
 
   constructor(
     private readonly source: AudioBufferSourceNode,
@@ -56,9 +57,15 @@ export class Voice {
     readonly rank: number,
   ) {}
 
+  /** Whether it was ended. Its channel may be used for another sound by now. */
+  get isCut(): boolean {
+    return this.cutOff;
+  }
+
   /** For loops: changes smoothly. Call it as often as you like: what nobody would hear is left out. */
   set(gain: number, rate: number, pan: number, at: number): void {
     const { last } = this;
+    if (this.cutOff) return;
     if (Math.abs(gain - last[0]) < 0.01 && Math.abs(rate - last[1]) < 0.01 && Math.abs(pan - last[2]) < 0.03 && (gain > 0 || last[0] === 0)) return;
     this.last = [gain, rate, pan];
     const { channel } = this;
@@ -68,6 +75,8 @@ export class Voice {
   }
 
   cut(at: number, over = CUT): void {
+    if (this.cutOff) return;
+    this.cutOff = true;
     const { gain } = this.channel.gain;
     gain.cancelScheduledValues(at);
     gain.setTargetAtTime(0, at, over);
@@ -257,15 +266,16 @@ export function listenForPress(): void {
         page = new Engine(new AudioContext({ latencyHint: 'interactive' }));
         const engine = page;
         followSettings((settings) => engine.setVolumes(settings));
+        if (!wanted) sleep();
       }
-      if (wanted) wake();
-      else sleep();
+      // At every press, for as long as the page is there: a browser may refuse to go on with the sound without one, as
+      // when the game begins long after the last press, or after a call has interrupted it.
+      if (wanted && page.context.state !== 'running') wake();
     } catch (error) {
       console.warn('No sound:', error);
       page = null;
+      for (const type of PRESSES) window.removeEventListener(type, press, true);
     }
-    // Safari may need more than one.
-    if (page === null || page.context.state === 'running' || !wanted) for (const type of PRESSES) window.removeEventListener(type, press, true);
   };
   for (const type of PRESSES) window.addEventListener(type, press, { capture: true, passive: true });
 }

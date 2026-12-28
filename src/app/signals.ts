@@ -31,6 +31,8 @@ export class Signals {
   private world: WorldView | null = null;
   private readonly marks: ({ room: number; at: Vec; until: number } | null)[] = [null, null];
   private readonly emotes: ({ kind: Emote; until: number } | null)[] = [null, null];
+  /** How many emotes each has made. */
+  private readonly made: [number, number] = [0, 0];
   /** The tick on which GO falls. */
   private go: number | null = null;
   private readonly bubbles: Bubbles;
@@ -79,6 +81,7 @@ export class Signals {
       marks: this.marks.flatMap((m, who) => (m && tick < m.until && m.room === shown.room ? [{ who: who as 0 | 1, ...m.at }] : [])),
       count: this.countAt(tick),
       emotes: this.emotes.map((e) => (e && tick < e.until ? e.kind : null)) as Signs['emotes'],
+      made: [...this.made],
       bubble: this.bubbles.see(shown),
       crow: failedAt !== null && fails - (failedAt <= certain ? 0 : 1) >= FAILS,
     };
@@ -90,12 +93,14 @@ export class Signals {
       const { room, x, y } = signal.at;
       this.marks[who] = { room, at: { x, y }, until: tick + POINT_TICKS };
     } else if (signal.kind === 'count') {
-      if (signal.at > tick + COUNT_TICKS + APART_TICKS) return;
+      // One that is over, or too far ahead to be meant.
+      if (signal.at <= tick || signal.at > tick + COUNT_TICKS + APART_TICKS) return;
       // If both have pressed at the same time, the earlier one counts, for both.
       const isOn = this.go !== null && this.go > tick;
       this.go = isOn ? Math.min(this.go!, signal.at) : signal.at;
     } else {
       this.emotes[who] = { kind: signal.kind, until: tick + EMOTE_TICKS };
+      this.made[who]++;
     }
   }
 

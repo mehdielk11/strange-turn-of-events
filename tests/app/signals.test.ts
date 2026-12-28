@@ -147,6 +147,25 @@ test('an emote is over the hero who made it for 2 seconds', () => {
   expect(now({ tick: 120 }).emotes).toEqual([null, null]);
 });
 
+test('the same emote again, while the first is still there, is another one', () => {
+  const { signals, now } = alone();
+  signals.press('laugh');
+  const { made } = now();
+  signals.press('laugh');
+  signals.take({ kind: 'laugh' });
+  expect(now()).toMatchObject({ emotes: ['laugh', 'laugh'], made: [made[0] + 1, made[1] + 1] });
+});
+
+test('a count of the partner that is over already does not end the own one', () => {
+  const { signals, now } = alone();
+  now({ tick: 1000 });
+  signals.press('count');
+  for (const at of [0, 990, 1000]) {
+    signals.take({ kind: 'count', at });
+    expect(now({ tick: 1000 }).count).toBe('3');
+  }
+});
+
 test('what was said before the game began anew is over', () => {
   const { signals, now } = alone();
   now({ tick: 5000 });
@@ -206,4 +225,16 @@ test('bubbles come once in a visit, one after the other, and the one of a place 
   expect(all).toEqual(['Where are we?', 'In a hall.', 'A flag!', undefined]);
   // They come again.
   expect(at(1501, 1, 1)).toEqual({ who: 0, words: 'Where are we?' });
+});
+
+test('when the game begins anew in the same room, its bubbles do too, and none stays from before', () => {
+  const words = { hello: 'Where are we?', look: 'A flag!' };
+  const room = hall({ bubbles: [{ who: 0, words: 'hello', when: 'start' }, { who: 0, words: 'look', when: { inside: block(5, 7, 0, 2) } }] });
+  const { now, world } = alone([room], words);
+  const [wren, bodkin] = world.view().heroes;
+  const there: Partial<WorldView> = { heroes: [{ ...wren, pos: { x: 6, y: 0.5 } }, bodkin] };
+  expect(now({ tick: 4000, since: 4000 }).bubble).toBeNull();
+  expect(now({ tick: 5000, since: 5000, ...there }).bubble?.words).toBe('A flag!');
+  expect(now({ tick: 3, since: 3 }).bubble?.words).toBe('Where are we?');
+  expect(now({ tick: 300, since: 300 }).bubble).toBeNull();
 });
