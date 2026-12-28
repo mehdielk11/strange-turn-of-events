@@ -1,4 +1,4 @@
-import { makeSounds } from '../audio/effects';
+import { loadSounds } from '../audio/effects';
 import { Sound } from '../audio/sound';
 import type { Link } from '../net/link';
 import { Session } from '../net/session';
@@ -26,9 +26,9 @@ const MAX_FRAME = 0.1;
 
 let physics: Promise<void> | undefined;
 
-/** Loads the physics and has the browser compile it, and makes the sounds meanwhile. Call it early, so that a game can begin at once. */
+/** Loads the physics and has the browser compile it, and fetches the sounds meanwhile. Call it early, so that a game can begin at once. */
 export function loadPhysics(): Promise<void> {
-  if (!physics) void makeSounds();
+  if (!physics) void loadSounds();
   return (physics ??= initSim().then(warmUp));
 }
 

@@ -22,7 +22,7 @@ export const start = {
 
 export const settings = {
   title: 'Settings',
-  music: 'Music',
+  music: 'Wind and music',
   effects: 'Sounds',
   muted: 'No sound at all',
   mutedAbout: 'The M key does the same while you play.',

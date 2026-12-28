@@ -15,7 +15,7 @@ vi.mock('pixi.js', async (original) => ({
 vi.mock('../../src/render/heroParts', () => ({ loadKits: vi.fn(async () => ({ wren: {}, bodkin: {} })), artUrl: String }));
 
 // These take seconds, and are not what this is about.
-vi.mock('../../src/audio/effects', async (original) => ({ ...(await original<typeof import('../../src/audio/effects')>()), makeSounds: async () => {} }));
+vi.mock('../../src/audio/effects', async (original) => ({ ...(await original<typeof import('../../src/audio/effects')>()), loadSounds: async () => {} }));
 vi.mock('../../src/app/warmUp', () => ({ warmUp: () => {} }));
 
 /** All parts of the program and the physics are there, so that only the picture is waited for. */

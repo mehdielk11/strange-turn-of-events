@@ -5,14 +5,12 @@ import type { Session } from '../net/session';
 import type { Scene } from '../render/scene';
 import type { Signs } from '../render/signalsArt';
 import { pathLength } from '../sim/chainPath';
-import type { Vec } from '../sim/math';
 import { BROKEN } from '../sim/props';
-import { distanceTo, type Room } from '../sim/room';
+import type { Room } from '../sim/room';
 import { CHAIN_LENGTH, DT } from '../sim/tuning';
-import type { HeroView, WorldView } from '../sim/world';
+import type { WorldView } from '../sim/world';
 import { clipOf, kindsOf, type SoundName } from './effects';
 import { listenForPress, pageEngine, setWanted, type Engine, type Voice } from './engine';
-import { Music, type Mood } from './music';
 
 const BOTH = [0, 1] as const;
 /** Of the way to one side of the screen, how much of it is heard. */
@@ -34,8 +32,9 @@ const STIRS = 0.35;
 const PULLS_FROM = 0.86;
 /** How long nobody may be there before it gets quiet, in seconds. Shorter gaps happen on any line. */
 const WAITING = 0.5;
-/** Metres from the exit from which it is near. */
-const NEAR_EXIT = 5;
+/** How much of the wind there always is, and the speed of a hero, in m/s, at which it is at its loudest. */
+const WIND = 0.4;
+const WIND_AT = 13;
 /** Seconds between two ticks for the bell. */
 const PUSH_GAP = 0.3;
 
@@ -44,7 +43,10 @@ class Loop {
   private voice: Voice | null = null;
   private silent = 0;
 
-  constructor(private readonly name: SoundName) {}
+  constructor(
+    private readonly name: SoundName,
+    private readonly bus: 'effects' | 'music' = 'effects',
+  ) {}
 
   /** Call every frame. */
   set(engine: Engine, gain: number, rate: number, pan: number, dt: number): void {
@@ -52,7 +54,7 @@ class Loop {
     // It had to make room for another sound.
     if (this.voice?.isCut) this.voice = null;
     if (!this.voice) {
-      if (this.silent === 0) this.voice = engine.play(clipOf(this.name), { gain, rate, pan, rank: NOW });
+      if (this.silent === 0) this.voice = engine.play(clipOf(this.name), { bus: this.bus, gain, rate, pan, rank: NOW });
     } else if (this.silent > 0.6) {
       this.end(engine);
     } else {
@@ -74,9 +76,9 @@ export class Sound {
   private readonly rooms: readonly Room[];
   private readonly listening = new AbortController();
   private readonly engineNow: () => Engine | null;
-  private music: Music | null = null;
   private readonly pull = new Loop('pull');
   private readonly hum = new Loop('hum');
+  private readonly wind = new Loop('wind', 'music');
   private broken = false;
   private stopped = false;
   private quiet = false;
@@ -141,10 +143,10 @@ export class Sound {
       const [wren] = view.heroes;
       this.hum.set(engine, wren.glowing ? 0.5 : 0, 1, this.panOf(wren.pos.x), dt);
       this.crackle(view);
-      this.music ??= new Music(engine);
-      // The melody is upside down for as long as the tower is, for both: also for who comes in only then.
-      this.music.upsideDown = this.rooms[session.confirmed.room].turns !== undefined;
-      this.music.frame(this.moodOf(view), dt);
+      // It rushes past the ears of who falls or flies.
+      const me = view.heroes[this.player];
+      const rush = me.grounded ? 0 : Math.min(1, Math.hypot(me.vel.x, me.vel.y) / WIND_AT);
+      this.wind.set(engine, WIND + (1 - WIND) * rush ** 2, 1 + 0.25 * rush, 0, dt);
     });
   }
 
@@ -281,20 +283,11 @@ export class Sound {
     });
   }
 
-  private moodOf({ heroes, taut, chained, room, finished }: WorldView): Mood {
-    const { exit } = this.rooms[room];
-    const hangs = ({ grounded }: HeroView): boolean => !grounded;
-    return {
-      tight: chained && taut,
-      hang: chained && heroes.every(hangs) && (taut || heroes.some((h) => h.grabbing)),
-      exit: !finished && heroes.every(({ pos }) => distanceTo(exit, pos as Vec) < NEAR_EXIT),
-    };
-  }
-
   /** The loops are not heard now, and need not run. */
   private hush(engine: Engine): void {
     this.pull.end(engine);
     this.hum.end(engine);
+    this.wind.end(engine);
   }
 
   private panOf(x: number): number {

@@ -29,7 +29,8 @@ const peakOf = (page: Page, events: GameEvent[], seconds = 5): Promise<{ db: num
   page.evaluate(
     async ([events, seconds]) => {
       const load = (path: string) => import(/* @vite-ignore */ path);
-      const [{ Engine }, { Sound }, { loadSettings }] = [await load('/src/audio/engine.ts'), await load('/src/audio/sound.ts'), await load('/src/app/settings.ts')];
+      const [{ Engine }, { Sound }, { loadSettings }, { loadSounds }] = [await load('/src/audio/engine.ts'), await load('/src/audio/sound.ts'), await load('/src/app/settings.ts'), await load('/src/audio/effects.ts')];
+      await loadSounds();
       const context = new OfflineAudioContext(2, 44100 * seconds, 44100);
       const engine = new Engine(context);
       engine.setVolumes(loadSettings());
@@ -84,7 +85,7 @@ const setVolumes = (page: Page, volumes: { music?: number; effects?: number }): 
 test('every event makes a sound between -40 and -6 dBFS peak, and nothing clips with 24 at once', async ({ page }) => {
   await page.goto('/');
   for (const event of EVENTS) {
-    const { db, ends } = await peakOf(page, [event], 6);
+    const { db, ends } = await peakOf(page, [event], 11);
     const name = JSON.stringify(event);
     expect(db, name).toBeGreaterThan(-40);
     expect(db, name).toBeLessThan(-6);
@@ -95,6 +96,26 @@ test('every event makes a sound between -40 and -6 dBFS peak, and nothing clips 
   const heavy: GameEvent[] = [{ t: 'chainTight', strength: 1 }, { t: 'land', who: 1, at, strength: 1 }, { t: 'topple' }];
   const { db } = await peakOf(page, Array.from({ length: 4 }, () => [...loudest, ...heavy]).flat());
   expect(db).toBeLessThan(-0.1);
+});
+
+test('the recording is cut where one sound ends and the next begins', async ({ page }) => {
+  await page.goto('/');
+  const cuts = await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const [{ SOUNDS }, { default: url }] = [await load('/src/audio/effects.ts'), await load('/src/audio/sounds.ogg?url')];
+    const all = (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch(url)).arrayBuffer())).getChannelData(0);
+    const loudest = (from: number, to: number): number => all.slice(Math.round(from * 44100), Math.round(to * 44100)).reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+    return Object.entries(SOUNDS as Record<string, { loop?: boolean; at: [number, number][] }>).flatMap(([name, { loop, at }]) =>
+      at.map(([from, seconds], kind) => ({ name: `${name} ${kind}`, loop: loop ?? false, before: loudest(from - 0.03, from - 0.005), inside: loudest(from, from + seconds), after: loudest(from + seconds + 0.01, from + seconds + 0.035) })),
+    );
+  });
+  expect(cuts.length).toBeGreaterThan(60);
+  for (const { name, loop, before, inside, after } of cuts) {
+    expect(inside, name).toBeGreaterThan(0.6);
+    if (loop) continue;
+    expect(before, name).toBeLessThan(0.03);
+    expect(after, name).toBeLessThan(0.03);
+  }
 });
 
 test('no sound before the first press, no console errors, sound after it', async ({ context }) => {

@@ -1,6 +1,5 @@
 import { followSettings } from '../app/settings';
-import { secondsOf, type Clip } from './effects';
-import { chances, RATE } from './synth';
+import { RATE, secondsOf, type Clip } from './effects';
 
 /** Most sounds at once, those of the music included. */
 export const MOST_VOICES = 24;
@@ -150,9 +149,9 @@ export class Engine {
     else gain.setTargetAtTime(to, this.now, TURN);
   }
 
-  /** Null if it cannot be heard, or if there are too many that matter more. */
-  play(clip: Clip, { bus = 'effects', gain = 1, rate = 1, pan = 0, at = this.now, rank = 1 }: Play = {}): Voice | null {
-    if (this.isSilent || this.volumes[bus] === 0) return null;
+  /** Null if it cannot be heard, if there is no such clip yet, or if there are too many that matter more. */
+  play(clip: Clip | null, { bus = 'effects', gain = 1, rate = 1, pan = 0, at = this.now, rank = 1 }: Play = {}): Voice | null {
+    if (!clip || this.isSilent || this.volumes[bus] === 0) return null;
     if (this.playing >= MOST_VOICES && !this.makeRoom(rank)) return null;
     const { context } = this;
     const source = new AudioBufferSourceNode(context, { buffer: this.bufferOf(clip), loop: clip.loop, playbackRate: rate });
@@ -213,7 +212,7 @@ export class Engine {
     return buffer;
   }
 
-  /** What is left of a clap in a tower of stone: noise that dies away, duller and duller, and other on each side. */
+  /** How a tower of stone answers: what is played in it comes back a thousandfold, duller and duller, and other on each side. */
   private tower(): AudioBuffer {
     const { sampleRate } = this.context;
     const length = Math.round(ECHO_SECONDS * sampleRate);
@@ -242,6 +241,17 @@ function rounding(): Float32Array<ArrayBuffer> {
     const over = Math.abs(x) - KNEE;
     return over <= 0 ? x : Math.sign(x) * (KNEE + (LOUDEST - KNEE) * Math.tanh(over / (LOUDEST - KNEE)));
   });
+}
+
+/** The same numbers from 0 to 1 every time, for the same seed. */
+function chances(seed: number): () => number {
+  let a = Math.imul(seed + 1, 0x6d2b79f5);
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
 }
 
 /** What browsers take for a sign that somebody is there. Before that they let no page make a sound. */
