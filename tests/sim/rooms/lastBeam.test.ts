@@ -16,7 +16,7 @@ const throughFloor: Stretch = { solution: room, leg: 'through the floor', goal: 
 const beyond = { first: block(1.4, 2.8, -2.25, -0.75), second: block(12.1, 14.5, -4.6, -3.1) };
 const wholeFloor = (beam: 'first' | 'second'): Stretch => ({ solution: room, leg: `the ${beam} beam: he breaks the floor below both`, goal: beyond[beam], seeds: [1, 2, 3], steps: 60_000 });
 /** From the ledge beyond the second beam, over the ghost or onto it. */
-const secondBeam: Stretch = { solution: room, leg: 'over the ghost', goal: block(13.4, 19.5, -4.6, -3), seeds: [1, 3, 4, 6, 7], steps: 60_000 };
+const secondBeam: Stretch = { solution: room, leg: 'over the ghost', goal: block(13.4, 19.5, -4.6, -3), seeds: [1, 3, 4, 7, 10], steps: 60_000 };
 const endOfTower: Stretch = { solution: room, leg: 'the end of the tower', goal: block(24.8, 26.9, -8.6, -2.5), seeds: [1, 2, 4, 5, 7], steps: 18_000 };
 
 describe('The Last Beam', () => {

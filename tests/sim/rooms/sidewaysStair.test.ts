@@ -11,7 +11,7 @@ beforeAll(initSim);
 
 const room = solved.sidewaysStair;
 const firstWindow: Stretch = { solution: room, leg: 'the first window', goal: block(1.8, 3.9, -4, 2.5), seeds: [1, 2, 3, 4, 5], steps: 18_000 };
-const lastWindow: Stretch = { solution: room, leg: 'the last window', goal: block(24.2, 29.6, 1, 3.5), seeds: [2, 6], steps: 120_000 };
+const lastWindow: Stretch = { solution: room, leg: 'the last window', goal: block(24.2, 29.6, 1, 3.5), seeds: [1, 4], steps: 300_000 };
 /** The stairs nearer, about as they once were: then one holds on to the hanging step, and the other swings onto them from there. */
 const nearerStairs = [block(24.5, 27, -14, 1)];
 

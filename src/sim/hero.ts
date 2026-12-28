@@ -34,6 +34,10 @@ export type HeroState = {
   grabWait: number;
   /** The hands catch only up to this height: that of the last hold, until the hero has stood or was helped up. */
   grabLimit: number;
+  /** Which way this hero hopped onto an edge, until that key is let go on top of it. 0 if not. */
+  onto: number;
+  /** Steps for which the feet have stopped there. */
+  ontoTicks: number;
   /** In the air since hanging on a taut chain, so nothing brakes the hero until landing. */
   flung: boolean;
   /** Steps for which this hero has climbed the chain or up onto a ledge, counted round over a pull of either hand; 0 if not. */
@@ -66,6 +70,8 @@ export const newHeroState = (): HeroState => ({
   wallSide: 0,
   grabWait: 0,
   grabLimit: ANY_HEIGHT,
+  onto: 0,
+  ontoTicks: 0,
   flung: false,
   climbTicks: 0,
   steer: 0,
@@ -147,7 +153,10 @@ export function useHands(hero: HeroState, buttons: Buttons, at: Vec, grounded: b
  */
 export type Footing = { speed: number; spare: number };
 
-/** Runs, swings, jumps and falls: changes `v`. `reach` is how far to the right the chain leads, to the partner or a bend. */
+/**
+ * Runs, swings, jumps and falls: changes `v`. `reach` is how far to the right the chain leads, to the partner or a bend.
+ * `edge` is on which side an edge is that the hero hangs from by the chain, within reach of the hands; 0 if there is none.
+ */
 export function move(
   hero: HeroState,
   buttons: Buttons,
@@ -155,6 +164,7 @@ export function move(
   grounded: boolean,
   taut: boolean,
   reach: number,
+  edge: number,
 ): Footing | null {
   const direction = steering(buttons);
   const wanted = direction * (hero.heavy ? T.HEAVY_RUN_SPEED : T.RUN_SPEED);
@@ -193,19 +203,21 @@ export function move(
   hero.airTicks = grounded ? 0 : Math.min(hero.airTicks + 1, T.COYOTE_TICKS + 1);
   if (pressesJump(hero, buttons) && !still && !hero.heavy) {
     if (hero.airTicks <= T.COYOTE_TICKS) jump(hero, v);
+    else if (edge !== 0) hopOnto(hero, buttons, v, edge);
     else if (hero.hopTicks > 0) hopOff(hero, buttons, v);
   }
   v.y -= T.GRAVITY * T.DT;
   return footing;
 }
 
-/** What a hero does who has hold of a wall: hang there, slide down once the grip is gone, or jump off. Changes `v`. */
-export function hangOn(hero: HeroState, buttons: Buttons, v: Vec, grounded: boolean, wall: Wall): void {
+/** What a hero does who has hold of a wall: hang there, slide down once the grip is gone, or jump off. Changes `v`. `edge` as for `move`. */
+export function hangOn(hero: HeroState, buttons: Buttons, v: Vec, grounded: boolean, wall: Wall, edge: number): void {
   hero.flung = false;
   hero.slide = 0;
   hero.airTicks = grounded ? 0 : T.COYOTE_TICKS + 1;
   if (pressesJump(hero, buttons)) {
     if (grounded) jump(hero, v);
+    else if (edge !== 0) hopOnto(hero, buttons, v, edge);
     else hopOff(hero, buttons, v);
     hero.grabbing = false;
     hero.grabWait = T.GRAB_WAIT_TICKS;
@@ -219,6 +231,7 @@ export function hangOn(hero: HeroState, buttons: Buttons, v: Vec, grounded: bool
 function jump(hero: HeroState, v: Vec): void {
   v.y = T.JUMP_SPEED;
   hero.jumpBuffer = 0;
+  hero.onto = 0;
   hero.sinceJump = 0;
   hero.airTicks = T.COYOTE_TICKS + 1;
 }
@@ -234,6 +247,40 @@ function hopOff(hero: HeroState, buttons: Buttons, v: Vec): void {
   hero.grabWait = T.GRAB_WAIT_TICKS;
   hero.grip = Math.max(0, hero.grip - T.HOP_GRIP_TICKS);
   hero.flung = true;
+}
+
+/** Up from an edge that the hands reach. The chain holds the hero there, so it takes no grip, and nobody means to go away from it. */
+function hopOnto(hero: HeroState, buttons: Buttons, v: Vec, edge: number): void {
+  const { grip } = hero;
+  hero.wallSide = edge;
+  hopOff(hero, steering(buttons) === 0 ? buttons | (edge < 0 ? Btn.Left : Btn.Right) : buttons, v);
+  hero.grip = grip;
+  hero.onto = edge;
+  hero.ontoTicks = 0;
+  v.y = T.EDGE_HOP_SPEED;
+}
+
+/**
+ * The buttons that count for a hero who has just hopped onto an edge and landed. First comes a step onto it, unless the hero
+ * turns back. Then whoever still holds the same key stops for a moment on top of a thin wall, where that would lead right down the
+ * other side. `hasFloor` tells whether there is floor so far beside the hero's middle. Changes `v`.
+ */
+export function stepOnto(hero: HeroState, buttons: Buttons, v: Vec, hasFloor: (dx: number) => boolean): Buttons {
+  const { onto } = hero;
+  if (onto === 0) return buttons;
+  const direction = steering(buttons);
+  const others = buttons & ~(Btn.Left | Btn.Right);
+  if (!hasFloor(0) && direction !== -onto) {
+    v.x = onto * T.LEDGE_STEP_SPEED;
+    return others | (onto < 0 ? Btn.Left : Btn.Right);
+  }
+  if (direction !== onto || hasFloor(onto * T.EDGE_WIDE) || hero.ontoTicks === T.EDGE_STOP_TICKS) hero.onto = 0;
+  else if (!hasFloor(onto * T.EDGE_STOP)) {
+    hero.ontoTicks++;
+    v.x = 0;
+    return others;
+  }
+  return buttons;
 }
 
 /** Whether a jump was pressed just now, or a moment ago and is still waiting for its chance. */

@@ -195,6 +195,8 @@ export const game = {
 export const bubbles: Readonly<Record<string, string>> = {
   liftOver: 'Who hangs people over walls like washing?',
   liftDown: 'I have been told I’m a heavy conversation partner.',
+  liftEdge: 'The edge! One hop, if he stays down there.',
+  liftClimb: 'I have you! Step off and climb.',
   liftLight: 'Again? This tower has no manners.',
   liftUp: 'Next time I shall ask for the stairs.',
   bellSign: 'The sign says “Do not swing”. In capitals.',

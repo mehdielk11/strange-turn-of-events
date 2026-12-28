@@ -72,6 +72,8 @@ Each with the reason and what it costs if it was wrong.
 - Ruling: brace blocks narrowed 1.5 -> 1.3 m (review minor 2). Then: stage review of look+sound+menus+rooms 5-9, publishing docs (polish Task 5), final review.
 - Ruling: judge the growth over one game (< 8 MB) - costs: a slow leak under 3 MB/min would pass; the three-game run is the evidence.
 - Ruling: tired hands in the Bell Lift stay as they are (letting go is enough; Bodkin jumps to let her down) - playtest question - cost if wrong: a pair holds Reset there.
+  **Overturned 28 December:** the first player got stuck there. Who hangs by the chain just below an edge now hops onto it with a jump, however tired,
+  and does not run down the other side of a thin wall. Wren says what comes next.
 - Ruling: Sideways Stair stairs 1.4 m further right, ghost ledge 2.5 m.
 - Ruling: grip does not rest while hanging on the chain (minor 4) - it would reopen climbing bare walls - playtest question.
 - Ruling: Last Beam and the second Bell Lift - the hoist is the meant way, but a daring Bodkin can drop past the edge, catch it and hop up; Heavy is needed at both beams, Glow after them, and both heroes to leave the tower (searched) - the brief's "hoist needed" is met only at the first Bell Lift wall - cost if wrong: a skilled pair skips the finale's nicest teamwork; watch for it in playtests.

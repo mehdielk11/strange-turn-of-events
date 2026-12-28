@@ -98,6 +98,14 @@ export const SLIP_SPEED = 1.2;
 /** Hopping off: upwards, which is good for 0.6 m, and away from the wall. */
 export const HOP_SPEED = 5.5;
 export const HOP_AWAY_SPEED = 3.5;
+/** Up from an edge that the hands reach while the chain holds the hero there: enough to get onto it, also with the partner's weight. */
+export const EDGE_HOP_SPEED = 6.75;
+/** On top of a thin wall the feet then stop where there is no floor this far ahead of the middle, */
+export const EDGE_STOP = 0.2;
+/** and for this many steps, as long as the same key is held. */
+export const EDGE_STOP_TICKS = 60;
+/** With floor this far ahead it is no thin wall. */
+export const EDGE_WIDE = 1;
 /** Steps of grip that a hop costs. */
 export const HOP_GRIP_TICKS = 30;
 /** Steps after a jump off a wall in which the hands do not catch. */

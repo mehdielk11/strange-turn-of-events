@@ -16,6 +16,7 @@ import {
   pullAlong,
   pushes,
   slowToStopWithin,
+  stepOnto,
   takeStance,
   tugs,
   useHands,
@@ -767,8 +768,10 @@ export class SimWorld {
     }
 
     const footings = ([0, 1] as const).map((i) => {
-      if (!heroes[i].grabbing) return move(heroes[i], buttons[i], v[i], grounded[i], taut, toward[i].x - at[i].x);
-      hangOn(heroes[i], buttons[i], v[i], grounded[i], walls[i]!);
+      const edge = this.edgeInReach(i, now);
+      const pressed = grounded[i] ? stepOnto(heroes[i], buttons[i], v[i], (dx) => this.hasFloor(this.body(i), dx)) : buttons[i];
+      if (!heroes[i].grabbing) return move(heroes[i], pressed, v[i], grounded[i], taut, toward[i].x - at[i].x, edge);
+      hangOn(heroes[i], buttons[i], v[i], grounded[i], walls[i]!, edge);
       return null;
     });
 
@@ -784,6 +787,21 @@ export class SimWorld {
       this.body(i).setLinvel(v[i], true);
       if (holds(heroes[i])) heroes[i].grip--;
     }
+  }
+
+  /** On which side hero `i` hangs just below an edge that the chain runs over: -1, 1, or 0 if there is no such edge. */
+  private edgeInReach(i: 0 | 1, { at, grounded, taut, toward }: Moment): number {
+    if (grounded[i] || !taut || this.state.bends.length === 0) return 0;
+    const { x, y } = at[i];
+    for (const b of this.boxes()) {
+      const top = b.y + b.hh;
+      if (y > top || y < top - T.LEDGE_HANG || toward[i].y < top) continue;
+      for (const side of [-1, 1] as const) {
+        const gap = (x - b.x) * side - b.hw - T.HERO_RADIUS;
+        if (gap > -2 * T.TOUCH && gap < T.GRAB_REACH && this.leadsOver(b, side, toward[i])) return -side;
+      }
+    }
+    return 0;
   }
 
   private look(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): Moment {

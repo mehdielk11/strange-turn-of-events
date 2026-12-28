@@ -53,6 +53,10 @@ export const bellLift: Room = {
   bubbles: [
     { who: 0, words: 'liftOver', when: 'start' },
     { who: 1, words: 'liftDown', when: { inside: box(-3.2, -0.3, -4, -0.6) } },
+    // She hangs below the edge, where only a hop is missing.
+    { who: 0, words: 'liftEdge', when: { inside: box(0.3, 1.4, 1.9, 2.6) } },
+    // He still stands on his ledge, with the chain too loose to climb.
+    { who: 0, words: 'liftClimb', when: { inside: box(-0.6, 0.6, 2.5, 3.6) } },
     { who: 0, words: 'liftLight', when: { inside: box(6.9, 14.1, 0.3, 1.5) } },
     // On her side, and too far from the wall to be a weight for her.
     { who: 1, words: 'liftWrongSide', when: { inside: box(10.6, 14.1, 0.3, 1.5) } },
