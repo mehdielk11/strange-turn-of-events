@@ -20,7 +20,7 @@ export const DEFAULT_KEYS: KeySets = {
     grab: ['KeyC', 'ShiftLeft', 'ShiftRight'],
     skill: ['KeyF'],
   },
-  wren: { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW'], brace: ['KeyS'], tug: ['KeyE'], grab: ['KeyQ'], skill: ['KeyF'] },
+  wren: { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW', 'Space'], brace: ['KeyS'], tug: ['KeyE'], grab: ['KeyQ'], skill: ['KeyF'] },
   // Not Ctrl: with Wren's W it would close the tab. Nor the right Shift: Windows takes offence when that is held for long.
   bodkin: { left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ArrowUp'], brace: ['ArrowDown'], tug: ['Period'], grab: ['Comma'], skill: ['Slash'] },
 };

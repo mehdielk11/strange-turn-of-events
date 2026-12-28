@@ -78,7 +78,7 @@ window in front. How far the two of you have come is kept apart from what you pl
 | | Wren | Bodkin |
 |---|---|---|
 | Move | `A` `D` | `←` `→` |
-| Jump | `W` | `↑` |
+| Jump | `Space` or `W` | `↑` |
 | Brace | `S` | `↓` |
 | Tug or climb | `E` | `.` |
 | Hold on to a wall | `Q` | `,` |
@@ -146,7 +146,7 @@ It does not matter which of the two windows is in front:
 | | Wren (player 1) | Bodkin (player 2) |
 |---|---|---|
 | Move | `A` `D` | `←` `→` |
-| Jump | `W` | `↑` |
+| Jump | `Space` or `W` | `↑` |
 | Brace | `S` | `↓` |
 | Tug or climb | `E` | `.` |
 | Hold on to a wall | `Q` | `,` |

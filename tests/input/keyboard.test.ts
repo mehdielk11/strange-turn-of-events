@@ -224,3 +224,16 @@ test('while it is turned off no key is heard, and the browser has them all', () 
   send('keydown', 'KeyD');
   expect(read()).toEqual([Btn.Right, Btn.Right]);
 });
+
+test('on one keyboard Space jumps for Wren, also while a key to move is held', () => {
+  const { keyboard, send } = setUp();
+  for (const [code, way] of [['KeyA', Btn.Left], ['KeyD', Btn.Right]] as const) {
+    send('keydown', code);
+    keyboard.read(0);
+    send('keydown', 'Space');
+    expect([keyboard.read(0), keyboard.read(1)], code).toEqual([way | Btn.Jump, 0]);
+    send('keyup', 'Space');
+    expect(keyboard.read(0), code).toBe(way);
+    send('keyup', code);
+  }
+});

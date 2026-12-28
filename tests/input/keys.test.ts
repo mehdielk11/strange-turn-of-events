@@ -13,7 +13,7 @@ test('two actions cannot share a key, nor can two players at one keyboard', () =
   expect(changeKey(DEFAULT_KEYS, 'own', 'tug', 'ArrowUp')).toEqual({ why: 'taken', by: 'own', action: 'jump' });
   expect(changeKey(DEFAULT_KEYS, 'wren', 'tug', 'ArrowUp')).toEqual({ why: 'taken', by: 'bodkin', action: 'jump' });
   // Alone and together are never at the same time.
-  expect(changed(DEFAULT_KEYS, 'wren', 'tug', 'Space').wren.tug).toEqual(['Space']);
+  expect(changed(DEFAULT_KEYS, 'wren', 'tug', 'KeyC').wren.tug).toEqual(['KeyC']);
   // The same key again changes nothing.
   expect(changed(DEFAULT_KEYS, 'wren', 'tug', 'KeyE')).toEqual(DEFAULT_KEYS);
 });
