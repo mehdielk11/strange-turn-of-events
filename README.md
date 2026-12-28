@@ -165,7 +165,7 @@ what to check afterwards. [docs/playtest.md](docs/playtest.md) says how to watch
 
 ```
 npm test             rules, connection and drawing, without a browser (one to two and a half minutes)
-npm run test:rooms   all searches for dead ends and short cuts in the rooms (about two minutes); run it after changing a room
+npm run test:rooms   all searches for dead ends and short cuts in the rooms (three to four minutes); run it after changing a room
 npm run e2e          checks in real Chrome (about four minutes)
 npm run e2e:speed    speed in real Chrome (under a minute)
 ```
