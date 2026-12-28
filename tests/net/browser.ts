@@ -180,7 +180,8 @@ export class FakeSocket extends EventTarget {
 
   /** The server, or a break in the line, ends it. */
   end(code: number): void {
-    this.world.gone(this, code === CLOSE.left ? 1006 : code);
+    // The seat of a player who is asked to come back with another socket is kept as if nothing had happened.
+    if (code !== CLOSE.renew) this.world.gone(this, code === CLOSE.left ? 1006 : code);
     this.later(() => this.closed(code));
   }
 

@@ -1,8 +1,8 @@
 # Where the game stands
 
-28 December 2026: the first chapter is complete and reviewed, on the branch `2026-12-26-chapter-one`. It has not been published,
+28 December 2026: the first chapter is complete and reviewed, merged into `main` and on GitHub. It has not been published,
 and no two people have played it yet.
-How to start and play it: `README.md`. Publishing: `docs/publishing.md`. Watching a first pair: `docs/playtest.md`.
+How to start and play it: `README.md`. Publishing: `docs/vercel.md`, or `docs/publishing.md` for Cloudflare. Watching a first pair: `docs/playtest.md`.
 Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
 ## What there is
@@ -15,17 +15,18 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 - Climbing hand over hand: the hand that holds stays on its link, the feet work on the wall, the slack hangs below. At the top the
   hands take the edge, pull, press, and a knee goes over. Hands that catch a wall in a fall slide to a stop.
 - Painted backdrops, human-shaped heroes, sounds and music made by the program itself, no voices.
+- A room server for Cloudflare and one for Vercel, by the same rules (`server/seats.ts`) and the same tests (`tests/server/routes.ts`).
 - Title, menus, settings, changeable keys, gamepads, an ending with the pair's own tale.
 
 ## Next
 
 1. **Two people play it** (`docs/playtest.md`). No check can say whether it is fun, or 15 to 25 minutes long.
 2. Somebody listens to the sounds and the music. They were only measured.
-3. Publish it from your own Cloudflare account, then go through "After publishing" in `docs/publishing.md`.
+3. Publish it on Vercel (`docs/vercel.md`), then go through "After publishing" in `docs/publishing.md`.
 
 ## Never tried
 
-Two real computers, the real internet, a relay, Cloudflare; Apple computers, other browsers than Chrome, screens faster than 60 Hz,
+Two real computers, the real internet, a relay, Vercel, Cloudflare; Apple computers, other browsers than Chrome, screens faster than 60 Hz,
 a real gamepad.
 
 ## Known faults and gaps
@@ -35,8 +36,8 @@ a real gamepad.
   the hoist is skipped. Heavy is still needed at both beams.
 - One of the broad windows in The Sideways Stair can be crossed without Glow.
 - `e2e/rtc.spec.ts`, "largest world", failed once on a busy computer and passed all twelve repeats.
-- `e2e/lobby.spec.ts`, "hiding a tab", failed once beside the other checks (Bodkin had gone 0.96 m on, not less than 0.5) and passed
-  three repeats. Why is not known.
+- `e2e/lobby.spec.ts`, "hiding a tab", fails now and then beside other checks, mostly as Chrome does not say within 5 s that the
+  tab is hidden, and passes alone (`npx playwright test lobby -g "hiding a tab" --workers=1`), on both servers. Why is not known.
 - Speech bubbles hop about more than they should in windows of about 640 x 380.
 - From the design, not built: the heroes don't complain as they fall. That would need the voices that were taken out.
 
@@ -140,7 +141,7 @@ Each with the reason and what it costs if it was wrong.
 - Ruling: Task 2 - Minor 6 (idle socket reopened) stays: join is sent at once, the note in Task 1's report was mine to loosen - none
 - Ruling: Task 2 - a deliberately hostile partner can still freeze the other's page with a doctored world (Rapier never returns) - players are friends by link, the harm is one frozen tab, the cure (simulation in a worker or plain-number repairs) is a large change - someone who shares a link with a hostile stranger may have to close the tab. Report to the user
 - Ruling: Task 3 starts while Task 2's fix round is being re-checked - a late finding is fixed on top - possible small rework
-- Ruling: Task 3's review and the milestone's whole-branch review (bf365eb..3f67556) run at the same time, one fix wave for both - they look at different things and both are read-only - a fix might be reviewed once instead of twice
+- Ruling: Task 3's review and the milestone's whole-branch review (0daf1ad..23c7b33) run at the same time, one fix wave for both - they look at different things and both are read-only - a fix might be reviewed once instead of twice
 - Ruling: each side finds the win by itself, so one could rarely see it alone - goes away with chapter one, where `finished` is part of the shared world - none
 - Ruling: seat token also in localStorage per code, returned only for an offline seat - closing the tab and clicking the link again is the commonest way back; the plan's sessionStorage alone broke the spec's promise - on a shared computer someone else could take the seat within the minute
 - Ruling: the server asks the seated page "are you there" and waits up to 4 s before giving its seat back to a new tab - trusting "offline" alone lost a race in 1 of 3 runs - "Joining..." can last 4 s after a crash

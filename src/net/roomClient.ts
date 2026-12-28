@@ -95,6 +95,8 @@ export class RoomClient {
   private socket: WebSocket | null = null;
   /** Whether the socket has our seat. */
   private online = false;
+  /** What is to be said once another socket has our seat, as the server asked for one; null if it did not. */
+  private renewing: ToServer[] | null = null;
   /** Tries to reach the server since it last worked. */
   private tries = 0;
   private reopening: Timer;
@@ -159,7 +161,8 @@ export class RoomClient {
 
   get state(): RoomState {
     if (this.ending) return { ...this.ending, started: false, online: false, heard: false };
-    const { started, online, link, heard } = this;
+    const { started, link, heard } = this;
+    const online = this.online || this.renewing !== null;
     const { seat, seats } = this.game ?? { seat: this.seat, seats: this.seats };
     const state: RoomState = { phase: this.phase, started, online, heard };
     if (this.otherVersion) state.why = 'version';
@@ -261,17 +264,21 @@ export class RoomClient {
 
   private hear(m: ToClient): void {
     switch (m.t) {
-      case 'joined':
+      case 'joined': {
         this.seat = m.seat;
         this.token = m.token;
         this.keep(m.token);
         this.online = true;
         this.tries = 0;
-        this.heard = this.asked = false;
+        if (!this.renewing) this.heard = this.asked = false;
+        const unsaid = this.renewing ?? [];
+        this.renewing = null;
+        for (const m of unsaid) this.say(m);
         clearInterval(this.beating);
         this.beating = setInterval(() => this.beat(), BEAT_EVERY_MS);
         // The state is told with the room, which follows at once.
         return;
+      }
       case 'room':
         // A game that one of them gave up. Whether the partner is there is to be heard anew.
         if (this.started && !m.started) this.heard = this.asked = false;
@@ -316,7 +323,12 @@ export class RoomClient {
     if (code === CLOSE.replaced) return this.end('failed', 'replaced');
     // A reason to refuse would have come before.
     if (code === CLOSE.misuse || code === CLOSE.refused) return this.end('failed', 'server');
+    const isRenewal = code === CLOSE.renew && this.online;
     this.dropSocket();
+    if (isRenewal) {
+      this.renewing = [];
+      return this.openSocket();
+    }
     const wait = T.RECONNECT_MS[Math.min(this.tries, T.RECONNECT_MS.length - 1)];
     this.tries++;
     this.reopening = setTimeout(() => this.openSocket(), wait);
@@ -327,6 +339,7 @@ export class RoomClient {
     const { socket } = this;
     this.socket = null;
     this.online = false;
+    this.renewing = null;
     clearInterval(this.beating);
     clearTimeout(this.answering);
     this.answering = undefined;
@@ -345,6 +358,7 @@ export class RoomClient {
   }
 
   private say(m: ToServer): void {
+    if (this.renewing && m.t !== 'beat') return void this.renewing.push(m);
     if (!this.online || this.socket?.readyState !== WebSocket.OPEN) return;
     this.socket.send(m.t === 'beat' ? BEAT : JSON.stringify(m));
   }

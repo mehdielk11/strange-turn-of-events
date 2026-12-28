@@ -1,10 +1,10 @@
-import { CODE_LENGTH, CODE_LETTERS, isRoomCode, parseSeatProof } from './protocol';
-import { iceServers, type RelayKeys } from './relay';
-import { openGone } from './room';
-import { networkOf, type Counted } from './visitors';
+import { isRoomCode, parseSeatProof } from './protocol.ts';
+import { iceServers, type RelayKeys } from './relay.ts';
+import { openGone } from './room.ts';
+import { isOwn, networkOf, newCode, type Counted } from './site.ts';
 
-export { Room } from './room';
-export { Visitors } from './visitors';
+export { Room } from './room.ts';
+export { Visitors } from './visitors.ts';
 
 type Env = RelayKeys & { ROOMS: DurableObjectNamespace; VISITORS: DurableObjectNamespace; ASSETS: Fetcher };
 
@@ -35,14 +35,14 @@ async function page(request: Request, env: Env): Promise<Response> {
 
 function openSocket(request: Request, env: Env, code: string): Response | Promise<Response> {
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return refused(426);
-  if (!isOwn(request, request.headers.get('Origin'))) return refused(403);
+  if (!isOwn(new URL(request.url).host, request.headers.get('Origin'))) return refused(403);
   if (!isRoomCode(code)) return openGone();
   // A new request, as the visitor's own holds the visitor's address.
   return env.ROOMS.getByName(code).fetch('https://room/', { headers: { Upgrade: 'websocket' } });
 }
 
 async function createRoom(request: Request, env: Env): Promise<Response> {
-  if (!isOwn(request, request.headers.get('Origin'))) return refused(403);
+  if (!isOwn(new URL(request.url).host, request.headers.get('Origin'))) return refused(403);
   // If the counting fails, there is no limit: better than no rooms.
   if (await isTooMuch(request, env, 'rooms').catch(() => false)) return refused(429);
   for (let tries = 0; tries < 5; tries++) {
@@ -61,28 +61,11 @@ async function isTooMuch(request: Request, env: Env, what: Counted): Promise<boo
 
 /** A relay may cost money, so only a player with a seat gets to use it, and only so often. */
 async function relay(request: Request, env: Env): Promise<Response> {
-  if (!isOwn(request, request.headers.get('Origin'))) return refused(403);
+  if (!isOwn(new URL(request.url).host, request.headers.get('Origin'))) return refused(403);
   // Counted before anything else, so that nobody can try out tokens. Without counting there is no relay.
   if (await isTooMuch(request, env, 'relay').catch(() => true)) return refused(429);
   const seat = parseSeatProof(await request.text());
   if (!seat) return refused(403);
   const { ok } = await env.ROOMS.getByName(seat.code).fetch('https://room/seat', { method: 'POST', body: seat.token });
   return ok ? answer({ iceServers: await iceServers(env) }) : refused(403);
-}
-
-/** Whether an address, as a browser gives it for where a request comes from, is on this site. */
-function isOwn(request: Request, from: string | null): boolean {
-  return from !== null && URL.canParse(from) && new URL(from).host === new URL(request.url).host;
-}
-
-function newCode(): string {
-  // Bytes past the last whole round of the letters would make the first ones more likely.
-  const even = 256 - (256 % CODE_LETTERS.length);
-  let code = '';
-  while (code.length < CODE_LENGTH) {
-    for (const byte of crypto.getRandomValues(new Uint8Array(CODE_LENGTH - code.length))) {
-      if (byte < even) code += CODE_LETTERS[byte % CODE_LETTERS.length];
-    }
-  }
-  return code;
 }

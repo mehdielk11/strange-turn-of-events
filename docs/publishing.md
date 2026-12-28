@@ -1,6 +1,7 @@
-# Putting the game on the internet
+# Putting the game on Cloudflare
 
-Nobody has done this yet, so take these steps as a plan. They publish the game from your own Cloudflare account.
+The other way is [Vercel](vercel.md). Nobody has done either yet, so take these steps as a plan. They publish the game from
+your own Cloudflare account.
 
 1. Make an account at [dash.cloudflare.com](https://dash.cloudflare.com). The free plan should do for two players: see
    "What it may cost" below.

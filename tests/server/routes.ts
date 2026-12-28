@@ -1,13 +1,15 @@
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import { BEAT_EVERY_MS, CLOSE, MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_SECOND, isRoomCode, type Seat } from '../../server/protocol';
-import { RoomServer, type Player } from './helpers';
+import { server, type Player } from './helpers';
 
 const FREE: Seat = { taken: false, online: false, hero: null, ready: false };
 const MINUTE = 60_000;
 
-const server = new RoomServer();
-beforeAll(() => server.start(), 60_000);
-afterAll(() => server.close());
+// What the browser may count on, whichever server it talks to. cloudflare.test.ts and vercel.test.ts run all of this.
+/** Each copy of the server counts the sockets it has. */
+const onOneCopy = test.runIf(server.copies === 1);
+/** What only Cloudflare's rooms do: they are taken out of memory, and they are woken when something is due. */
+const onCloudflare = test.runIf(server.kind === 'cloudflare');
 
 /** Two players in a new room, who both know that they are. */
 async function pair() {
@@ -280,7 +282,7 @@ test('players who fall silent without closing are dropped, their seats freed, an
   expect(await server.stored(code)).toMatchObject({ entries: [], alarm: null });
 });
 
-test('a room forgotten for a day by two silent players lets a newcomer in', async () => {
+onCloudflare('a room forgotten for a day by two silent players lets a newcomer in', async () => {
   const { code } = await pair();
   await server.later(code, 24 * 60 * MINUTE);
   await server.later(code, MINUTE);
@@ -316,7 +318,7 @@ test('only the silent player is dropped; anything said is a sign of life', async
   expect(again.token).not.toBe(tokenB);
 });
 
-test('players whose hearts beat are kept for hours, and the room seldom wakes', async () => {
+onCloudflare('players whose hearts beat are kept for hours, and the room seldom wakes', async () => {
   const { code, a, b } = await pair();
   await settled(a, b);
   const [before, heard] = [await server.stored(code), b.heard.length];
@@ -336,7 +338,7 @@ test('players whose hearts beat are kept for hours, and the room seldom wakes', 
   expect(b.heard.slice(heard).every((m) => m.t === 'beat')).toBe(true);
 }, 20_000);
 
-test('hearts beat without the room in memory', async () => {
+onCloudflare('hearts beat without the room in memory', async () => {
   const { code, a, b } = await pair();
   await server.later(code, 100_000);
   const { messages } = await server.stored(code);
@@ -371,7 +373,7 @@ test('a socket that does not join is closed after 2 minutes, whatever it says', 
   expect(await alone.closed).toBe(CLOSE.idle);
 });
 
-test('at most 20 sockets wait for a seat: a new one closes the oldest, and no player', async () => {
+onOneCopy('at most 20 sockets wait for a seat: a new one closes the oldest, and no player', async () => {
   const code = await server.createRoom();
   const player = await server.join(code);
   await player.next('joined');
@@ -389,7 +391,7 @@ test('at most 20 sockets wait for a seat: a new one closes the oldest, and no pl
   await settled(last, player);
 });
 
-test('a new socket is not the one closed when 20 others were opened in the same millisecond', async () => {
+onOneCopy('a new socket is not the one closed when 20 others were opened in the same millisecond', async () => {
   const code = await server.createRoom();
   await server.stopClock(code);
   const waiting: Player[] = [];
@@ -495,7 +497,7 @@ test('another website cannot open the socket', async () => {
   expect((await server.fetch(path, { headers: { Origin: origin } })).status).toBe(426);
 });
 
-test('a room survives being taken out of memory with its sockets open', async () => {
+onCloudflare('a room survives being taken out of memory with its sockets open', async () => {
   const { code, a, b, tokenB } = await pair();
   a.send({ t: 'hero', hero: 0 });
   await b.next('room', (m) => m.seats[0].hero === 0);
@@ -519,7 +521,7 @@ test('a room survives being taken out of memory with its sockets open', async ()
   expect((await a.next('room', (m) => !m.seats[1].online)).seats[1]).toEqual(FREE);
 });
 
-test('a restart of the server leaves no ghosts in the seats', async () => {
+onCloudflare('a restart of the server leaves no ghosts in the seats', async () => {
   const { code, a, b, tokenA } = await pair();
   a.send({ t: 'hero', hero: 0 });
   b.send({ t: 'hero', hero: 1 });
@@ -572,7 +574,7 @@ test('page paths get the page, files their file, and /api neither', async () => 
 });
 
 test('another website cannot make rooms or ask for relay credentials', async () => {
-  const headers = (origin?: string): Record<string, string> => ({ 'CF-Connecting-IP': '198.51.100.9', ...(origin && { Origin: origin }) });
+  const headers = (origin?: string): Record<string, string> => ({ [server.addressHeader]: '198.51.100.9', ...(origin && { Origin: origin }) });
   const make = async (origin?: string) => (await server.fetch('/api/rooms', { method: 'POST', headers: headers(origin) })).status;
   expect(await make('http://evil.example')).toBe(403);
   expect(await make()).toBe(403);
@@ -600,7 +602,7 @@ test('only a player who has a seat gets relay credentials', async () => {
 });
 
 test('one visitor may ask for relay credentials 10 times a minute, whatever else it does', async () => {
-  const from = { 'CF-Connecting-IP': '198.51.100.33' };
+  const from = { [server.addressHeader]: '198.51.100.33' };
   const { code, tokenA: token } = await pair();
   // The wrong ones count too.
   for (let i = 0; i < 5; i++) expect((await server.relay({ code, token: 'x' }, from)).status).toBe(403);
@@ -625,6 +627,6 @@ test('files come with their headers, and one that is missing is said to be', asy
   for (const path of ['/assets/gone.js', '/assets/', '/assets/r/BCDFGH']) {
     const { headers, status } = await get(path);
     expect(status, path).toBe(404);
-    expect(headers.get('Cache-Control') ?? '', path).not.toContain('immutable');
+    if (server.kind === 'cloudflare') expect(headers.get('Cache-Control') ?? '', path).not.toContain('immutable');
   }
 });

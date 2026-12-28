@@ -1,7 +1,7 @@
 {
-  // The server runs in Cloudflare's own runtime: no browser and no Node.
+  // The server on Cloudflare runs in its own runtime: no browser and no Node.
   "extends": "../tsconfig.json",
   "compilerOptions": { "lib": ["es2023"], "types": ["@cloudflare/workers-types"] },
   "include": ["."],
-  "exclude": []
+  "exclude": ["vercel"]
 }

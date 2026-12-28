@@ -167,7 +167,8 @@ then: **replayed/s** counts the steps the game had to work out again because you
 
 ## Putting it on the internet
 
-[docs/publishing.md](docs/publishing.md) says how to publish the game from your own Cloudflare account, what it may cost, and
+[docs/vercel.md](docs/vercel.md) says how to publish the game on Vercel.
+[docs/publishing.md](docs/publishing.md) says how to publish it from a Cloudflare account, what it may cost, and
 what to check afterwards. [docs/playtest.md](docs/playtest.md) says how to watch two people play it for the first time.
 
 ## Checks

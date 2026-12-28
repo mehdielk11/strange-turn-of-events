@@ -185,6 +185,7 @@ async function meetInOwn(both: [OwnChrome, OwnChrome], baseURL: string, worker: 
 }
 
 test('a friend whose computer sleeps is waited for in the lobby, with the link, and is found again on waking up', async ({ baseURL }, { workerIndex }) => {
+  test.skip(process.env.E2E_SERVER === 'vercel' && !process.env.RENEW_AFTER_MS, 'who sleeps cannot renew a socket, and here that is due every 15 s');
   test.setTimeout(180_000);
   const both = await Promise.all([OwnChrome.start(), OwnChrome.start()]);
   const [wren, bodkin] = both;

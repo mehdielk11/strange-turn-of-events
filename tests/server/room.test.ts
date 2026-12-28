@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Seat } from '../../server/protocol';
-import { Seats } from '../../server/room';
+import { Seats } from '../../server/seats';
 
 const FREE: Seat = { taken: false, online: false, hero: null, ready: false };
 const MINUTE = 60_000;

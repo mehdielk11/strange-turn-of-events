@@ -67,6 +67,8 @@ export const CLOSE = {
   silent: 4004,
   /** The socket was open for long, or among many, without a `join`. Open another when the player wants to join. */
   idle: 4005,
+  /** The server cannot keep the socket open for longer. Another one opened at once goes on where this one ended. */
+  renew: 4006,
 } as const;
 
 export const MAX_MESSAGE_BYTES = 64 * 1024;

@@ -1,4 +1,4 @@
-import { STUN_ONLY, type IceServer } from './protocol';
+import { STUN_ONLY, type IceServer } from './protocol.ts';
 
 /** Made in Cloudflare's dashboard; on this computer they are read from .dev.vars. Without them the game works, but never through a relay. */
 export type RelayKeys = { TURN_KEY_ID?: string; TURN_KEY_TOKEN?: string };

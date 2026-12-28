@@ -1239,3 +1239,40 @@ test('leaving while the list of servers is still being asked for leaves no error
   process.off('unhandledRejection', note);
   expect(errors).toEqual([]);
 });
+
+test('a socket that the server asks to renew is replaced at once, unnoticed, and nothing said meanwhile is lost', async () => {
+  const pages = await pair();
+  const [a, b] = pages;
+  const told = a.states.length;
+  const before = world.sockets.length;
+  world.seats[0]!.socket!.end(CLOSE.renew);
+  await pass(world.wireMs + 1);
+  // The new one is not open yet.
+  expect(world.sockets).toHaveLength(before + 1);
+  expect(a.state).toMatchObject({ phase: 'lobby', online: true, heard: true });
+  a.client.chooseHero(0);
+  a.client.setReady(true);
+  await pass(200);
+  expect(b.state.seats![0]).toMatchObject({ online: true, hero: 0, ready: true });
+  expect(a.states.slice(told).every((s) => s.online && s.heard && s.phase === 'lobby')).toBe(true);
+  expect(b.states.every((s) => !s.seats || !s.seats[0].taken || s.seats[0].online)).toBe(true);
+  // Also during a game.
+  b.client.chooseHero(1);
+  b.client.setReady(true);
+  await pass(1000);
+  for (const seat of [0, 1]) world.seats[seat]!.socket!.end(CLOSE.renew);
+  await pass(1000);
+  await expectTalking(pages);
+});
+
+test('if the server cannot be reached to renew a socket, that is as when the line breaks', async () => {
+  const [a] = await pair();
+  world.serverUp = false;
+  world.seats[0]!.socket!.end(CLOSE.renew);
+  await pass(60_000);
+  expect(a.state).toMatchObject({ phase: 'lobby', online: false });
+  a.client.chooseHero(0);
+  world.serverUp = true;
+  await pass(20_000);
+  expect(a.state).toMatchObject({ phase: 'lobby', online: true, seats: [{ hero: null }, {}] });
+});

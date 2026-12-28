@@ -42,7 +42,12 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: `npm run room-server:e2e -- --ip 127.0.0.1 --port ${ONLINE_PORT} --inspector-port ${ONLINE_PORT + 1}`,
+      // With E2E_SERVER=vercel the online checks run on the other server, whose sockets then last only seconds.
+      command:
+        process.env.E2E_SERVER === 'vercel'
+          ? `npm run vercel-server:e2e -- ${ONLINE_PORT} .wrangler/e2e/page`
+          : `npm run room-server:e2e -- --ip 127.0.0.1 --port ${ONLINE_PORT} --inspector-port ${ONLINE_PORT + 1}`,
+      env: { RENEW_AFTER_MS: process.env.RENEW_AFTER_MS ?? '15000' },
       url: `http://127.0.0.1:${ONLINE_PORT}`,
       reuseExistingServer: false,
     },

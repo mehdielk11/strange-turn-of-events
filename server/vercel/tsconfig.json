@@ -1,0 +1,7 @@
+{
+  // The server on Vercel runs in Node.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["es2023"], "types": ["node"] },
+  "include": [".", "../../api"],
+  "exclude": []
+}

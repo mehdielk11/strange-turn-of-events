@@ -11,18 +11,23 @@
     "online": "vite build && npm run room-server --",
     "room-server:e2e": "vite build --mode e2e && npm run room-server -- --env-file server/local.env --assets .wrangler/e2e/page --persist-to .wrangler/e2e/state",
     "room-server": "node --env-file=server/local.env node_modules/wrangler/bin/wrangler.js dev",
-    "typecheck": "tsc && tsc -p server && tsc -p tests/server",
+    "vercel-server": "node tests/server/vercelMain.ts",
+    "vercel-server:e2e": "vite build --mode e2e && npm run vercel-server --",
+    "typecheck": "tsc && tsc -p server && tsc -p server/vercel && tsc -p tests/server",
     "e2e": "playwright test --project=checks --project=online",
     "e2e:speed": "playwright test --project=speed --no-deps"
   },
   "dependencies": {
     "@dimforge/rapier2d-deterministic-compat": "0.21.0",
-    "pixi.js": "8.24.0"
+    "ioredis": "6.2.0",
+    "pixi.js": "8.24.0",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261223.1",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
+    "@types/ws": "8.18.2",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2",

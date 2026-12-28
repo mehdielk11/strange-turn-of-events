@@ -6,3 +6,4 @@ playwright-report/
 .wrangler/
 .dev.vars*
 .env*
+.vercel/

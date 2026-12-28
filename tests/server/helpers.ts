@@ -3,6 +3,7 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll } from 'vitest';
 import { createTestHarness, experimental_readRawConfig } from 'wrangler';
 import { parseToClient, type ToClient, type ToServer } from '../../server/protocol';
 
@@ -11,40 +12,45 @@ process.loadEnvFile(fileURLToPath(new URL('../../server/local.env', import.meta.
 
 type RoomNamespace = { getByName(name: string): { fetch(url: string): Promise<{ json(): Promise<unknown> }> } };
 
-/** The room server with its own settings, but with a page that needs no build, and rooms whose clock a test can move. */
-export class RoomServer {
+/** The server that routes.ts tests: set by the test file, before it imports that. */
+export let server: TestServer;
+export async function testRoutes(it: TestServer): Promise<void> {
+  server = it;
+  beforeAll(() => it.start(), 60_000);
+  afterAll(() => it.close());
+  await import('./routes');
+}
+
+/** The page's files as a build has them, with the real headers. */
+export function makePage(): string {
+  const page = mkdtempSync(join(tmpdir(), 'strange-turn-page-'));
+  for (const files of ['page', '../../public']) cpSync(file(files), page, { recursive: true });
+  return page;
+}
+
+const file = (path: string) => fileURLToPath(new URL(path, import.meta.url).href);
+
+/** A room server with a page that needs no build, and rooms whose clock a test can move. */
+export abstract class TestServer {
+  abstract readonly kind: 'cloudflare' | 'vercel';
+  /** How many there are of it. */
+  readonly copies: number = 1;
+  /** The header with the visitor's address. */
+  abstract readonly addressHeader: string;
   url!: URL;
-  private readonly harness: ReturnType<typeof createTestHarness>;
-  /** The page's files as a build has them, with the real headers. */
-  private readonly page = mkdtempSync(join(tmpdir(), 'strange-turn-page-'));
   private visitors = 0;
-  private rooms?: Promise<RoomNamespace>;
 
-  constructor(main = 'worker.ts') {
-    const file = (path: string) => fileURLToPath(new URL(path, import.meta.url).href);
-    for (const files of ['page', '../../public']) cpSync(file(files), this.page, { recursive: true });
-    const { rawConfig } = experimental_readRawConfig({ config: file('../../wrangler.jsonc') });
-    const { env: _, ...config } = rawConfig;
-    this.harness = createTestHarness({
-      workers: [{ config: { ...config, main: file(main), assets: { ...config.assets, directory: this.page } } }],
-      // Not the project's folder, where .dev.vars may have real keys.
-      root: file('.'),
-    });
-  }
-
-  async start(): Promise<void> {
-    this.url = (await this.harness.listen()).url;
-  }
-
+  abstract start(): Promise<void>;
   /** To be called even if it did not start. */
-  async close(): Promise<void> {
-    await this.harness.close();
-    rmSync(this.page, { recursive: true, force: true, maxRetries: 10 });
-  }
-
-  logs() {
-    return this.harness.getLogs();
-  }
+  abstract close(): Promise<void>;
+  abstract logs(): unknown[];
+  /** Lets time pass in one room, and the room do what is due. */
+  abstract later(code: string, ms: number): Promise<void>;
+  /** Stops one room's clock: all that follows happens in the same millisecond. */
+  abstract stopClock(code: string): Promise<void>;
+  abstract stored(code: string): Promise<Stored>;
+  /** Takes the room out of memory. Its sockets stay open, or are cut off without the room hearing of it. */
+  abstract forget(code: string, webSockets: 'hibernate' | 'close'): Promise<void>;
 
   fetch(path: string, init?: RequestInit): Promise<Response> {
     return fetch(new URL(path, this.url), init);
@@ -54,7 +60,7 @@ export class RoomServer {
   async createRoom(address = `203.0.113.${++this.visitors}`): Promise<string> {
     const answer = await this.fetch('/api/rooms', {
       method: 'POST',
-      headers: { Origin: this.url.origin, 'CF-Connecting-IP': address },
+      headers: { Origin: this.url.origin, [this.addressHeader]: address },
     });
     if (!answer.ok) throw new Error(`No room: ${answer.status}`);
     return ((await answer.json()) as { code: string }).code;
@@ -85,7 +91,7 @@ export class RoomServer {
   relay(seat: unknown, headers: Record<string, string> = {}): Promise<Response> {
     return this.fetch('/api/relay', {
       method: 'POST',
-      headers: { Origin: this.url.origin, 'CF-Connecting-IP': `203.0.114.${++this.visitors}`, ...headers },
+      headers: { Origin: this.url.origin, [this.addressHeader]: `203.0.114.${++this.visitors}`, ...headers },
       body: typeof seat === 'string' ? seat : JSON.stringify(seat),
     });
   }
@@ -108,28 +114,60 @@ export class RoomServer {
       asked.end();
     });
   }
+}
 
-  /** Lets time pass in one room, and the room do what is due. */
+type Stored = {
+  entries: [string, unknown][];
+  alarm: number | null;
+  /** How often the room was woken for a message, and by its alarm. */
+  messages: number;
+  alarms: number;
+};
+
+/** Cloudflare's, with its own settings. */
+export class RoomServer extends TestServer {
+  readonly kind = 'cloudflare';
+  readonly addressHeader = 'CF-Connecting-IP';
+  private readonly harness: ReturnType<typeof createTestHarness>;
+  private readonly page = makePage();
+  private rooms?: Promise<RoomNamespace>;
+
+  constructor(main = 'worker.ts') {
+    super();
+    const { rawConfig } = experimental_readRawConfig({ config: file('../../wrangler.jsonc') });
+    const { env: _, ...config } = rawConfig;
+    this.harness = createTestHarness({
+      workers: [{ config: { ...config, main: file(main), assets: { ...config.assets, directory: this.page } } }],
+      // Not the project's folder, where .dev.vars may have real keys.
+      root: file('.'),
+    });
+  }
+
+  async start(): Promise<void> {
+    this.url = (await this.harness.listen()).url;
+  }
+
+  async close(): Promise<void> {
+    await this.harness.close();
+    rmSync(this.page, { recursive: true, force: true, maxRetries: 10 });
+  }
+
+  logs() {
+    return this.harness.getLogs();
+  }
+
   async later(code: string, ms: number): Promise<void> {
     await this.test(code, `later?ms=${ms}`);
   }
 
-  /** Stops one room's clock: all that follows happens in the same millisecond. */
   async stopClock(code: string): Promise<void> {
     await this.test(code, 'still');
   }
 
   async stored(code: string) {
-    return (await (await this.test(code, 'stored')).json()) as {
-      entries: [string, unknown][];
-      alarm: number | null;
-      /** How often the room was woken for a message, and by its alarm. */
-      messages: number;
-      alarms: number;
-    };
+    return (await (await this.test(code, 'stored')).json()) as Stored;
   }
 
-  /** Takes the room out of memory. Its sockets stay open, or are cut off without the room hearing of it. */
   forget(code: string, webSockets: 'hibernate' | 'close'): Promise<void> {
     return this.harness.getWorker().evictDurableObject('ROOMS', { name: code, webSockets });
   }
