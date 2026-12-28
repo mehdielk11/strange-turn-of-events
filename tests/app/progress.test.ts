@@ -61,3 +61,13 @@ test('where the browser keeps nothing, it lasts as long as the page', async () =
   saveRoom(chapter, 2);
   expect(savedRoom(chapter)).toBe(2);
 });
+
+test('nobody begins in the middle of a fall: what is kept is the room with the bell, until the one after', async () => {
+  const { savedRoom, saveRoom } = await load(new Map());
+  const falling = { id: 'tower', rooms: [greyRoom, { ...greyRoom, topples: true as const }, greyRoom, greyRoom] };
+  saveRoom(falling, 1);
+  saveRoom(falling, 2);
+  expect(savedRoom(falling)).toBe(1);
+  saveRoom(falling, 3);
+  expect(savedRoom(falling)).toBe(3);
+});

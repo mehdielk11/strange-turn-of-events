@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
-import { Camera } from '../../src/render/camera';
+import { Camera, rollOf } from '../../src/render/camera';
 import { greyRoom } from '../../src/sim/levels/grey';
-import { DT } from '../../src/sim/tuning';
+import { quarterTurn, turned } from '../../src/sim/room';
+import { DT, LONG_AGO, SHAKE_TICKS } from '../../src/sim/tuning';
 
 test.each([
   [1920, 900],
@@ -35,4 +36,38 @@ test('the camera glides after small moves and jumps after big ones', () => {
   camera.follow(pair(-6), 1920, 900, DT);
   const settled = new Camera(greyRoom).follow(pair(-6), 1920, 900, DT).x;
   expect(camera.follow(pair(-6), 1920, 900, DT).x).toBeCloseTo(settled);
+});
+
+test('when the tower falls the picture is turned back by a quarter, and rolls until it is level', () => {
+  const angles = Array.from({ length: 100 }, (_, steps) => rollOf({ turned: steps, shaking: 0 }, false).angle);
+  expect(angles[0]).toBeCloseTo(Math.PI / 2);
+  angles.slice(1).forEach((angle, i) => {
+    expect(angle).toBeLessThanOrEqual(angles[i]);
+    expect(angles[i] - angle).toBeLessThan(0.03);
+  });
+  expect(angles[90]).toBeCloseTo(0);
+  expect(rollOf({ turned: LONG_AGO, shaking: 0 }, false)).toEqual({ angle: 0, x: 0, y: expect.closeTo(0), light: 1 });
+});
+
+test('who wants no camera movement sees no shaking and no roll, but a short moment in the dark', () => {
+  const before = Array.from({ length: SHAKE_TICKS }, (_, i) => rollOf({ turned: LONG_AGO, shaking: i + 1 }, true));
+  const after = Array.from({ length: 60 }, (_, steps) => rollOf({ turned: steps, shaking: 0 }, true));
+  for (const roll of [...before, ...after]) expect(roll).toMatchObject({ angle: 0, x: 0, y: 0 });
+  expect(before[0].light).toBe(1);
+  expect(before.at(-1)!.light).toBeLessThan(0.1);
+  expect(after[0].light).toBe(0);
+  expect(after.at(-1)!.light).toBe(1);
+});
+
+test('the camera of the fallen room goes on from where the one before it looked', () => {
+  const pair = [{ x: 0, y: 3 }, { x: 1, y: 3 }];
+  const before = new Camera(greyRoom);
+  const shot = before.follow(pair, 1920, 900, DT);
+  const after = new Camera(quarterTurn(greyRoom));
+  after.turnFrom(before);
+  // No time has passed.
+  const next = after.follow(pair.map(turned), 1920, 900, 0);
+  expect(next.x).toBeCloseTo(turned(shot).x);
+  expect(next.y).toBeCloseTo(turned(shot).y);
+  expect(next.zoom).toBeCloseTo(shot.zoom);
 });
