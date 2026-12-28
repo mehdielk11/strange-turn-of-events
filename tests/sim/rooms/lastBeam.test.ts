@@ -11,7 +11,7 @@ beforeAll(initSim);
 
 const room = solved.lastBeam;
 const throughFloor: Stretch = { solution: room, leg: 'through the floor', goal: block(2.8, 5.4, -4.75, -3), seeds: [1, 2, 3, 4, 5], steps: 18_000 };
-const secondBeam: Stretch = { solution: room, leg: 'the second beam: he hoists her up', goal: block(17.1, 19.5, -4.6, -3), seeds: [1, 2], steps: 150_000 };
+const secondBeam: Stretch = { solution: room, leg: 'the second beam: she goes over it', goal: block(17.1, 19.5, -4.6, -3), seeds: [1, 2], steps: 150_000 };
 const endOfTower: Stretch = { solution: room, leg: 'the end of the tower', goal: block(24.8, 26.9, -8.6, -2.5), seeds: [1, 2, 3, 4, 5], steps: 18_000 };
 
 describe('The Last Beam', () => {

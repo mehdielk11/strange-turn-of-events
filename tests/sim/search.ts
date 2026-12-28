@@ -23,8 +23,10 @@ export type Search = {
   never?: Buttons | [wren: Buttons, bodkin: Buttons];
   /** A hero who presses nothing at all. */
   idle?: 0 | 1;
+  /** The one who has to get to the exit, and whose way there counts. By default whoever is nearer. */
+  who?: 0 | 1;
   /**
-   * When it is over. By default as soon as one hero stands in the exit, even if the other never could: a room that needs a
+   * When it is over. By default as soon as one hero, or `who`, stands in the exit, even if the other never could: a room that needs a
    * skill should not let anybody through without it.
    */
   reached?: (view: WorldView, room: Room) => boolean;
@@ -66,7 +68,7 @@ export const both = ({ heroes }: WorldView, room: Room): boolean => heroes.every
  *
  * That it finds nothing proves little by itself. Tests that there is no way use `expectNoWay`.
  */
-export function search(room: Room, { seed, steps: budget, after, longest = 1800, never = 0, idle, reached = one }: Search): Script | null {
+export function search(room: Room, { seed, steps: budget, after, longest = 1800, never = 0, idle, who, reached = one }: Search): Script | null {
   const random = randomNumbers(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
   const banned = (typeof never === 'number' ? [never, never] : [...never]) as [Buttons, Buttons];
@@ -90,7 +92,7 @@ export function search(room: Room, { seed, steps: budget, after, longest = 1800,
     const situation = situationOf(view);
     if (known.has(situation)) return;
     known.add(situation);
-    const far = Math.min(...view.heroes.map(({ pos }) => Math.hypot(pos.x - room.exit.x, pos.y - room.exit.y)));
+    const far = Math.min(...view.heroes.filter((_, i) => who === undefined || i === who).map(({ pos }) => Math.hypot(pos.x - room.exit.x, pos.y - room.exit.y)));
     const place = { save: world.save(), parts, steps, visits: 0, far };
     places.push(place);
     if (nearest.length < NEAREST || far < nearest.at(-1)!.far) {

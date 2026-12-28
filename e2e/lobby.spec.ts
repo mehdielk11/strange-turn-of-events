@@ -552,10 +552,12 @@ test.describe(() => {
 test('after the last room both have to ask for another game, and both worlds begin again in the first', async ({ pages }) => {
   await initSim();
   await meet(pages);
-  test.setTimeout(180_000);
-  await press(pages, throughChapter());
-  // The chapter alone takes 65 s.
-  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 100_000 });
+  const script = throughChapter();
+  // The chapter alone takes 157 s: 60 steps a second. A minute more for a slow computer, and another for the rest.
+  const playing = (script.length / 60) * 1000 + 60_000;
+  test.setTimeout(playing + 60_000);
+  await press(pages, script);
+  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: playing });
   // Whoever stops here begins at the start next time, and not in the last room.
   for (const page of pages) await expect.poll(() => savedBy(page)).toBe('0');
   await expectReadable(pages[0], 'won');
