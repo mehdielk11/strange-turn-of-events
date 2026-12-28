@@ -82,7 +82,7 @@ export class Camera {
 }
 
 /** Seconds in which the picture turns level after the tower has fallen. */
-const ROLL_TIME = 1.5;
+export const ROLL_TIME = 1.5;
 /** How far it shakes before, in metres, and how fast, in radians a second. */
 const SHAKE = 0.07;
 const SHAKE_SPEED = 47;

@@ -102,8 +102,8 @@ export class Scene {
     this.host = host;
     this.paintings = paintings;
     this.heroes = [new HeroArt('wren', kits.wren), new HeroArt('bodkin', kits.bodkin)];
-    this.rooms = rooms.map((room) => {
-      const [stone, props, backdrop] = [new StoneArt(room), new PropsArt(room), new Backdrop(room, paintings)];
+    this.rooms = rooms.map((room, n) => {
+      const [stone, props, backdrop] = [new StoneArt(rooms, n), new PropsArt(room), new Backdrop(room, paintings)];
       const behind = new Container({ visible: false });
       const front = new Container({ visible: false });
       // There is no way out of a tower before it falls.
@@ -224,7 +224,7 @@ export class Scene {
     this.motes.draw(shot, width, height, dt);
     this.vignette.setSize(width, height);
 
-    stone.draw(dt);
+    stone.draw(dt, v.turned);
     props.draw(v, isNew, dt);
     const solid = solidBoxes(room, solidIn(room, v));
     const { bends, boxes } = room.bell ? swungWith(room.bell, v.bell!.angle, v.bends, solid) : { bends: v.bends, boxes: solid };
