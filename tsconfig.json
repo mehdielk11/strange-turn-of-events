@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  // protocol.ts is used on both sides, so it is checked on both. The rest of the server has its own tsconfig.json.
+  "include": ["src", "tests", "e2e", "server/protocol.ts", "vite.config.ts", "playwright.config.ts"],
+  "exclude": ["tests/server"]
+}

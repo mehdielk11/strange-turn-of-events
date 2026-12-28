@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "strange-turn-of-events",
+  "main": "server/index.ts",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  // The built page. The files that there are, such as those in /assets, are served under their names. All else comes to the
+  // server, which answers /, /r/CODE and any other page path with index.html, and says of a missing part that it is.
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "VISITORS", "class_name": "Visitors" },
+    ],
+  },
+  "exports": {
+    "Room": { "type": "durable-object", "storage": "sqlite" },
+    // Stores nothing, but every object must say how it would.
+    "Visitors": { "type": "durable-object", "storage": "sqlite" },
+  },
+  // Cloudflare's logs of requests hold the visitors' addresses.
+  "observability": { "enabled": false },
+}

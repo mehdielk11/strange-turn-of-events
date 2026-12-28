@@ -84,7 +84,7 @@ They have the same size, weight, speed and jump. Only the skill differs.
 **Tug depends on the situation:**
 
 - On the ground: yanks your partner towards you, once per second.
-- Hanging from a braced partner: hold it to climb up the chain. This only works if the chain is straight, not bent round something, so it can't bypass hoist puzzles.
+- Hanging from a braced partner: hold it to climb up the chain. The chain may bend over the edge of the ledge your partner stands on, but not over a beam, so it can't bypass hoist puzzles. (Changed while building: a chain over a ledge is never quite straight.)
 
 **Glow (Wren):** she raises her lantern. Ghost platforms within 4 m become solid for both players. Her hands are full, so she can't grab or tug.
 
