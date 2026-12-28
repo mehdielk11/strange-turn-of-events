@@ -174,8 +174,8 @@ what to check afterwards. [docs/playtest.md](docs/playtest.md) says how to watch
 ```
 npm test             rules, connection and drawing, without a browser (one to two and a half minutes)
 npm run test:rooms   all searches for dead ends and short cuts in the rooms (three to four minutes); run it after changing a room
-npm run e2e          checks in real Chrome (about four minutes)
-npm run e2e:speed    speed in real Chrome (under a minute)
+npm run e2e          checks in real Chrome (about eleven minutes)
+npm run e2e:speed    speed in real Chrome (about four minutes)
 ```
 
 The last two open and close Chrome windows by themselves. For the speed checks, unlock the screen, plug the computer in,
@@ -192,21 +192,19 @@ over the link to playing, by keyboard alone, and through everything under "When 
 ## Measured
 
 Laptop with an Intel Core i7-11370H, Intel Iris Xe and NVIDIA GeForce RTX 3050 graphics, 16 GB memory, a 1920 x 1080
-screen at 60 Hz, Windows 11, Chrome 158, on 26 December 2026.
+screen at 60 Hz, Windows 11, Chrome 158, on 28 December 2026.
 
 | | Measured | Limit |
 |---|---|---|
-| One step of the game (there are 60 a second), usually | 0.04 to 0.05 ms | 2 ms |
-| Working out 10 steps again, 99 times in 100 | under 1.5 to 1.7 ms | 8 ms |
-| The slowest frame while one room gives way to the next, the first time included | 1.9 to 3.5 ms of work | 8 ms |
-| Frames a second that the game plays and draws, in both windows at 100 ms ping and 2% loss | 53.7 to 56.4 | 58/60 of an empty page |
-| Frames a second of an empty page at the same moment | 53.9 to 56.4 | |
+| One step of the game (there are 60 a second), usually | 0.05 ms | 2 ms |
+| Working out 10 steps again, 99 times in 100 | under 1.8 ms | 8 ms |
+| Drawing one picture, on average, by room | 1.9 to 2.7 ms | 4 ms |
+| The slowest frame on the way from one room to the next | 2.9 to 6.7 ms of work | 8 ms |
+| Frames a second that the game plays and draws, in both windows at 100 ms ping and 2% loss | 60 | 58/60 of an empty page |
+| Frames a second of an empty page at the same moment | 60 | |
+| All files of the game, compressed | 2.2 MB | 2.5 MB |
 
-The first two are from 14 runs, without the first second of play. The frames are from 7 runs.
-
-**These numbers were taken while the screen was locked and off.** Chrome then has no real screen to keep time with. So
-the frame rate shows that the game keeps up with an empty page, but not yet how it runs on a lit screen. Run
-`npm run e2e:speed` with the screen on to find out.
+The screen was unlocked. With a locked screen Chrome has nothing to keep time with, and all pages come to about 54 to 56 frames.
 
 ## Not tested
 

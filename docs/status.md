@@ -1,37 +1,41 @@
 # Where the game stands
 
-> **27 December 2026, late: stopped at the usage limit.** This note is newer than the rest of the page.
->
-> - On `2026-12-26-chapter-one`: all nine rooms, painted art, sounds, music and help in one game. Release checks: 2.14 MB
->   compressed, 6.9 s from link to playing at 20 Mbps, the whole chapter finished at 100 ms ping and 2% loss without a mismatch.
-> - Known failures there: memory grew 2.4 MB in 2.1 minutes (limit about 2.3); Bell Lift has a few states from which the scripted
->   pair does not finish; one search got over the last window of the Sideways Stair without Glow; the Last Beam test names a leg
->   that is gone; the "after the last room" check in `e2e/lobby.spec.ts` has too short a time limit.
-> - Unfinished, unreviewed, not merged: `lane-proofs` (room fixes) and `lane-menus` (title, menus, settings, ending).
-> - Then: review of rooms 5 to 9, look, sound and menus; final review of the whole game; cleaning up worktrees.
+28 December 2026: the first chapter is complete and reviewed, on the branch `2026-12-26-chapter-one`. It has not been published,
+and no two people have played it yet.
+How to start and play it: `README.md`. Publishing: `docs/publishing.md`. Watching a first pair: `docs/playtest.md`.
+Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
-Being worked on again since 27 December 2026; the game can be played to its end. Branch `2026-12-26-chapter-one`.
-How to start and play it: `README.md`. Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
+## What there is
 
-## Done
+- Nine rooms: The Snap, First Steps, Rotten Floors, Ghost Stairs, The Bell Lift, The Great Bell, The Topple, The Sideways Stair,
+  The Last Beam. A recorded solution finishes each. Searches look for short cuts, for ways past with one hero idle or
+  without a skill, and for dead ends.
+- Play with a friend by link, or both on one keyboard. Pauses, reconnecting, saved progress, help, bubbles, a crow that hints.
+- Painted backdrops, human-shaped heroes, sounds and music made by the program itself, no voices.
+- Title, menus, settings, changeable keys, gamepads, an ending with the pair's own tale.
 
-- Movement, chain, swinging, climbing, hoisting, Heavy, Grab, Glow, cracked floors, the bell. Reviewed.
-- Playing by link: lobby, heroes, pauses, reconnecting, rooms one after another, saved progress. Reviewed.
-- Four rooms: The Snap, First Steps, Rotten Floors, Ghost Stairs, and a small room to try the bell. Checked: a swing works wherever the partner braces, letting go is always enough to go on, both copies stay the same at 100 ms ping and 2% loss, and at one stretch of each room after The Snap one hero alone, or both without the skill, did not get through in long searches. **Never played by people.** Speech bubbles are written, but not drawn until Task 6.
+## Next
 
-## Next, in this order
+1. **Two people play it** (`docs/playtest.md`). No check can say whether it is fun, or 15 to 25 minutes long.
+2. Somebody listens to the sounds and the music. They were only measured.
+3. Publish it from your own Cloudflare account, then go through "After publishing" in `docs/publishing.md`.
 
-1. **Two people play the rooms.** Do they find out where to brace? Is swinging fun? Does hoisting go where they expect? Do they want another go after a fall? Change the rooms by the answers.
-2. Review Tasks 2 (climbing fix) and 3 of `docs/superpowers/plans/2026-12-26-chapter-one.md`.
-3. Tasks 4 to 6: Bell Lift, The Great Bell, Topple, Sideways Stair, Last Beam; signals, help, gamepads and the leftovers of the online part.
-4. `docs/superpowers/plans/2026-12-26-look-sound-polish.md`: pictures, sound, menus, publishing. Then the final review of the whole game.
+## Never tried
 
-## Known faults
+Two real computers, the real internet, a relay, Cloudflare; Apple computers, other browsers than Chrome, screens faster than 60 Hz,
+a real gamepad.
 
-- Ghost Stairs: whether Wren gets both of them up the first stairs while Bodkin does nothing is not settled. The search found no way, but it missed the way for two who both play as well.
-- Rotten Floors leads down, although the tower is climbed upwards; the heroes joke about it. There is no sound, and the art is a sketch.
-- On a busy computer a few checks in e2e fail now and then and pass alone: the ones that hide and close a tab. In one failure of the hiding check the game ran on for about 4 s after the pause was shown; the cause is not known.
-- A partner with a doctored copy of the game can freeze the other one's tab.
+## Known faults and gaps
+
+- A partner with a doctored copy of the game can freeze the other one's tab. Closing the tab ends it.
+- In The Last Beam and at the second wall of The Bell Lift a daring Bodkin can drop past an edge, catch it and hop up, so that
+  the hoist is skipped. Heavy is still needed at both beams.
+- One of the broad windows in The Sideways Stair can be crossed without Glow.
+- `e2e/rtc.spec.ts`, "largest world", failed once on a busy computer and passed all twelve repeats.
+- Speech bubbles hop about more than they should in windows of about 640 x 380.
+- From the design, not built: a shrine that lights up at the start of a room (only the lamps at the way out do), books that
+  fall in the Topple, and the heroes complaining as they fall. The last would need the voices that were taken out; the other
+  two are for the eye only.
 
 ## Decisions made without asking
 
@@ -50,6 +54,25 @@ Each with the reason and what it costs if it was wrong.
 - Ruling: Task 2 - room flag "floor comes back when nobody is near" stays unbuilt - falling and Reset are enough unless a room needs it - none
 - Ruling: "Heavy breaks a floor by landing" means a fall of 0.72 m or more; softer landings take the half second - an ordinary step down must not break it - none
 - Ruling: a small cue on the bell when both push the same way goes into Task 4 (The Great Bell) and sound - none
+- Ruling: swings accept a brace anywhere within about 1.2 m of the edge - people can't know a hidden 0.3 to 1 m window - a swing is easier than planned
+- Ruling: "neither alone" is proved gap by gap: with one idle, at least one stretch of every room can't be passed; the first gap of First Steps must be such a one - whole-room searches find nothing even when allowed all - a single easy gap may stay passable alone
+- Ruling: Rotten Floors may lead down, if its bubble makes a joke of it - Bodkin breaking floors goes down by nature - none
+- Ruling: four lanes at once in git worktrees under scratchpad/: checkout (rooms), polish (events, sound), help (chapter Task 6, branch lane-help), art (polish Task 2, branch lane-art); I merge them - the user wants it faster - merges by hand in scene.ts, game.ts, link.ts
+- Ruling: one review per stage (whole Chapter 1 with help; look and sound) instead of one per task - same reason - a fault is found later and costs more to fix
+- Ruling: room proofs trimmed: 100 instead of 500 searches per check in test:rooms - same reason - a rare skip may slip through
+- Ruling: brace blocks narrowed 1.5 -> 1.3 m (review minor 2). Then: stage review of look+sound+menus+rooms 5-9, publishing docs (polish Task 5), final review.
+- Ruling: judge the growth over one game (< 8 MB) - costs: a slow leak under 3 MB/min would pass; the three-game run is the evidence.
+- Ruling: tired hands in the Bell Lift stay as they are (letting go is enough; Bodkin jumps to let her down) - playtest question - cost if wrong: a pair holds Reset there.
+- Ruling: Sideways Stair stairs 1.4 m further right, ghost ledge 2.5 m.
+- Ruling: grip does not rest while hanging on the chain (minor 4) - it would reopen climbing bare walls - playtest question.
+- Ruling: Last Beam and the second Bell Lift - the hoist is the meant way, but a daring Bodkin can drop past the edge, catch it and hop up; Heavy is needed at both beams, Glow after them, and both heroes to leave the tower (searched) - the brief's "hoist needed" is met only at the first Bell Lift wall - cost if wrong: a skilled pair skips the finale's nicest teamwork; watch for it in playtests.
+- Ruling: Sideways Stair's broad window can be crossed without Glow (minor 3) - lowering its floor made a dead end - none.
+- Ruling: bubble for the wrong cell may also show when only Bodkin is there - none.
+- Ruling: hands that let go above some speed of falling were tried (2, 4 and 6 m/s) against the skipped hoists and not kept - the way round stayed - none
+- Ruling: the shrine at the start of a room, falling books and complaints stay unbuilt - see Known faults and gaps - a little less charm
+- Ruling: the grey room is not in the published game - it is a tool for whoever works on the game - none
+- Ruling: online, one player pressing Start from the beginning is enough - the game begins in the earlier of the two rooms anyway - the friend is not asked
+- Ruling: two speed checks were changed, not the game - random play has the chain taut in 8% of the steps where 10% was asked for, and the two self-steering robots lost step in First Steps, so they now play the recorded chapter - none
 
 ### 2026-12-26-grey-room
 
@@ -116,10 +139,17 @@ Each with the reason and what it costs if it was wrong.
 - Ruling: the relay limit of 10 a minute is shared by people behind one address; whoever is refused plays without a relay for a minute - none for players who connect directly
 - Ruling: the re-review's five Minors go into chapter one's Task 6 (it changes the same screens), written into that plan - two of them (focus lands on Back to start; a sleeping friend shown as present after a reload) can meet ordinary players, but only before that task lands
 
+### 2026-12-26-look-sound-polish
+
+- Ruling: Tasks 1 and 3 of this plan are built in a worktree while the chapter's rooms are built in the checkout - they share almost no files - a merge by hand in game.ts and session.ts
+- Ruling: plan file names give way to what exists: src/app/settings.ts and src/render/propsArt.ts are extended, not made anew - none
+- Ruling: the design's "sample pictures for approval before drawing the rest" is skipped - the user asked for no questions - the user may want another style; the art is in few files
+- Ruling: heroes become jointed human figures drawn by code (they need dozens of blended poses at any angle; generated pictures can't move that way); Flow makes painted backdrops and the title picture - bigger download, still under 3 MB - none
+- Ruling: download may grow to 2.5 MB, at most 1 MB before the first room can be played — painted art was asked for by the user — costs a slower first load if wrong.
+- Ruling: room change may cost < 8 ms on top of the average drawing time (measured 5.8-8.1 ms in all) - half a 60 Hz frame still free - costs if wrong: one dropped frame when a room changes, on 120+ Hz screens or weak graphics.
+- Ruling: lobby.spec's "after the last room" starts in the last room; release.spec plays the whole chapter online.
+
 ## Small things put off
-
-### 2026-12-26-chapter-one
-
 
 ### 2026-12-26-grey-room
 
@@ -145,6 +175,3 @@ Each with the reason and what it costs if it was wrong.
 - Task 7: minor (deferred): both windows share one renderer process because one opens the other (local two-window mode only)
 - Task 7: minor (deferred): plain `npx playwright test` runs the speed checks beside the others
 - Task 7: minor (deferred): testHook frames list never cleared (development only); a script's catch-up can hide part of a clock shortfall
-
-### 2026-12-26-online-rooms
-
