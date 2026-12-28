@@ -162,8 +162,8 @@ export function beams(): Leg[] {
   const ledge = on(1.6, 4.6, -2.25);
   const under = on(2.6, 8, -4.75, y + 0.2);
   const left = on(-8, 0.85, -3.95, -0.55);
-  const last = on(17, 23.3, -4.6, -3.4);
-  const pit = on(x + 2.3, 17.1, -8.2, -5.8);
+  const last = on(17.8, 23.3, -4.6, -3.4);
+  const pit = on(x + 2.3, 17.9, -8.2, -5.8);
   const outOfPit = (to: number): Act => climbOut([x + 3.15, -7], [x + 2.65, -5.8], [to, -4.6]);
   const secondLedge = on(x + 1.4, x + 2.6, -4.6);
   const hill: Far = { from: mouth + 2, way: 1, lowest: -8.6, x: mouth + 4.4, y: -4.1 };
@@ -190,8 +190,8 @@ export function beams(): Leg[] {
     ...eitherWay({ name: 'up to the other', from: [under, on(5.6, x + 0.85, y - 2.7, y + 0.7)], steps: [[underWall(7.6), wait]] }),
     { name: 'up to the second floor', from: [under, under], steps: [[underWall(7.4), underWall(6.8)]] },
     ...overBeam('the second beam', on(5.6, x, y), 2, x, y, [-4.6, 2.7], 12.8),
-    ...inBalance('the second ledge', hanging(x + 0.6, x + 1.6, -4.6), hanging(x + 2.4, 17.1, -4.6), -4.6),
-    ...helpUp('the second ledge', secondLedge, letGo, hanging(x + 0.6, 17.1, -4.6), -4.6),
+    ...inBalance('the second ledge', hanging(x + 0.6, x + 1.6, -4.6), hanging(x + 2.4, 17.9, -4.6), -4.6),
+    ...helpUp('the second ledge', secondLedge, letGo, hanging(x + 0.6, 17.9, -4.6), -4.6),
     ...eitherWay({
       name: 'after the other over the second beam',
       from: [on(5.6, x + 1.6, y - 2.7, y + 0.7), secondLedge],
@@ -200,11 +200,13 @@ export function beams(): Leg[] {
     ...eitherWay(
       { name: 'out of the pit, from where the other hangs', from: [pit, hanging(x + 0.6, x + 1.6, -4.6)], steps: [[outOfPit(x + 1.9), letGo]] },
       { name: 'out of the pit to the other', from: [pit, secondLedge], steps: [[outOfPit(x + 1.9), wait]] },
-      { name: 'out of the pit, up the chain', from: [last, pit], steps: [[walk(17.4), walk(16.6)], [brace, letGo], [brace, climb(-4.6)]] },
     ),
+    // The chain is too slack to climb from down there, but there are the steps, and the way over in her light.
+    { name: 'he comes out of the pit, and after her', from: [last, pit], steps: [[walk(18.2), outOfPit(x + 1.9)], [glow(wait), walk(18.2)]] },
+    { name: 'she comes out of the pit, and after him', from: [pit, last], steps: [[outOfPit(x + 1.9), walk(18.2)], [glow(walk(18.6)), wait]] },
     { name: 'out of the pit', from: [pit, pit], steps: [[outOfPit(x + 2.1), outOfPit(x + 1.8)]] },
-    { name: 'over the ghost', from: [secondLedge, secondLedge], steps: [[glow(walk(x + 2)), walk(x + 1.9)], [glow(walk(18)), walk(17.6)]] },
-    ...helpUp('the end of the ghost', last, letGo, hanging(11, 17.1, -4.6), -4.6),
+    { name: 'over the ghost', from: [secondLedge, secondLedge], steps: [[glow(walk(x + 2)), walk(x + 1.9)], [glow(walk(18.6)), walk(18.2)]] },
+    ...helpUp('the end of the ghost', last, letGo, hanging(11, 17.9, -4.6), -4.6),
     ...across('the end of the tower', last, mouth, hill),
     upSlope('up the hill', hill),
     {

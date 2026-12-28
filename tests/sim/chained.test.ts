@@ -3,8 +3,8 @@ import { Btn, type Buttons } from '../../src/sim/buttons';
 import type { Vec } from '../../src/sim/math';
 import { greyRoom } from '../../src/sim/levels/grey';
 import { flatRoom, type Box, type Room } from '../../src/sim/room';
-import { EXIT_TICKS } from '../../src/sim/tuning';
-import { initSim, SimWorld } from '../../src/sim/world';
+import { CLIMB_SPEED, EXIT_TICKS, PULL_TICKS } from '../../src/sim/tuning';
+import { initSim, SimWorld, type HeroView } from '../../src/sim/world';
 import { block, chainLength, depth, randomButtons, roomOf } from './helpers';
 import { solutions } from './solutions';
 
@@ -38,6 +38,7 @@ function runUntil(w: SimWorld, done: () => boolean, buttons: () => [Buttons, But
 }
 
 const pos = (w: SimWorld, i: 0 | 1): Vec => w.view().heroes[i].pos;
+const hero = (w: SimWorld, i: 0 | 1): HeroView => w.view().heroes[i];
 const apart = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
@@ -341,8 +342,8 @@ describe('tug and climb', () => {
     run(w, 60, 0, Brace);
     const start = pos(w, WREN).y;
     run(w, 60, Tug, Brace);
-    expect(pos(w, WREN).y - start).toBeGreaterThan(1.8);
-    expect(pos(w, WREN).y - start).toBeLessThan(2.4);
+    expect(pos(w, WREN).y - start).toBeGreaterThan(1.4);
+    expect(pos(w, WREN).y - start).toBeLessThan(1.8);
     for (let i = 0; i < 180; i++) {
       run(w, 1, Tug, Brace);
       expect(depth(pos(w, WREN), room.boxes)).toBeLessThan(0.05);
@@ -352,6 +353,49 @@ describe('tug and climb', () => {
     expect(heroes[WREN].grounded).toBe(true);
     expect(heroes[WREN].pos.y).toBeCloseTo(0.5, 1);
     expect(heroes[WREN].pos.x * side).toBeLessThan(0);
+  });
+
+  test('climbing goes in pulls: each lifts by half a metre, with a rest while the other hand reaches up', () => {
+    const w = make(overEdge(1, 1, 10));
+    run(w, 60, 0, Brace);
+    const rises: number[] = [];
+    const speeds: number[] = [];
+    let last = pos(w, WREN).y;
+    for (let pull = 0; pull < 4; pull++) {
+      for (let i = 0; i < PULL_TICKS; i++) {
+        run(w, 1, Tug, Brace);
+        expect(hero(w, WREN).climb).toBeCloseTo((pull % 2) + i / PULL_TICKS, 5);
+        speeds.push(hero(w, WREN).vel.y);
+      }
+      rises.push(pos(w, WREN).y - last);
+      last = pos(w, WREN).y;
+    }
+    for (const rise of rises.slice(1)) expect(rise).toBeCloseTo((CLIMB_SPEED * PULL_TICKS) / 60, 1);
+    const later = speeds.slice(PULL_TICKS);
+    expect(Math.max(...later)).toBeGreaterThan(CLIMB_SPEED * 1.3);
+    expect(Math.min(...later)).toBeLessThan(CLIMB_SPEED * 0.3);
+    expect(Math.min(...later)).toBeGreaterThan(-0.05);
+    run(w, 1, 0, Brace);
+    expect(hero(w, WREN).climb).toBeNull();
+  });
+
+  test('over an edge a hero has it in the hands until the feet are on top', () => {
+    const room = overEdge(1, 1, 10);
+    const w = make(room);
+    run(w, 60, 0, Brace);
+    let ticks = 0;
+    for (let i = 0; i < 400 && !hero(w, WREN).grounded; i++) {
+      run(w, 1, Tug, Brace);
+      const { edge, pos: at } = hero(w, WREN);
+      if (!edge) continue;
+      ticks++;
+      expect(room.boxes.some((b) => [b.x - b.hw, b.x + b.hw].some((x) => Math.abs(x - edge.x) < 1e-4) && Math.abs(b.y + b.hh - edge.y) < 1e-4)).toBe(true);
+      // Never further away than arms reach.
+      expect(apart(at, edge)).toBeLessThan(0.8);
+    }
+    // Pulling oneself up takes its time: more than a third of a second, and less than one.
+    expect(ticks).toBeGreaterThan(20);
+    expect(ticks).toBeLessThan(60);
   });
 
   test('climbing does nothing when bent over the beam, or when the partner does not brace', () => {

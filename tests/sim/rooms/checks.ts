@@ -37,6 +37,13 @@ export function finishes(solution: Solution): void {
   expect(world.view().finished).toBe(true);
 }
 
+/** Whether both are where a part of the way begins, and at rest. Who swings goes on swinging, and can begin from that if there is a part for it. */
+function canGoOn(world: SimWorld, legs: Leg[]): boolean {
+  const view = world.view();
+  const leg = legAt(view, legs);
+  return leg !== undefined && (leg.when !== undefined || view.heroes.every(({ vel }) => Math.abs(vel.x) < 0.3));
+}
+
 /** Checks that two who let go now, and hold Reset if that is not enough, can soon go on, and that this ends the room. */
 function goesOn(world: SimWorld, { legs }: Solution, from: string): void {
   const all = legs();
@@ -45,10 +52,10 @@ function goesOn(world: SimWorld, { legs }: Solution, from: string): void {
     world.step([buttons, buttons]);
     steps++;
   };
-  while (steps < REST && !legAt(world.view(), all)) press(0);
-  if (!legAt(world.view(), all) && !world.view().finished) {
+  while (steps < REST && !canGoOn(world, all)) press(0);
+  if (!canGoOn(world, all) && !world.view().finished) {
     for (const [buttons] of reset) press(buttons);
-    while (steps < RETRY && !legAt(world.view(), all)) press(0);
+    while (steps < RETRY && !canGoOn(world, all)) press(0);
   }
   if (world.view().finished) return;
   try {
@@ -98,13 +105,7 @@ export function hasNoDeadEnds(solution: Solution): void {
 const LET_GO = 360;
 const TO_THE_END = 5400;
 function strandedAt(world: SimWorld, legs: Leg[]): string | undefined {
-  const isAtRest = (): boolean => world.view().heroes.every(({ vel }) => Math.abs(vel.x) < 0.3);
-  // Who swings goes on swinging, and can begin from that if there is a part for it.
-  const canGoOn = (): boolean => {
-    const leg = legAt(world.view(), legs);
-    return leg !== undefined && (leg.when !== undefined || isAtRest());
-  };
-  for (let t = 0; !world.view().finished && !canGoOn(); t++) {
+  for (let t = 0; !world.view().finished && !canGoOn(world, legs); t++) {
     if (t === LET_GO) return `no way on from ${where(world.view())}`;
     world.step([0, 0]);
   }

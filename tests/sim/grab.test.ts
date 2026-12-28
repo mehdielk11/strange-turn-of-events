@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { Btn, type Buttons } from '../../src/sim/buttons';
 import type { Vec } from '../../src/sim/math';
 import type { Room } from '../../src/sim/room';
+import { CATCH_BRAKE } from '../../src/sim/tuning';
 import { initSim, SimWorld } from '../../src/sim/world';
 import { ALL, block, chainLength, depth, randomButtons, roomOf } from './helpers';
 import { apart, BODKIN, copyOf, hero, make, pos, run, runUntil, WREN } from './play';
@@ -131,9 +132,14 @@ test('grab pressed early while flying towards a wall catches it, at any speed an
         run(w, 1, Grab);
         expect(hero(w, WREN).grabbing, name).toBe(true);
         const { y } = pos(w, WREN);
+        const fall = Math.min(0, hero(w, WREN).vel.y);
         run(w, 20, Grab);
-        // At rest, right at the wall.
-        expect(pos(w, WREN).y, name).toBeCloseTo(y, 3);
+        // Slid down to a stop, the further the faster the fall was, and never up. At rest, right at the wall.
+        expect(pos(w, WREN).y, name).toBeLessThanOrEqual(y + 0.001);
+        const far = (fall * fall) / (2 * CATCH_BRAKE);
+        expect(y - pos(w, WREN).y, name).toBeLessThan(far + 0.03);
+        if (!hero(w, WREN).grounded) expect(y - pos(w, WREN).y, name).toBeGreaterThan(far - 0.12);
+        expect(hero(w, WREN).vel.y, name).toBeCloseTo(0, 3);
         expect(pos(w, WREN).x, name).toBeCloseTo(-0.25, 1);
         expect(hero(w, WREN).vel.x, name).toBeCloseTo(0, 3);
       }
@@ -386,7 +392,7 @@ test('who climbs the chain can hold on higher than before', () => {
   const low = pos(w, WREN).y;
   expect(hero(w, WREN).grabbing).toBe(true);
   expect(low).toBeLessThan(2.5);
-  run(w, 100, Tug, Brace);
+  run(w, 130, Tug, Brace);
   run(w, 5, Grab, Brace);
   expect(hero(w, WREN).grabbing).toBe(true);
   expect(pos(w, WREN).y).toBeGreaterThan(low + 3);
@@ -415,7 +421,7 @@ test('a hanging hero can climb to a partner who holds on to a wall; a tug does n
   const low = pos(w, BODKIN).y;
   expect(low).toBeLessThan(held.y - 4.5);
   run(w, 60, Grab, Tug);
-  expect(pos(w, BODKIN).y).toBeGreaterThan(low + 1.7);
+  expect(pos(w, BODKIN).y).toBeGreaterThan(low + 1.4);
   expect(apart(pos(w, WREN), held)).toBeLessThan(0.001);
   // Not once the hands slip.
   run(w, 40, Grab, Tug);

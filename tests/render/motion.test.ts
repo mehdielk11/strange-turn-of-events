@@ -6,7 +6,7 @@ import type { HeroView, WorldView } from '../../src/sim/world';
 import { block } from '../sim/helpers';
 
 const still = { x: 0, y: 0 };
-const hero = (pos: Vec, vel: Vec = still): HeroView => ({ pos, vel, grounded: true, bracing: false, heavy: false, grabbing: false, grip: 1, glowing: false, sinceJump: 30, tugWait: 0 });
+const hero = (pos: Vec, vel: Vec = still): HeroView => ({ pos, vel, grounded: true, bracing: false, heavy: false, grabbing: false, grip: 1, glowing: false, sinceJump: 30, tugWait: 0, climb: null, edge: null });
 const view = (tick: number, wren: HeroView, bodkin: HeroView): WorldView => ({
   tick,
   heroes: [wren, bodkin],

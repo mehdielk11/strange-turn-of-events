@@ -12,6 +12,8 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
   without a skill, and for dead ends.
 - Play with a friend by link, or both on one keyboard. Pauses, reconnecting, saved progress, help, bubbles, a crow that hints.
 - A shrine at the start of each room that lights once both are there, and books that come down as the tower falls.
+- Climbing hand over hand: the hand that holds stays on its link, the feet work on the wall, the slack hangs below. At the top the
+  hands take the edge, pull, press, and a knee goes over. Hands that catch a wall in a fall slide to a stop.
 - Painted backdrops, human-shaped heroes, sounds and music made by the program itself, no voices.
 - Title, menus, settings, changeable keys, gamepads, an ending with the pair's own tale.
 
@@ -33,6 +35,8 @@ a real gamepad.
   the hoist is skipped. Heavy is still needed at both beams.
 - One of the broad windows in The Sideways Stair can be crossed without Glow.
 - `e2e/rtc.spec.ts`, "largest world", failed once on a busy computer and passed all twelve repeats.
+- `e2e/lobby.spec.ts`, "hiding a tab", failed once beside the other checks (Bodkin had gone 0.96 m on, not less than 0.5) and passed
+  three repeats. Why is not known.
 - Speech bubbles hop about more than they should in windows of about 640 x 380.
 - From the design, not built: the heroes don't complain as they fall. That would need the voices that were taken out.
 
@@ -42,6 +46,11 @@ Each with the reason and what it costs if it was wrong.
 
 ### 2026-12-26-chapter-one
 
+- Ruling: climbing goes in pulls of 0.48 m, 1.6 m/s on average instead of an even 2, and up over an edge in about two thirds of a second instead of a quarter - the user found it unreal; faster pulls looked hasty - a climb takes a quarter longer
+- Ruling: hands that catch a wall at speed slide v²/120 m before they hold, instead of stopping dead - real hands do - catches are a little lower, which only makes daring ways harder
+- Ruling: the pit in The Last Beam is 0.8 m broader - from its highest step anyone could jump to the other side, hold on and hop up, without Glow; that was so before the climbing was changed, and no search had found it - none
+- Ruling: the top of the second wall in The Bell Lift is no place to come back to - the broken floor over it was whole again, too low to jump from there - after a fall there both begin at the last safe place before it
+- Ruling: the seeds of five searches were chosen anew, by whether they find the way of the control, and the control of The Sideways Stair got nearer stairs - the old ones missed it with the new climbing, so they proved nothing - none
 - Ruling: Task 1 - "remembers the furthest room for the pair": one number per browser (localStorage), pair starts at the lower of both - no accounts, no pair identity - someone replaying with a new friend starts at the friend's room, which is right
 - Ruling: Tasks 3-5 - `npm test` runs a tenth of the searches; `npm run test:rooms` runs all of them and is run before every commit that touches a room or the simulation - keeps the everyday suite under a minute - a rare skip is found a little later
 - Ruling: Task 2 - a test that nobody gains height by grabbing and hopping along one wall - otherwise Grab skips every room - none

@@ -5,14 +5,14 @@ import type { Vec } from '../sim/math';
 import { solidBoxes, solidIn } from '../sim/props';
 import { distanceTo, wallBeside, type Bell, type Box, type Room } from '../sim/room';
 import { CHAIN_CLEARANCE, CHAIN_LENGTH, DT, GLOW_RADIUS } from '../sim/tuning';
-import type { WorldView } from '../sim/world';
+import type { HeroView, WorldView } from '../sim/world';
 import { Backdrop, Motes, Paintings } from './backdrop';
 import { BooksArt } from './books';
 import { Camera, rollOf } from './camera';
 import { ChainView, layLinks } from './chainView';
 import { HeroArt } from './heroArt';
 import { loadKits, type Kits } from './heroParts';
-import type { Around } from './heroPose';
+import { gripOf, type Around } from './heroPose';
 import { approach, clamp, COLOR, dashes, PX } from './look';
 import { lightTexture, paint, part } from './paint';
 import { mix, moodOf } from './palette';
@@ -253,7 +253,8 @@ export class Scene {
     this.chain.visible = v.chained;
     const path = [wren.pos, ...bends, bodkin.pos];
     if (v.chained) {
-      this.drawChain(path, v.taut || snapsOn, dt, boxes);
+      const by = v.heroes.findIndex((h) => h.climb !== null) as 0 | 1 | -1;
+      this.drawChain(path, v.taut || snapsOn, dt, boxes, by === -1 ? null : { by, at: this.handOf(path, by, v.heroes[by]) });
       this.slide(path, v.taut, dt);
     }
 
@@ -273,7 +274,7 @@ export class Scene {
         cheer,
       };
       art.draw(hero, around, isNew, dt);
-      if (hero.grabbing && hero.grip < 1 / 3 && Math.random() < dt * 14) this.particles.sweat(hero.pos, -around.wall.side);
+      if (hero.grabbing && around.wall && hero.grip < 1 / 3 && Math.random() < dt * 14) this.particles.sweat(hero.pos, -around.wall.side);
     });
     // On the screen they stay upright, and go head over heels while the tower turns.
     this.heroes.forEach((art, i) => (art.figure.rotation = roll.angle * (i === 0 ? 5 : -3)));
@@ -323,9 +324,18 @@ export class Scene {
     return { width, height };
   }
 
-  private drawChain(points: Vec[], taut: boolean, dt: number, boxes: Box[]): void {
+  /** Where a hero who climbs holds the chain, or presses it onto the edge that the hands are on. */
+  private handOf(path: Vec[], i: 0 | 1, { climb, edge }: HeroView): Vec {
+    const [from, to] = i === 0 ? [path[0], path[1]] : [path[path.length - 1], path[path.length - 2]];
+    if (edge) return path.length > 2 ? to : edge;
+    const way = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    const share = Math.min(gripOf(this.heroes[i].build, climb!), way * 0.98) / way;
+    return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
+  }
+
+  private drawChain(points: Vec[], taut: boolean, dt: number, boxes: Box[], held: { by: 0 | 1; at: Vec } | null): void {
     const { chainView } = this.place;
-    const line = chainView.update(points, taut, dt, boxes);
+    const line = chainView.update(points, taut, dt, boxes, held);
     // From belt to belt, and not from the middles of the heroes. The belts are where they were in the last frame.
     for (const [i, end] of [line[0], line[line.length - 1]].entries()) {
       const { x, y } = this.heroes[i].fastening;
@@ -416,14 +426,19 @@ class LinkArt {
   }
 }
 
-/** The wall that a hero at `at` holds on to: its side, how far off it is, and how high it goes on, up to what hands can reach. */
+/** The wall that a hero at `at` could hold on to: its side, how far off it is, and how high and how low it goes on. */
 function holdFor(boxes: Box[], at: Vec): Around['wall'] {
   const wall = wallBeside(boxes, at);
-  if (!wall) return { side: 1, gap: 0.3, top: 1 };
+  if (!wall) return null;
   const x = at.x + wall.side * (0.25 + wall.gap + 0.03);
   const over = boxes.filter((b) => Math.abs(b.x - x) < b.hw && b.y - b.hh < at.y + 0.6 && b.y + b.hh > at.y - 0.12);
   // One box may stand on another.
-  return { side: wall.side, gap: 0.25 + wall.gap, top: clamp(Math.max(-0.1, ...over.map((b) => b.y + b.hh - at.y)), -0.1, 1) };
+  return {
+    side: wall.side,
+    gap: 0.25 + wall.gap,
+    top: clamp(Math.max(-0.1, ...over.map((b) => b.y + b.hh - at.y)), -0.1, 1),
+    bottom: Math.min(0.55, ...over.map((b) => b.y - b.hh - at.y)),
+  };
 }
 
 /** The chain runs over the clapper as if that hung still, but is drawn where the clapper is drawn. */

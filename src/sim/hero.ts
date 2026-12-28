@@ -36,7 +36,8 @@ export type HeroState = {
   grabLimit: number;
   /** In the air since hanging on a taut chain, so nothing brakes the hero until landing. */
   flung: boolean;
-  climbing: boolean;
+  /** Steps for which this hero has climbed the chain or up onto a ledge, counted round over a pull of either hand; 0 if not. */
+  climbTicks: number;
   /** Where the hero is steering, -1, 0 or 1, and for how many steps already, counted no further than a push on a bell lasts. */
   steer: number;
   steerTicks: number;
@@ -66,7 +67,7 @@ export const newHeroState = (): HeroState => ({
   grabWait: 0,
   grabLimit: ANY_HEIGHT,
   flung: false,
-  climbing: false,
+  climbTicks: 0,
   steer: 0,
   steerTicks: 0,
   lift: [],
@@ -212,7 +213,7 @@ export function hangOn(hero: HeroState, buttons: Buttons, v: Vec, grounded: bool
     return;
   }
   v.x = wall.side * Math.min(wall.gap / T.DT, T.GRAB_PULL_SPEED);
-  v.y = holds(hero) ? 0 : Math.max(v.y - T.GRAVITY * T.DT, -T.SLIP_SPEED);
+  v.y = holds(hero) ? Math.min(0, v.y + T.CATCH_BRAKE * T.DT) : Math.max(v.y - T.GRAVITY * T.DT, -T.SLIP_SPEED);
 }
 
 function jump(hero: HeroState, v: Vec): void {
@@ -272,13 +273,35 @@ export function pullAlong(v: Vec, along: Vec, speed: number): void {
   v.y += short * along.y;
 }
 
-/** The speed that takes a hero at `at` along its lift. Drops each place as it is reached. */
+/** How fast a hero who climbs goes up the chain in this step: a pull, and a rest while the other hand reaches up. */
+export function climbSpeed(hero: HeroState): number {
+  const share = (((hero.climbTicks - 1) % T.PULL_TICKS) + 0.5) / T.PULL_TICKS;
+  return T.CLIMB_SPEED * 6 * share * (1 - share);
+}
+
+/** One more step of climbing. */
+export const climbOn = (hero: HeroState): void => {
+  hero.climbTicks = (hero.climbTicks % (2 * T.PULL_TICKS)) + 1;
+};
+
+/** The edge over which a hero at `at` is climbing, once the hands are on it. */
+export function edgeInHands(hero: HeroState, at: Vec): Vec | null {
+  if (hero.lift.length === 0) return null;
+  const end = hero.lift[hero.lift.length - 1];
+  const y = end.y - T.HERO_HALF_HEIGHT - T.HERO_RADIUS - T.LEDGE_CLEARANCE;
+  if (at.y < y - T.LEDGE_HANG) return null;
+  return { x: end.x + (at.x < end.x ? -T.LEDGE_INSET : T.LEDGE_INSET), y };
+}
+
+/** The speed that takes a hero at `at` along its lift: up the wall, then over the edge. Drops each place as it is reached. */
 export function liftSpeed(hero: HeroState, at: Vec): Vec {
+  const edge = edgeInHands(hero, at);
+  const high = edge ? at.y - edge.y - T.LEDGE_PRESS : 0;
+  const speed = !edge ? climbSpeed(hero) : hero.lift.length === 1 ? T.LEDGE_STEP_SPEED : T.LEDGE_PULL_SPEED + T.LEDGE_EASE * high * high;
   const x = hero.lift[0].x - at.x;
   const y = hero.lift[0].y - at.y;
   const distance = Math.sqrt(x * x + y * y);
-  const reach = T.LEDGE_LIFT_SPEED * T.DT;
-  if (distance > reach) return { x: (x / distance) * T.LEDGE_LIFT_SPEED, y: (y / distance) * T.LEDGE_LIFT_SPEED };
+  if (distance > speed * T.DT) return { x: (x / distance) * speed, y: (y / distance) * speed };
   hero.lift.shift();
   return { x: x / T.DT, y: y / T.DT };
 }

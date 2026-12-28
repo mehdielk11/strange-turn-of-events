@@ -104,12 +104,12 @@ export class Motion {
 }
 
 /** Where a hero gets in that many ticks if nothing changes, without entering a box. */
-function carryOn({ pos, vel, grounded, grabbing }: HeroView, taut: boolean, ticks: number, boxes: Box[]): Vec {
+function carryOn({ pos, vel, grounded, grabbing, climb }: HeroView, taut: boolean, ticks: number, boxes: Box[]): Vec {
   const at = { ...pos };
   const v = { ...vel };
   for (let left = ticks; left > 0; left--) {
-    // On a taut chain the pull makes up for most of the weight, and at a wall the hands do.
-    if (!grounded && !taut && !grabbing) v.y -= GRAVITY * DT;
+    // On a taut chain the pull makes up for most of the weight, and at a wall or on the chain the hands do.
+    if (!grounded && !taut && !grabbing && climb === null) v.y -= GRAVITY * DT;
     stopAtContacts(v, contactsAt(boxes, at));
     const time = Math.min(left, 1) * DT;
     at.x += v.x * time;

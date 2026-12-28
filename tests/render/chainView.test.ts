@@ -161,3 +161,18 @@ test('a quarter turn of the room takes the chain along as it hangs', () => {
   // It hangs to the side now, not down.
   expect(distance(turned(middle(before)), middle(after))).toBeLessThan(0.1);
 });
+
+test('with a hand on it, the chain is straight from there on, and all the slack hangs below the hand', () => {
+  for (const by of [0, 1] as const) {
+    const view = new ChainView();
+    const [me, hand, partner] = [{ x: -0.15, y: 0 }, { x: 0, y: 0.6 }, { x: 0, y: 2.6 }];
+    let path: Vec[] = [];
+    for (let i = 0; i < 120; i++) path = view.update(by === 0 ? [me, partner] : [partner, me], false, DT, [], { by, at: hand });
+    if (by === 1) path.reverse();
+    const from = path.findIndex((p) => isAt(p, hand));
+    expect(from).toBeGreaterThan(1);
+    for (const p of path.slice(from)) expect(Math.abs(p.x)).toBeLessThan(0.01);
+    expect(length(path.slice(from))).toBeCloseTo(2, 1);
+    expect(lowest(path)).toBeLessThan(-0.7);
+  }
+});

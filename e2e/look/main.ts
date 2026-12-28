@@ -1,4 +1,5 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
+import type { Buttons } from '../../src/sim/buttons';
 import { HeroArt } from '../../src/render/heroArt';
 import { loadKits } from '../../src/render/heroParts';
 import type { Around } from '../../src/render/heroPose';
@@ -20,6 +21,8 @@ import { Pair } from '../../tests/sim/steps';
 export type Look = {
   /** Plays on by so many ticks, drawing each, and waits for the screen. False once the room is done. */
   advance(ticks: number): Promise<boolean>;
+  /** What both press from now on, instead of the recorded solution; null goes back to that. */
+  press: [Buttons, Buttons] | null;
   readonly view: WorldView;
   /** Where the middles of both heroes are on the screen, in CSS pixels. */
   heroes(): { x: number; y: number }[];
@@ -58,7 +61,7 @@ async function showRoom(n: number): Promise<void> {
   };
   const step = (): void => {
     if (!done && !isTurned) {
-      world.step(pairs[was.room].press(was));
+      world.step(look.press ?? pairs[was.room].press(was));
       const is = world.view();
       for (const event of eventsOf(was, is)) scene.happened(event);
       done = is.finished;
@@ -69,7 +72,8 @@ async function showRoom(n: number): Promise<void> {
   const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
   for (let i = 0; i < 30; i++) draw(DT);
   times.length = 0;
-  window.__look = {
+  const look: Look = {
+    press: null,
     advance: async (ticks) => {
       for (let i = 0; i < ticks; i++) step();
       await frame();
@@ -82,6 +86,7 @@ async function showRoom(n: number): Promise<void> {
     times,
     scene,
   };
+  window.__look = look;
   if (asked.has('play')) {
     for (;;) {
       await frame();
@@ -126,8 +131,8 @@ const POSES: Show[] = [
   { name: 'hangs', hero: { grounded: false, vel: { x: 0.2, y: 0 } }, around: { taut: true, chain: { x: 0.1, y: 0.99 } } },
   { name: 'swings', hero: { grounded: false, vel: { x: 4, y: 0 } }, around: { taut: true, chain: { x: 0.3, y: 0.95 } } },
   { name: 'climbs', climbs: 2, hero: { grounded: false, vel: { x: 0, y: 2 } }, around: { taut: true, chain: { x: 0, y: 1 } } },
-  { name: 'holds an edge', hero: { grounded: false, grabbing: true, grip: 0.7 }, around: { wall: { side: 1, gap: 0.27, top: 0.3 } } },
-  { name: 'slips', hero: { grounded: false, grabbing: true, grip: 0, vel: { x: 0, y: -1.2 } }, around: { wall: { side: 1, gap: 0.27, top: 1 } } },
+  { name: 'holds an edge', hero: { grounded: false, grabbing: true, grip: 0.7 }, around: { wall: { side: 1, gap: 0.27, top: 0.3, bottom: -5 } } },
+  { name: 'slips', hero: { grounded: false, grabbing: true, grip: 0, vel: { x: 0, y: -1.2 } }, around: { wall: { side: 1, gap: 0.27, top: 1, bottom: -5 } } },
   { name: 'skill', hero: { heavy: true, glowing: true } },
   { name: 'cheers', around: { cheer: true } },
 ];
@@ -153,8 +158,8 @@ async function showPoses(): Promise<void> {
         x += (show.runs ?? 0) * dt;
         up = up < 1 ? 3 : up - (show.climbs ?? 0) * dt;
         const skill = show.hero?.heavy ? { heavy: who === 'bodkin', glowing: who === 'wren' } : {};
-        const hero: HeroView = { pos: { x, y: 0 }, vel: { x: show.runs ?? 0, y: 0 }, grounded: true, bracing: false, heavy: false, grabbing: false, grip: 1, glowing: false, sinceJump: 30, tugWait: 0, ...show.hero, ...skill };
-        const around: Around = { chain: { x: 1, y: 0 }, toHold: up, taut: false, wall: { side: 1, gap: 0.27, top: 1 }, partner: { x: x + 3, y: 0 }, cheer: false, ...show.around };
+        const hero: HeroView = { pos: { x, y: 0 }, vel: { x: show.runs ?? 0, y: 0 }, grounded: true, bracing: false, heavy: false, grabbing: false, grip: 1, glowing: false, sinceJump: 30, tugWait: 0, climb: null, edge: null, ...show.hero, ...skill };
+        const around: Around = { chain: { x: 1, y: 0 }, toHold: up, taut: false, wall: { side: 1, gap: 0.27, top: 1, bottom: -5 }, partner: { x: x + 3, y: 0 }, cheer: false, ...show.around };
         art.draw(hero, around, false, dt);
         art.figure.position.set(0, 0);
       };

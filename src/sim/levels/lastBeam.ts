@@ -32,12 +32,12 @@ export const lastBeam: Room = {
     box(5.6, X - 2.3, DEEP, Y), // second floor
     ...second.boxes,
     box(X + 1.4, X + 2.4, DEEP, END), // a ledge to stand on, before the ghost
-    // The pit under the ghost, with steps back up to the ledge.
+    // The pit under the ghost, with steps back up to the ledge. So broad that nobody jumps from them to the other side and holds on.
     box(X + 2.4, X + 2.9, DEEP, END - 1.2),
     box(X + 2.9, X + 3.4, DEEP, END - 2.4),
-    box(X + 3.4, X + 6.4, DEEP, END - 3.6),
-    box(X + 2.2, X + 6.2, Y + 0.6, ROOF), // the same wall, over all of the ghost
-    box(X + 6.4, MOUTH - 3.5, DEEP, END), // last floor
+    box(X + 3.4, X + 7.2, DEEP, END - 3.6),
+    box(X + 2.2, X + 7, Y + 0.6, ROOF), // the same wall, over all of the ghost
+    box(X + 7.2, MOUTH - 3.5, DEEP, END), // last floor
     box(MOUTH - 3.5, MOUTH - 1.5, END - 0.5, END), // the same, with room to swing under it
     box(MOUTH - 1.5, MOUTH, END + 0.7, END + 1.2), // the last block
     box(MOUTH + 1, MOUTH + 1.4, END + 0.4, ROOF), // the edge of the tower
@@ -48,9 +48,9 @@ export const lastBeam: Room = {
     box(MOUTH + 11, MOUTH + 12, DEEP, END + 6),
   ],
   cracked: [first.floor, box(2.8, 4.4, WAY_ON - 0.4, WAY_ON), second.floor],
-  ghosts: [box(X + 2.4, X + 6.4, END - 0.4, END)],
+  ghosts: [box(X + 2.4, X + 7.2, END - 0.4, END)],
   // Below each floor, and beyond it: the floor would be whole again, and only Bodkin can break it.
-  noReturn: [box(-2.3, 1.6, DEEP, Y1 + 0.2), box(1.6, 4.4, WAY_ON, Y1 + 0.2), box(X - 2.3, X + 1.6, DEEP, Y + 0.2), box(X + 1.6, X + 6.4, DEEP, Y + 0.2)],
+  noReturn: [box(-2.3, 1.6, DEEP, Y1 + 0.2), box(1.6, 4.4, WAY_ON, Y1 + 0.2), box(X - 2.3, X + 1.6, DEEP, Y + 0.2), box(X + 1.6, X + 7.2, DEEP, Y + 0.2)],
   spawns: [
     { x: -4.6, y: Y1 + 0.5 },
     { x: -5.6, y: Y1 + 0.5 },
@@ -66,6 +66,6 @@ export const lastBeam: Room = {
   hint: { x: 0.3, y: Y1 + 0.7 },
   hints: [
     { inside: box(2.8, X + 1.4, -4.75, Y + 3), at: { x: X + 0.3, y: Y + 0.7 } },
-    { inside: box(X + 6.4, MOUTH, END, END + 3), at: { x: MOUTH - 0.8, y: END + 1.2 } },
+    { inside: box(X + 7.2, MOUTH, END, END + 3), at: { x: MOUTH - 0.8, y: END + 1.2 } },
   ],
 };

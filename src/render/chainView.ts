@@ -81,18 +81,19 @@ export class ChainView {
 
   /**
    * `points` are Wren, the bends in order and Bodkin; `dt` is in seconds. Returns the line the chain follows: through
-   * all of `points`, with the joints between them. `boxes` are those that are solid from now on.
+   * all of `points`, with the joints between them. `boxes` are those that are solid from now on. `held` is where hero `by`
+   * has a hand on the chain and hangs from it: beyond the hand it is tight, and all the slack hangs below.
    */
-  update(points: Vec[], taut: boolean, dt: number, boxes = this.boxes): Vec[] {
+  update(points: Vec[], taut: boolean, dt: number, boxes = this.boxes, held: { by: 0 | 1; at: Vec } | null = null): Vec[] {
     this.boxes = boxes;
     const time = Math.min(dt, MAX_FRAME);
-    const pins = pinsAlong(points);
+    const pins = held ? pinsFromHand(points, held) : pinsAlong(points);
     const { drawn } = this;
     const jumped =
       drawn.length === 0 ||
       distance(drawn[0], pins[0]) > JUMP ||
       distance(drawn[drawn.length - 1], pins[pins.length - 1]) > JUMP;
-    if (!jumped) this.slideOverBends(pins, time);
+    if (!jumped && !held) this.slideOverBends(pins, time);
     this.pins = pins;
 
     if (jumped) {
@@ -274,6 +275,14 @@ function pinsAlong(points: Vec[]): Pin[] {
   pins.forEach((pin, i) => {
     pin.s = i === pins.length - 1 ? length : total > 0 ? pin.s * (length / total) : (length * i) / (pins.length - 1);
   });
+  return pins;
+}
+
+/** The same with a hand on the chain: between it and the one who holds it all the slack, and none beyond. */
+function pinsFromHand(points: Vec[], { by, at }: { by: 0 | 1; at: Vec }): Pin[] {
+  const pins = measure(by === 0 ? [points[0], at, ...points.slice(1)] : [...points.slice(0, -1), at, points[points.length - 1]]);
+  const slack = Math.max(0, CHAIN_LENGTH - pins[pins.length - 1].s);
+  for (const pin of by === 0 ? pins.slice(1) : pins.slice(-1)) pin.s += slack;
   return pins;
 }
 

@@ -40,7 +40,7 @@ describe('Ghost Stairs', () => {
   test('Wren does not get Bodkin up to the first landing if he does nothing', () => {
     const landing = { ...room.room, exit: block(0, 2.6, 3.75, 5.25) };
     const reached = ({ heroes: [, bodkin] }: WorldView): boolean => bodkin.grounded && stands(bodkin.pos, landing);
-    const seeds = isThorough ? [1, 3, 5] : [3];
+    const seeds = isThorough ? [2, 3, 5, 8] : [3];
     expectNoWay(landing, { seeds, steps: 120_000, after: withHerUp(), who: 1, reached, idle: 1 }, { idle: undefined });
   }, LONG);
   test('nobody gets up the first stairs without Glow', () => cannotPass(firstStairs, { never: Btn.Skill }), LONG);

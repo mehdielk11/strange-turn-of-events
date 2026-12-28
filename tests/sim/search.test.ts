@@ -30,7 +30,7 @@ const acrossGap = {
  * other rooms.
  */
 test('finds the known way past the hoist of the grey room', () => {
-  const script = search(greyRoom, { seed: 7, steps: 600_000, after: acrossGap, never: Skill | Grab });
+  const script = search(greyRoom, { seed: 8, steps: 600_000, after: acrossGap, never: Skill | Grab });
   expect(script).not.toBeNull();
   expect(script!.slice(0, solutions.crossGap.length)).toEqual(solutions.crossGap);
   expect(script!.length).toBeLessThanOrEqual(solutions.crossGap.length + 1800);

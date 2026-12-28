@@ -57,14 +57,25 @@ export const TUG_SPEED = 4;
 export const TUG_WAIT_TICKS = 60;
 /** Steps for which a tugged hero slides before their feet brake: about 1 m in all on the flat. */
 export const TUG_SLIDE_TICKS = 12;
-export const CLIMB_SPEED = 2;
+/** Up the chain, on average: hand over hand, so in pulls, with a moment of rest at the end of each while the other hand reaches up. */
+export const CLIMB_SPEED = 1.6;
+/** Steps that one pull takes: with the speed above, 0.48 m of chain. */
+export const PULL_TICKS = 18;
 /** Most bend, in radians, with which the chain can be climbed: over a ledge's edge yes, over a beam no. */
 export const CLIMB_MAX_TURN = 1.75;
 /** A climber this close to a ledge's edge is lifted onto the ledge. */
 export const LEDGE_REACH = 0.6;
 /** A partner whose feet are this close to the height of a ledge's top stands on that ledge. */
 export const LEDGE_STAND = 0.1;
-export const LEDGE_LIFT_SPEED = 4;
+/** From this far below a ledge's top a hero has both hands on its edge, and pulls up. */
+export const LEDGE_HANG = 0.62;
+/** Pulling up over an edge is slowest where arms that pulled begin to push: that speed, how far the middle is above the edge then, */
+export const LEDGE_PULL_SPEED = 1.5;
+export const LEDGE_PRESS = 0.1;
+/** and how much faster it goes for each square metre from there. */
+export const LEDGE_EASE = 2;
+/** Then onto the ledge, a knee first. */
+export const LEDGE_STEP_SPEED = 2.2;
 /** How far in from the edge a lifted hero is put down. */
 export const LEDGE_INSET = 0.25;
 /** Room left between a lifted hero and the ledge. */
@@ -80,6 +91,8 @@ export const GRAB_BELOW = 0.1;
 export const GRAB_ABOVE = 0.55;
 /** Speed at which the hands draw a hero to the wall that they caught. */
 export const GRAB_PULL_SPEED = 5;
+/** How hard hands that catch a wall in a fall brake, in m/s²: from 5 m/s they slide 0.2 m before they hold. */
+export const CATCH_BRAKE = 60;
 /** Speed of a slide once the grip is gone. */
 export const SLIP_SPEED = 1.2;
 /** Hopping off: upwards, which is good for 0.6 m, and away from the wall. */

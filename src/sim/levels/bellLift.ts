@@ -40,8 +40,9 @@ export const bellLift: Room = {
     box(9.2, 14.1, -0.1, 0.3), // right of it
   ],
   ghosts: [box(11.4, 12.9, 2.3, 2.6)],
-  // The cells, down to the deep.
-  noReturn: [box(-3.2, -0.3, -5, 2), box(0.3, 2.2, -5, 2), box(6.9, 8.6, -5, 2.4), box(9.2, 14.1, -5, 2.2)],
+  // The cells, down to the deep. The later ones with the top of the wall between them: the floor over it would be whole again,
+  // and too low to jump from there.
+  noReturn: [box(-3.2, -0.3, -5, 2), box(0.3, 2.2, -5, 2), box(6.9, 14.1, -5, 4)],
   chainOver: { x: 0, y: 7 },
   spawns: [
     { x: 0.65, y: 0.5 },

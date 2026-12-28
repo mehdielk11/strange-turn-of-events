@@ -3,6 +3,9 @@ import { Btn, type Buttons } from './buttons';
 import { bendsAtFirst, cornersOf, pathLength, releaseBends, totalTurn, updateBends, type Bend, type Corner } from './chainPath';
 import { pullHeroes, stopAtContacts } from './chainSolver';
 import {
+  climbOn,
+  climbSpeed,
+  edgeInHands,
   hangOn,
   holds,
   invMass,
@@ -58,6 +61,13 @@ export type HeroView = {
   sinceJump: number;
   /** Steps until the next tug on the ground: TUG_WAIT_TICKS in the step that one was. */
   tugWait: number;
+  /**
+   * Climbing, hand over hand: how far this hero is in a pull with one hand, from 0 to 1, or with the other, from 1 to 2.
+   * null if not.
+   */
+  climb: number | null;
+  /** The edge of the ledge onto which this hero is climbing, with the hands on it. */
+  edge: Vec | null;
 };
 export type WorldView = {
   tick: number;
@@ -631,7 +641,8 @@ export class SimWorld {
     const body = this.body(i);
     const { x, y } = body.translation();
     const v = body.linvel();
-    const { bracing, heavy, grabbing, grip, glowing, sinceJump, tugWait } = this.state.heroes[i];
+    const hero = this.state.heroes[i];
+    const { bracing, heavy, grabbing, grip, glowing, sinceJump, tugWait, climbTicks } = hero;
     return {
       pos: { x, y },
       vel: { x: v.x, y: v.y },
@@ -643,6 +654,8 @@ export class SimWorld {
       glowing,
       sinceJump,
       tugWait,
+      climb: climbTicks > 0 ? (climbTicks - 1) / T.PULL_TICKS : null,
+      edge: edgeInHands(hero, { x, y }),
     };
   }
 
@@ -811,7 +824,8 @@ export class SimWorld {
   private climb(i: 0 | 1, { buttons, at, grounded, taut, turn, toward, along, v }: Moment): void {
     const { heroes } = this.state;
     const hero = heroes[i];
-    hero.climbing =
+    const lifted = hero.lift.length > 0;
+    const climbs =
       (buttons[i] & Btn.Tug) !== 0 &&
       !grounded[i] &&
       !hero.grabbing &&
@@ -819,10 +833,12 @@ export class SimWorld {
       isAnchor(heroes[i === 0 ? 1 : 0]) &&
       along[i].y > 0 &&
       turn <= T.CLIMB_MAX_TURN &&
-      (taut || hero.climbing);
-    if (!hero.climbing) return;
-    pullAlong(v[i], along[i], T.CLIMB_SPEED);
-    if (hero.lift.length === 0) hero.lift = this.liftOnto(i, at, toward[i]);
+      (taut || hero.climbTicks > 0);
+    if (climbs || lifted) climbOn(hero);
+    else hero.climbTicks = 0;
+    if (!climbs || lifted) return;
+    pullAlong(v[i], along[i], climbSpeed(hero));
+    hero.lift = this.liftOnto(i, at, toward[i]);
   }
 
   /** What the chain, the feet and the boxes make of the speeds that the heroes want. */
@@ -860,7 +876,7 @@ export class SimWorld {
     const next: [Vec, Vec] = [at[0], at[1]];
     for (const i of [0, 1] as const) {
       if (!holds(this.state.heroes[i])) continue;
-      next[i] = { x: at[i].x + v[i].x * T.DT, y: at[i].y };
+      next[i] = { x: at[i].x + v[i].x * T.DT, y: at[i].y + v[i].y * T.DT };
       if (pathLength(this.path(next)) - T.CHAIN_LENGTH <= Math.max(0, over)) continue;
       next[i] = at[i];
       v[i] = { x: 0, y: 0 };

@@ -159,6 +159,7 @@ export class HeroArt {
   readonly name: Text;
   readonly pose: HeroPose;
   private readonly looks: Looks;
+  readonly build: typeof WREN;
   /** Turned round to the left with the hero, and tipped with a hero who hangs. */
   private readonly body = new Container();
   private readonly halos = new Container({ alpha: 0.62 });
@@ -193,6 +194,7 @@ export class HeroArt {
 
   constructor(who: 'wren' | 'bodkin', kit: Kit) {
     const looks = (this.looks = LOOKS[who]);
+    this.build = looks.build;
     this.pose = new HeroPose(looks.build);
     this.name = nameTag(looks.title, looks.color);
 
@@ -242,7 +244,8 @@ export class HeroArt {
     this.halos.tint = hero.heavy ? 0xffc38a : hero.glowing ? COLOR.lamp : this.looks.halo;
     this.halos.alpha = hero.heavy ? 1 : 0.62;
     this.dress(body);
-    const isUp = body.farArm.end.y < body.shoulder.y;
+    // Hand over hand they are now above the shoulder, now below, but always in front.
+    const isUp = this.pose.doing === 'climb' || body.farArm.end.y < body.shoulder.y;
     if (isUp !== this.areHandsUp) this.body.addChild(...this.orders[Number(isUp)]);
     this.areHandsUp = isUp;
     this.look(body, dt);
