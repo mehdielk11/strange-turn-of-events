@@ -2,7 +2,7 @@ import type { Buttons } from '../sim/buttons';
 import { fingerprint } from '../sim/math';
 import { DT } from '../sim/tuning';
 import type { SimWorld, WorldView } from '../sim/world';
-import { isMessage, type Link, type Message, type PlayerSignal } from './link';
+import { isMessage, type Link, type Message, type PlayerSignal, type Tale } from './link';
 import * as T from './tuning';
 
 export type Status = 'waiting' | 'playing' | 'stalled' | 'paused';
@@ -77,10 +77,13 @@ class Run {
   readonly id: number;
   /** The room that we would begin in. */
   readonly room: number;
+  /** What we had to tell when it began. */
+  readonly tale: Tale | undefined;
 
-  constructor(id: number, room: number) {
+  constructor(id: number, room: number, tale?: Tale) {
     this.id = id;
     this.room = room;
+    this.tale = tale;
     // Nobody can press anything that acts before the delay is over.
     for (let t = 0; t < T.INPUT_DELAY; t++) {
       this.own.set(t, 0);
@@ -113,6 +116,8 @@ export class Session {
   private readonly now: () => number;
   private readonly corrected: ((was: WorldView, is: WorldView) => void) | undefined;
   private readonly signalled: ((s: PlayerSignal) => void) | undefined;
+  private readonly tale: (() => Tale) | undefined;
+  private readonly met: ((mine: Tale, theirs: Tale, room: number) => void) | undefined;
   private run: Run;
   private lastReached: { readonly room: number; readonly at: number };
   private stalled = false;
@@ -135,6 +140,8 @@ export class Session {
    * `world` is at the start of the room that this player would begin in. The run begins there, or in the partner's room
    * if that comes before it. `corrected` is told what the world was taken to be, and what it is, each time that ticks
    * were run again. `signalled` is told what the partner signals.
+   * `tale` is asked at the start of each run for what this player has to tell. `met` hears once in each run, before
+   * anything of it is certain, what both have told, and in which room it begins.
    */
   constructor(opts: {
     world: SimWorld;
@@ -143,6 +150,8 @@ export class Session {
     now: () => number;
     corrected?: (was: WorldView, is: WorldView) => void;
     signalled?: (s: PlayerSignal) => void;
+    tale?: () => Tale;
+    met?: (mine: Tale, theirs: Tale, room: number) => void;
   }) {
     this.world = opts.world;
     this.link = opts.link;
@@ -150,9 +159,11 @@ export class Session {
     this.now = opts.now;
     this.corrected = opts.corrected;
     this.signalled = opts.signalled;
+    this.tale = opts.tale;
+    this.met = opts.met;
     const { room } = this.world.view();
     this.lastReached = { room, at: 0 };
-    this.run = new Run(Math.max(0, Math.floor(this.now())), room);
+    this.run = new Run(Math.max(0, Math.floor(this.now())), room, this.tale?.());
     this.link.onMessage((m) => this.receive(m));
   }
 
@@ -205,6 +216,11 @@ export class Session {
    */
   get reached(): { readonly room: number; readonly at: number } {
     return this.lastReached;
+  }
+
+  /** The partner's buttons, as last heard for certain. */
+  get partnerHolds(): Buttons {
+    return this.run.theirs.get(this.run.confirmed) ?? 0;
   }
 
   /** Null if the game is not paused. */
@@ -419,7 +435,8 @@ export class Session {
   }
 
   private sayHello(): void {
-    this.link.send({ t: 'hello', run: this.run.id, room: this.run.room });
+    const { id, room, tale } = this.run;
+    this.link.send({ t: 'hello', run: id, room, ...(tale && { tale }) });
   }
 
   /** The last tick for which our buttons are settled. */
@@ -479,11 +496,11 @@ export class Session {
     const { run } = this;
     if (m.t === 'hello' && m.run > run.id) {
       this.restart(m.run);
-      this.meet(m.room);
+      this.meet(m);
     } else if (m.run !== run.id || (m.t === 'hello' && run.newestHeard > 0)) {
       this.countStray();
     } else if (m.t === 'hello') {
-      this.meet(m.room);
+      this.meet(m);
     } else if (run.theirRoom !== null && this.take(m)) {
       // What comes before the hello is as good as lost, and will be sent again.
       run.joined = true;
@@ -495,13 +512,14 @@ export class Session {
   }
 
   /** The partner is in this run, and would begin in that room. */
-  private meet(theirRoom: number): void {
+  private meet({ room: theirRoom, tale }: HelloMessage): void {
     const { run } = this;
     run.heardAt = this.now();
     if (run.theirRoom !== null) return;
     run.theirRoom = theirRoom;
     // The world is at the start of our own.
     if (theirRoom < run.room) this.begin(theirRoom);
+    if (run.tale && tale) this.met?.(run.tale, tale, Math.min(theirRoom, run.room));
   }
 
   private begin(room: number): void {
@@ -525,7 +543,7 @@ export class Session {
 
   private restart(id: number): void {
     const { room } = this.lastReached;
-    this.run = new Run(id, room);
+    this.run = new Run(id, room, this.tale?.());
     if (this.away) this.run.turn = 1;
     if (this.isPaused) this.holdUp();
     this.stalled = false;

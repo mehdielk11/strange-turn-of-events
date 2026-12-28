@@ -1,28 +1,44 @@
-import type { Settings } from '../app/settings';
-import { ACTIONS, changeKey, DEFAULT_KEYS, isRefusal, keyName, keyNames, type Action, type KeySets, type SetName } from '../input/keys';
+import type { Settings, SettingsStore } from '../app/settings';
+import { ACTIONS, changeKey, DEFAULT_KEYS, isRefusal, keyName, keyNames, type Action, type SetName } from '../input/keys';
 import { caps } from './controls';
 import { announce, button, el, heading, setText } from './dom';
 import type { Screen } from './lobby';
 import * as words from './words';
 
-type Save = (changed: Partial<Settings>) => void;
+/** Tells `use` of the settings now, and when they change, until this has left the page. */
+function follow(store: SettingsStore, root: HTMLElement, use: (settings: Settings) => void): void {
+  use(store.now());
+  let isNow = true;
+  const end = store.follow((settings) => {
+    if (isNow) return;
+    if (root.isConnected) use(settings);
+    else end();
+  });
+  isNow = false;
+}
 
-/** Everything that can be chosen. It takes effect at once, so there is nothing to confirm. */
-export function settingsScreen(settings: Settings, save: Save, go: { keys: () => void; back: () => void }): Screen {
+/**
+ * Everything that can be chosen. It takes effect at once, so there is nothing to confirm. `inRoom`: a friend is
+ * connected already, and so may know the address. It can't be hidden any more, and is not offered.
+ */
+export function settingsScreen(store: SettingsStore, go: { keys: () => void; back: () => void }, inRoom = false): Screen {
   const text = words.settings;
   const title = heading(text.title);
+  const { save } = store;
+  const uses: ((settings: Settings) => void)[] = [];
   const volume = (name: 'music' | 'effects'): HTMLElement => {
     const input = el('input', { type: 'range', min: '0', max: '100', step: '5' });
-    input.value = String(Math.round(settings[name] * 100));
-    const shown = el('output', {}, `${input.value}%`);
-    input.addEventListener('input', () => {
+    const shown = el('output');
+    uses.push((settings) => {
+      input.value = String(Math.round(settings[name] * 100));
       setText(shown, `${input.value}%`);
-      save({ [name]: Number(input.value) / 100 });
     });
+    input.addEventListener('input', () => save({ [name]: Number(input.value) / 100 }));
     return el('label', { className: 'volume' }, el('span', {}, text[name]), input, shown);
   };
   const choice = (name: 'muted' | 'calm' | 'hideAddress'): HTMLElement => {
-    const input = el('input', { type: 'checkbox', checked: settings[name] });
+    const input = el('input', { type: 'checkbox' });
+    uses.push((settings) => (input.checked = settings[name]));
     const about = el('p', { id: `${name}-about` }, text[`${name}About`]);
     input.setAttribute('aria-describedby', about.id);
     input.addEventListener('change', () => save({ [name]: input.checked }));
@@ -36,9 +52,10 @@ export function settingsScreen(settings: Settings, save: Save, go: { keys: () =>
     volume('effects'),
     choice('muted'),
     choice('calm'),
-    choice('hideAddress'),
+    ...(inRoom ? [] : [choice('hideAddress')]),
     el('div', { className: 'row' }, button(text.done, go.back, 'main'), button(text.keys, go.keys)),
   );
+  follow(store, root, (settings) => uses.forEach((use) => use(settings)));
   return { root, title, back: go.back };
 }
 
@@ -46,7 +63,7 @@ const SETS: readonly SetName[] = ['own', 'wren', 'bodkin'];
 const heroOf = (set: SetName): 0 | 1 | null => (set === 'own' ? null : set === 'wren' ? 0 : 1);
 
 /** Where each action gets another key. */
-export function keysScreen(keys: KeySets, save: Save, back: () => void): Screen {
+export function keysScreen(store: SettingsStore, back: () => void): Screen {
   const text = words.keys;
   const title = heading(text.title);
   const said = el('p', { className: 'said' }, text.about);
@@ -59,6 +76,7 @@ export function keysScreen(keys: KeySets, save: Save, back: () => void): Screen 
 
   const buttons = new Map<string, HTMLButtonElement>();
   const show = (): void => {
+    const { keys } = store.now();
     for (const set of SETS) {
       for (const action of ACTIONS) {
         const names = keyNames(keys[set][action]);
@@ -70,11 +88,10 @@ export function keysScreen(keys: KeySets, save: Save, back: () => void): Screen 
     }
   };
   const use = (set: SetName, action: Action, code: string): void => {
-    const result = changeKey(keys, set, action, code);
+    const result = changeKey(store.now().keys, set, action, code);
     const name = keyName(code);
     if (!isRefusal(result)) {
-      keys = result;
-      save({ keys });
+      store.save({ keys: result });
       return say(text.changed(name, words.actionName(action, heroOf(set))));
     }
     if (result.why === 'notFree') return say(text.notFree(name));
@@ -135,13 +152,14 @@ export function keysScreen(keys: KeySets, save: Save, back: () => void): Screen 
       { className: 'row' },
       button(words.settings.done, back, 'main'),
       button(text.reset, () => {
-        keys = DEFAULT_KEYS;
-        save({ keys });
-        show();
+        store.save({ keys: DEFAULT_KEYS });
         say(text.wasReset);
       }),
     ),
   );
-  show();
+  // Not while a key is waited for: what stands there says so.
+  follow(store, root, () => {
+    if (!waiting) show();
+  });
   return { root, title, back };
 }

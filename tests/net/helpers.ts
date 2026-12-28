@@ -1,5 +1,5 @@
 import { afterEach, expect } from 'vitest';
-import { LagLink, type Link, type Message, type PlayerSignal } from '../../src/net/link';
+import { LagLink, type Link, type Message, type PlayerSignal, type Tale } from '../../src/net/link';
 import { Session } from '../../src/net/session';
 import type { Buttons } from '../../src/sim/buttons';
 import { greyRoom } from '../../src/sim/levels/grey';
@@ -82,6 +82,8 @@ export class Side {
       now,
       corrected: (was, is) => this.onCorrected(was, is),
       signalled: (s) => this.onSignal(s),
+      tale: duel.stories && (() => duel.stories!.tales[player]),
+      met: (...what) => duel.stories?.met(player, ...what),
     });
     // Each side starts its frames at its own moment, as two windows do.
     this.nextFrameAt = duel.ms + (player + 1) * 5;
@@ -129,6 +131,8 @@ export class Duel {
     readonly rooms: Room[] = [greyRoom],
     /** The room that each player would begin in: the browser remembers it. */
     readonly starts: [number, number] = [0, 0],
+    /** What each has to tell when a run begins, and who hears of what both told. */
+    readonly stories?: { tales: Tale[]; met(player: 0 | 1, mine: Tale, theirs: Tale, room: number): void },
   ) {
     this.seed = seed * 1000;
     this.sides = [this.open(0), this.open(1)];

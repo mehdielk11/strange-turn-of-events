@@ -22,6 +22,13 @@ export function setText(element: HTMLElement, words: string): void {
   if (element.textContent !== words) element.textContent = words;
 }
 
+/** Puts the focus on the button that begins with these words, for who comes back to where it leads from. */
+export function focusButton(root: Element, words: string): void {
+  const found = [...root.querySelectorAll('button')].find((b) => b.textContent.startsWith(words));
+  // As if by Tab, so that it can be seen.
+  found?.focus({ focusVisible: true } as FocusOptions);
+}
+
 /** Has screen readers say something that others see. Also when it is what they said last. */
 export function announce(words: string): void {
   const news = document.getElementById('news')!;

@@ -111,6 +111,31 @@ test('the game can be played with a gamepad, and unplugging it lets go', async (
   await expect.poll(async () => (await signs(bodkin)).count).toBe('3');
   await hold([1]);
   await expect.poll(() => bodkin.evaluate(() => window.__grey!.view.heroes[0].glowing)).toBe(true);
+
+  // What closes the menu does nothing in the game.
+  await hold([]);
+  await wren.evaluate(() => window.dispatchEvent(new Event('gamepadconnected')));
+  const glowing = () => wren.evaluate(() => window.__grey!.view.heroes[0].glowing);
+  await expect.poll(glowing).toBe(false);
+  const y = await wren.evaluate(() => window.__grey!.view.heroes[0].pos.y);
+  for (const button of [0, 1]) {
+    await wren.waitForTimeout(100);
+    await hold([9]);
+    await expect(wren.locator('.menu')).toBeVisible();
+    await hold([]);
+    await wren.waitForTimeout(100);
+    await hold([button]);
+    await expect(wren.locator('.menu')).toBeHidden();
+    for (let i = 0; i < 10; i++) {
+      expect(await wren.evaluate(() => window.__grey!.view.heroes[0].pos.y), `button ${button}`).toBeCloseTo(y, 1);
+      expect(await glowing()).toBe(false);
+      await wren.waitForTimeout(30);
+    }
+    await hold([]);
+  }
+  await wren.waitForTimeout(100);
+  await hold([1]);
+  await expect.poll(glowing).toBe(true);
 });
 
 test('after four resets the crow shows the way, to both', async ({ pages }) => {

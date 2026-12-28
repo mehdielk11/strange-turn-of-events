@@ -42,6 +42,7 @@ test('gamepad maps every action; unplugging releases everything; small stick dri
 
 test('the first gamepad that has the usual layout is the one', () => {
   const { read } = setUp();
+  read(gamepad());
   expect(read(null, gamepad({ 0: 1 }, 0, { mapping: '' }), gamepad({ 2: 1 }), gamepad({ 1: 1 }))).toBe(Btn.Tug);
 });
 
@@ -63,4 +64,21 @@ test('a browser without gamepads, or that forbids them, has none', () => {
     throw new DOMException('Denied', 'SecurityError');
   });
   expect(pad.read()).toBe(0);
+});
+
+test('what is held when it is listened to again counts only once it was let go', () => {
+  const { read, pad } = setUp();
+  read(gamepad());
+  // A closed the menu, and is still down.
+  pad.release();
+  expect(read(gamepad({ 0: 1 }))).toBe(0);
+  expect(read(gamepad({ 0: 1, 1: 1 }, 1)), 'another one counts at once, and so does the stick').toBe(Btn.Skill | Btn.Right);
+  read(gamepad());
+  expect(read(gamepad({ 0: 1 }))).toBe(Btn.Jump);
+  // Let go and pressed again while nobody listened comes to the same.
+  pad.release();
+  pad.release();
+  expect(read(gamepad({ 0: 1, 7: 0.5 }))).toBe(0);
+  expect(read(gamepad({ 0: 1 }))).toBe(0);
+  expect(read(gamepad({ 0: 1, 7: 0.5 }))).toBe(Btn.Grab);
 });

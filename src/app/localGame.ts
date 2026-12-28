@@ -21,7 +21,17 @@ export class LocalGame extends Play {
 
   protected override menuOpened(isOpen: boolean): void {
     super.menuOpened(isOpen);
-    (this.game?.session as LocalSession | undefined)?.setStopped(isOpen);
+    this.standOrGo();
+  }
+
+  /** Each frame, as the menu may be open since before there was a game, and not every loss of the focus is told. */
+  protected override drawn(): void {
+    this.standOrGo();
+  }
+
+  /** Nobody far away has to be waited for, so nothing goes on that these two can't see to. */
+  private standOrGo(): void {
+    (this.game?.session as LocalSession | undefined)?.setStopped(this.menu.isOpen || !document.hasFocus());
   }
 
   protected notice(): Notice {

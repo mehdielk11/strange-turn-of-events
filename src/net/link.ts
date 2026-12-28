@@ -18,10 +18,19 @@ export type PlayerSignal =
   | { kind: 'count'; at: number }
   | { kind: Emote };
 
+/**
+ * What there is to tell at the end of a chapter: seconds of play, falls, and how many metres Wren was dragged by Bodkin,
+ * and he by her.
+ */
+export type Tale = { seconds: number; falls: number; dragged: [wren: number, bodkin: number] };
+
 /** `run` names one shared start from tick 0; messages of other runs are left over from before a restart. */
 export type Message =
-  /** `room` is where the sender would begin: the run does at the lower of the two. It is the same in all hellos of a run. */
-  | { t: 'hello'; run: number; room: number }
+  /**
+   * `room` is where the sender would begin: the run does at the lower of the two. It is the same in all hellos of a run,
+   * and so is `tale`: what the sender has to tell of the chapter so far.
+   */
+  | { t: 'hello'; run: number; room: number; tale?: Tale }
   /**
    * `buttons` are the sender's for the ticks up to and including `last`; `ack` is the last tick up to which it knows
    * all of the receiver's. `lead` is how many ticks the sender was ahead of the receiver on average, going by the
@@ -48,14 +57,23 @@ const ALL_BUTTONS = Object.values(Btn).reduce((all, bit) => all | bit, 0);
 /** Whether `n` is a whole number from 0 to `max`; the default leaves room to count on. */
 const isCount = (n: unknown, max = 2 ** 52): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
 
+/** The most of anything in a tale: 30 years. */
+export const MAX_TOLD = 1e9;
+const isAmount = (n: unknown): n is number => Number.isFinite(n) && (n as number) >= 0 && (n as number) <= MAX_TOLD;
+
+export function isTale(m: unknown): m is Tale {
+  const { seconds, falls, dragged } = Object(m) as Record<string, unknown>;
+  return isAmount(seconds) && isAmount(falls) && Number.isInteger(falls) && Array.isArray(dragged) && dragged.length === 2 && isAmount(dragged[0]) && isAmount(dragged[1]);
+}
+
 /** Whether something that came over a link has the form of a message. */
 export function isMessage(m: unknown): m is Message {
   if (typeof m !== 'object' || m === null) return false;
-  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known, kind, at } = m as Record<string, unknown>;
+  const { t, run, room, last, buttons, ack, lead, tick, value, data, turn, heard, known, kind, at, tale } = m as Record<string, unknown>;
   if (!isCount(run)) return false;
   switch (t) {
     case 'hello':
-      return isCount(room, MAX_ROOM);
+      return isCount(room, MAX_ROOM) && (tale === undefined || isTale(tale));
     case 'inputs':
       return (
         Array.isArray(buttons) &&

@@ -601,13 +601,50 @@ test('the menu says that the game goes on, stops nobody, and asks both to start 
   expect(await tickOf(bodkin)).toBeGreaterThan(tick);
   await click(wren, 'Restart room');
   await expect(says(wren, 'your friend has to hold Backspace too')).toBeVisible();
+  await expect(says(bodkin, 'Your friend wants to start the room again. Hold Backspace too.')).toBeVisible();
   await wren.keyboard.up('d');
   expect(await xOf(bodkin, 0)).toBeCloseTo(stood, 1);
   await bodkin.keyboard.down('Backspace');
   for (const page of pages) await expect.poll(() => xOf(page, 0)).toBeCloseTo(spawns[0].x, 1);
   await bodkin.keyboard.up('Backspace');
   await expect(says(wren, 'your friend has to hold Backspace too')).toBeHidden();
+  await expect(says(bodkin, 'Your friend wants to start the room again.')).toBeHidden();
   await expectSamePrints(pages);
+});
+
+test('after a reload both still have the same to tell at the end', async ({ pages }) => {
+  const [wren, bodkin] = pages;
+  const TALE = `strange-turn-tale-${crookedSteeple.id}`;
+  const taleOf = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { seconds: number; falls: number; dragged: number[] }, TALE);
+  await bodkin.goto(await makeRoom(wren));
+  for (const page of pages) await saveIn(page, '1');
+  // Only one of them has played before.
+  await wren.evaluate((key) => localStorage.setItem(key, '{"seconds":100,"falls":3,"dragged":[5,7]}'), TALE);
+  await click(bodkin, 'Join');
+  await getReady(pages);
+  await expect.poll(() => tickOf(bodkin), { timeout: 20_000 }).toBeGreaterThan(300);
+  await bodkin.reload();
+  for (const page of pages) await isPlaying(page);
+  await expect.poll(() => tickOf(bodkin)).toBeGreaterThan(60);
+  for (const page of pages) await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const [a, b] = [await taleOf(wren), await taleOf(bodkin)];
+  expect(a.seconds).toBeGreaterThan(105);
+  // They are not asked at the same moment.
+  expect(Math.abs(a.seconds - b.seconds)).toBeLessThan(1);
+  expect([b.falls, b.dragged]).toEqual([a.falls, a.dragged]);
+});
+
+test('in the lobby the keys have the names of this keyboard, also when the page was loaded again', async ({ pages: [page] }) => {
+  await page.addInitScript(() => {
+    const layout = new Map([['KeyW', 'z'], ['KeyA', 'q'], ['KeyQ', 'a'], ['KeyD', 'd']]);
+    const getLayoutMap = (): Promise<typeof layout> => new Promise((done) => setTimeout(() => done(layout), 300));
+    Object.defineProperty(navigator, 'keyboard', { value: { getLayoutMap } });
+  });
+  await makeRoom(page);
+  await expect(page.locator('.controls').first()).toContainText('Z');
+  await page.reload();
+  await expect(title(page)).toHaveText('Waiting for your friend');
+  await expect(page.locator('.controls').first()).toContainText('Z');
 });
 
 test('a pair begins in the lower of the two saved rooms, and after a reload in the room that it was in', async ({ pages }) => {
@@ -689,6 +726,7 @@ test('who comes back to a room without the friend, and then loses the server, is
 
 test('hiding the address without a relay says so, and playing without hiding it is one press away', async ({ pages: [page] }) => {
   await page.goto('/');
+  await expect(title(page)).toHaveText('Strange Turn Of Events');
   await tabTo(page, 'Settings');
   await page.keyboard.press('Enter');
   await tabTo(page, 'Hide my address');

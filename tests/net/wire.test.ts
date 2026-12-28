@@ -42,6 +42,7 @@ const longInputs: Message = {
 const messages: Message[] = [
   { t: 'hello', run: now, room: 0 },
   { t: 'hello', run: 0, room: 255 },
+  { t: 'hello', run: now, room: 3, tale: { seconds: 1234.016666666667, falls: 17, dragged: [0.1, 1e9] } },
   { t: 'inputs', run: now, last: 0, buttons: [0], ack: 1 },
   { t: 'inputs', run: now, last: 4711, buttons: [255, 0, 5], ack: 4700, lead: 0 },
   longInputs,
@@ -68,8 +69,9 @@ test('an inputs message is at most 40 bytes', () => {
   for (const m of messages) if (m.t === 'inputs') expect(encode(m).length).toBeLessThanOrEqual(38);
 });
 
-test('hello is 8 bytes, the last of them the room', () => {
-  expect(encode({ t: 'hello', run: now, room: 3 })).toHaveLength(8);
+test('hello is 9 bytes, with the room before the last, and 37 with a tale', () => {
+  expect(encode({ t: 'hello', run: now, room: 3 })).toHaveLength(9);
+  expect(encode({ t: 'hello', run: now, room: 3, tale: { seconds: 1, falls: 1, dragged: [1, 1] } })).toHaveLength(37);
   expect(encode({ t: 'hello', run: now, room: 3 })[7]).toBe(3);
 });
 

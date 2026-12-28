@@ -70,3 +70,19 @@ test('on a French keyboard keys are named as they are there, and the one with M 
   await learnKeyboard();
   expect(keyName('KeyW')).toBe('W');
 });
+
+test('chosen keys outlast another layout, and only the key with M on it is the sound’s', async () => {
+  const on = async (layout: [string, string][]): Promise<void> => {
+    vi.stubGlobal('navigator', { keyboard: { getLayoutMap: async () => new Map(layout) } });
+    await learnKeyboard();
+  };
+  await on([['Semicolon', ';'], ['KeyM', 'm']]);
+  const mine = changed(DEFAULT_KEYS, 'bodkin', 'tug', 'Semicolon');
+  await on([['Semicolon', 'm'], ['KeyM', ',']]);
+  expect(checkedKeys(mine)).toEqual(mine);
+  const comma = changed(DEFAULT_KEYS, 'own', 'tug', 'KeyM');
+  expect(checkedKeys(comma)).toEqual(comma);
+  vi.stubGlobal('navigator', {});
+  await learnKeyboard();
+  expect(changeKey(DEFAULT_KEYS, 'own', 'tug', 'KeyM')).toEqual({ why: 'notFree' });
+});

@@ -8,6 +8,9 @@ export class FakeElement {
   onclick: (() => void) | null = null;
   readonly dataset: Record<string, string> = {};
   readonly firstElementChild = null;
+  readonly classList = { add: () => {}, remove: () => {}, toggle: () => {} };
+  /** Whether it is in the page. */
+  isConnected = true;
   private children: Child[] = [];
 
   constructor(readonly tag: string) {}
@@ -47,6 +50,15 @@ export class FakeElement {
 
   querySelector(): FakeElement | null {
     return [...this.buttons.values()][0] ?? null;
+  }
+
+  querySelectorAll(): FakeElement[] {
+    return [...this.buttons.values()];
+  }
+
+  /** All elements of this kind. */
+  all(tag: string): FakeElement[] {
+    return this.children.flatMap((child) => (typeof child === 'string' ? [] : [...(child.tag === tag ? [child] : []), ...child.all(tag)]));
   }
 
   press(words: string): void {

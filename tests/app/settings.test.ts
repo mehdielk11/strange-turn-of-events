@@ -81,3 +81,32 @@ test('the camera is calm where the computer asks for it, until the player choose
   saveSettings({ calm: true });
   expect((await load(kept)).loadSettings().calm).toBe(true);
 });
+
+test('where the browser is full, a choice lasts as long as the page, and older ones do not come back', async () => {
+  const kept = new Map<string, string>();
+  const { loadSettings, saveSettings } = await load(kept);
+  saveSettings({ music: 0.2 });
+  const { getItem } = localStorage;
+  vi.stubGlobal('localStorage', { getItem, setItem: () => { throw new Error('full'); } });
+  saveSettings({ hideAddress: true });
+  saveSettings({ music: 0 });
+  expect(loadSettings()).toMatchObject({ hideAddress: true, music: 0 });
+  // There is room again.
+  vi.stubGlobal('localStorage', { getItem, setItem: (k: string, v: string) => void kept.set(k, v) });
+  saveSettings({ effects: 0.3 });
+  expect((await load(kept)).loadSettings()).toMatchObject({ hideAddress: true, music: 0, effects: 0.3 });
+});
+
+test('what is chosen in another tab counts here too', async () => {
+  const listeners: ((e: { key: string | null }) => void)[] = [];
+  vi.stubGlobal('addEventListener', (what: string, cb: (typeof listeners)[0]) => what === 'storage' && listeners.push(cb));
+  const kept = new Map<string, string>();
+  const { followSettings, loadSettings } = await load(kept);
+  const heard: boolean[] = [];
+  followSettings(({ muted }) => heard.push(muted));
+  kept.set('strange-turn-settings', JSON.stringify({ ...loadSettings(), muted: true }));
+  for (const listen of listeners) listen({ key: 'something-else' });
+  expect(heard).toEqual([false]);
+  for (const listen of listeners) listen({ key: 'strange-turn-settings' });
+  expect(heard).toEqual([false, true]);
+});

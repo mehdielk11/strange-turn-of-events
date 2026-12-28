@@ -24,12 +24,39 @@ const inBackground = (page: Page): Promise<boolean> => page.evaluate(() => windo
 async function playHere(page: Page, room = 0): Promise<void> {
   await page.addInitScript(
     ([key, room]) => void (localStorage.getItem(key) ?? localStorage.setItem(key, room)),
-    [`strange-turn-room-${crookedSteeple.id}`, String(room)] as const,
+    [`strange-turn-room-${crookedSteeple.id}-one-keyboard`, String(room)] as const,
   );
   await page.goto('/');
   await click(page, 'Play on one keyboard');
   await click(page, room ? 'Go on where you were' : 'Start');
   await expect.poll(() => page.evaluate(() => window.__grey?.view.tick ?? 0), { timeout: 30_000 }).toBeGreaterThan(60);
+}
+
+/** The least contrast of a text with the painting behind it, which `expectReadable` can't see. */
+async function leastOnPainting(page: Page, selector: string): Promise<number> {
+  const text = page.locator(selector);
+  const color = await text.evaluate((e) => getComputedStyle(e).color.match(/\d+/g)!.map(Number));
+  await text.evaluate((e) => void (e.style.color = 'transparent'));
+  const shot = (await text.screenshot()).toString('base64');
+  await text.evaluate((e) => void (e.style.color = ''));
+  return page.evaluate(
+    async ([shot, color]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${shot}`;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      canvas.drawImage(image, 0, 0);
+      const { data } = canvas.getImageData(0, 0, image.width, image.height);
+      const light = (rgb: ArrayLike<number>): number => {
+        const [r, g, b] = [0, 1, 2].map((i) => (rgb[i] / 255 <= 0.04045 ? rgb[i] / 255 / 12.92 : ((rgb[i] / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      let most = 0;
+      for (let i = 0; i < data.length; i += 4) most = Math.max(most, light(data.subarray(i, i + 3)));
+      return (light(color) + 0.05) / (most + 0.05);
+    },
+    [shot, color] as const,
+  );
 }
 
 /** Has both press a script from soon on. */
@@ -136,8 +163,8 @@ test('the menus work by keyboard alone, and Escape stops the game for both', asy
   await expectReadable(page, 'one keyboard');
   await page.keyboard.press('Escape');
   await expect(title(page)).toHaveText('Strange Turn Of Events');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  // Back at the button that led there.
+  expect(await focused()).toContain('Play on one keyboard');
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowDown');
   expect(await focused()).toBe('Start');
@@ -171,6 +198,59 @@ test('the menus work by keyboard alone, and Escape stops the game for both', asy
   expect(await focused()).toBe('Leave the game');
   await page.keyboard.press('Enter');
   await expect(title(page)).toHaveText('Strange Turn Of Events');
+});
+
+test('nothing goes on behind a menu that was opened while the game was made, nor in a window without the focus', async ({ page }) => {
+  await page.addInitScript(() => {
+    // As soon as there is a place for the picture.
+    const watching = new MutationObserver(() => {
+      if (!document.querySelector('.stage')) return;
+      watching.disconnect();
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+    });
+    watching.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/');
+  await click(page, 'Play on one keyboard');
+  await click(page, 'Start');
+  await expect(title(page)).toHaveText('Paused');
+  await expect.poll(() => page.evaluate(() => window.__grey !== undefined), { timeout: 30_000 }).toBe(true);
+  await page.waitForTimeout(700);
+  expect(await tickOf(page)).toBe(0);
+  await click(page, 'Continue');
+  await expect.poll(() => tickOf(page)).toBeGreaterThan(20);
+
+  await page.evaluate(() => void (document.hasFocus = () => false));
+  await expect(says(page, 'Click here to play')).toBeVisible();
+  const stood = await tickOf(page);
+  await page.waitForTimeout(700);
+  expect(await tickOf(page)).toBe(stood);
+  await page.evaluate(() => void (document.hasFocus = () => true));
+  await expect.poll(() => tickOf(page)).toBeGreaterThan(stood + 10);
+});
+
+test('in small windows the ending can be scrolled to its buttons, and the first page stands out from the moon', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 683, height: 384 } });
+  await page.goto('/');
+  await expect(title(page)).toHaveText('Strange Turn Of Events');
+  for (const [width, height] of [[600, 900], [390, 700]]) {
+    await page.setViewportSize({ width, height });
+    expect(await leastOnPainting(page, '.start > .about'), `${width} x ${height}`).toBeGreaterThan(4.5);
+  }
+  await page.setViewportSize({ width: 683, height: 384 });
+  await page.evaluate(async () => {
+    const { Overlay } = (await import('/src/ui/overlay.ts' as string)) as typeof import('../src/ui/overlay');
+    const overlay = new Overlay(0, { again: () => {}, leave: () => {} });
+    const place = document.getElementById('page')!;
+    place.className = 'playing';
+    place.replaceChildren(overlay.root);
+    overlay.show({ kind: 'won', again: false, tale: { seconds: 1466, falls: 17, dragged: [46, 113] } });
+  });
+  const again = page.getByRole('button', { name: 'Play again' });
+  await page.locator('.card.won').hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(again).toBeInViewport({ ratio: 1 });
+  await page.close();
 });
 
 test('the ending shows after the last room and Play again starts over for both', async ({ page }) => {

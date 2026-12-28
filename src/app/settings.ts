@@ -1,4 +1,5 @@
 import { checkedKeys, DEFAULT_KEYS, type KeySets } from '../input/keys';
+import { keep, kept } from './keep';
 
 /** What a player has chosen. This browser keeps it; it is never sent anywhere. */
 export type Settings = {
@@ -26,8 +27,8 @@ const isVolume = (v: unknown): v is number => typeof v === 'number' && v >= 0 &&
 
 export function loadSettings(): Settings {
   try {
-    const kept: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    const { hideAddress, music, effects, muted, calm, keys } = Object(kept) as Partial<Settings>;
+    const found: unknown = JSON.parse(kept(KEY) ?? 'null');
+    const { hideAddress, music, effects, muted, calm, keys } = Object(found) as Partial<Settings>;
     if (typeof calm === 'boolean') calmChosen = calm;
     chosen = {
       hideAddress: typeof hideAddress === 'boolean' ? hideAddress : chosen.hideAddress,
@@ -38,7 +39,7 @@ export function loadSettings(): Settings {
       keys: keys === undefined ? chosen.keys : checkedKeys(keys),
     };
   } catch {
-    // Storage is blocked, or what it holds is damaged.
+    // What the browser holds is damaged.
   }
   return chosen;
 }
@@ -47,17 +48,24 @@ export function loadSettings(): Settings {
 export function saveSettings(changed: Partial<Settings>): void {
   chosen = { ...loadSettings(), ...changed };
   calmChosen = changed.calm ?? calmChosen;
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ ...chosen, calm: calmChosen }));
-  } catch {
-    // Then they last as long as this page.
-  }
+  keep(KEY, JSON.stringify({ ...chosen, calm: calmChosen }));
   for (const follow of followers) follow(chosen);
 }
 
-/** Tells of the settings now and whenever they are changed on this page. Returns what ends that. */
+// Another tab has changed them, or has cleared all that is kept.
+globalThis.addEventListener?.('storage', ({ key }) => {
+  if (key !== KEY && key !== null) return;
+  const now = loadSettings();
+  for (const follow of followers) follow(now);
+});
+
+/** Tells of the settings now and whenever they are changed, here or in another tab. Returns what ends that. */
 export function followSettings(follow: (settings: Settings) => void): () => void {
   followers.add(follow);
   follow(loadSettings());
   return () => void followers.delete(follow);
 }
+
+/** All of this, for the screens on which the settings are changed. */
+export const settingsStore = { now: loadSettings, save: saveSettings, follow: followSettings };
+export type SettingsStore = typeof settingsStore;

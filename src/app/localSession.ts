@@ -58,6 +58,11 @@ export class LocalSession implements AnySession {
     return this.lastReached;
   }
 
+  /** Nobody is far away. */
+  get partnerHolds(): Buttons {
+    return 0;
+  }
+
   get ahead(): number {
     return this.owed;
   }
@@ -75,7 +80,7 @@ export class LocalSession implements AnySession {
     this.resumeAt = away ? Infinity : this.now() + COUNTDOWN_MS;
   }
 
-  /** Stands still, as long as the menu is open. */
+  /** Stands still until it is told to go on, without a countdown. */
   setStopped(stopped: boolean): void {
     this.stopped = stopped;
   }

@@ -174,7 +174,10 @@ export const game = {
   notFocused: 'Click here to play',
   menu: 'Menu',
   both: 'Wren and Bodkin',
-  asking: 'Starting the room again: your friend has to hold Backspace too.',
+  asking: {
+    me: 'Starting the room again: your friend has to hold Backspace too.',
+    friend: 'Your friend wants to start the room again. Hold Backspace too.',
+  },
   won: 'You made it!',
   time: 'Time',
   falls: 'Falls',
