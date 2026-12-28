@@ -198,8 +198,8 @@ screen at 60 Hz, Windows 11, Chrome 158, on 28 December 2026.
 | | Measured | Limit |
 |---|---|---|
 | One step of the game (there are 60 a second), usually | 0.05 ms | 2 ms |
-| Working out 10 steps again, 99 times in 100 | under 1.8 ms | 8 ms |
-| Drawing one picture, on average, by room | 1.9 to 2.7 ms | 4 ms |
+| Working out 10 steps again, 99 times in 100 | under 1.9 ms | 8 ms |
+| Drawing one picture, on average, by room | 1.8 to 2.7 ms | 4 ms |
 | The slowest frame on the way from one room to the next | 2.9 to 6.7 ms of work | 8 ms |
 | Frames a second that the game plays and draws, in both windows at 100 ms ping and 2% loss | 60 | 58/60 of an empty page |
 | Frames a second of an empty page at the same moment | 60 | |
