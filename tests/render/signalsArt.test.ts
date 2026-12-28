@@ -61,9 +61,17 @@ test('words and faces cover neither hero nor name if there is any room, are alwa
 test('what would cover a hero goes to the nearer side of them, if there is room', () => {
   const screen = { width: 800, height: 600 };
   const at = { x: 300, y: 100, width: 200, height: 60 };
-  expect(besideOf(at, { x: 100, y: 100, width: 60, height: 100 }, screen)).toEqual(at);
-  expect(besideOf(at, { x: 320, y: 100, width: 60, height: 100 }, screen).x).toBe(388);
-  expect(besideOf(at, { x: 440, y: 100, width: 60, height: 100 }, screen).x).toBe(232);
+  expect(besideOf(at, [{ x: 100, y: 100, width: 60, height: 100 }], screen)).toEqual(at);
+  expect(besideOf(at, [{ x: 320, y: 100, width: 60, height: 100 }], screen).x).toBe(388);
+  expect(besideOf(at, [{ x: 440, y: 100, width: 60, height: 100 }], screen).x).toBe(232);
   // At the edge there is only one side.
-  expect(besideOf({ ...at, x: 8 }, { x: 40, y: 100, width: 60, height: 100 }, screen).x).toBe(108);
+  expect(besideOf({ ...at, x: 8 }, [{ x: 40, y: 100, width: 60, height: 100 }], screen).x).toBe(108);
+});
+
+test('stepping aside for one hero never covers the other if there is room', () => {
+  const screen = { width: 1280, height: 600 };
+  const at = { x: 510, y: 0, width: 260, height: 170 };
+  const bodies = [320, 640].map((x) => ({ x: x - 32, y: 60, width: 64, height: 100 }));
+  const free = besideOf(at, bodies, screen);
+  expect(bodies.some((b) => covers(free, b))).toBe(false);
 });

@@ -55,6 +55,17 @@ export class SignalsArt {
     this.time += dt;
     const figures = heads.map((at) => figureAt(at, zoom));
     const taken = [...names.filter((t) => t.visible).map(rectOf), ...figures];
+    // First, as all else can make way for it.
+    this.count.visible = signs.count !== null;
+    if (signs.count !== null) {
+      this.count.text = signs.count;
+      this.count.style.fill = signs.count === 'GO!' ? COLOR.lamp : COLOR.light;
+      const middle = { ...COUNT, x: (screen.width - COUNT.width) / 2, y: COUNT.y - COUNT.height / 2 };
+      const free = besideOf(middle, figures, screen);
+      this.count.position.set(free.x + free.width / 2, COUNT.y);
+      taken.push(free);
+    }
+
     this.marks.forEach((art, who) => {
       const mark = signs.marks.find((m) => m.who === who);
       art.visible = mark !== undefined;
@@ -79,15 +90,6 @@ export class SignalsArt {
 
     this.crow.shape.visible = signs.crow;
     if (signs.crow) this.crow.draw(onScreen(hint), screen, this.time);
-
-    this.count.visible = signs.count !== null;
-    if (signs.count !== null) {
-      this.count.text = signs.count;
-      this.count.style.fill = signs.count === 'GO!' ? COLOR.lamp : COLOR.light;
-      const middle = { ...COUNT, x: (screen.width - COUNT.width) / 2, y: COUNT.y - COUNT.height / 2 };
-      const free = figures.reduce((at, figure) => besideOf(at, figure, screen), middle);
-      this.count.position.set(free.x + free.width / 2, COUNT.y);
-    }
   }
 }
 
@@ -111,11 +113,13 @@ const figureAt = ({ x, y }: Vec, zoom: number): Rect => ({
 const shared = (a: Rect, b: Rect): number =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
-/** Moves something sideways if it would cover `body`: to the side that is nearer and has room for it. */
-export function besideOf(at: Rect, body: Rect, screen: Size): Rect {
-  if (shared(at, body) === 0) return at;
-  const ways = [body.x - GAP - at.width, body.x + body.width + GAP].filter((x) => x >= 0 && x + at.width <= screen.width);
-  const x = ways.sort((a, b) => Math.abs(a - at.x) - Math.abs(b - at.x))[0] ?? at.x;
+/** Moves something sideways if it would cover one of `bodies`: to the nearest place that covers none, or least. */
+export function besideOf(at: Rect, bodies: Rect[], screen: Size): Rect {
+  const covered = (x: number): number => bodies.reduce((sum, body) => sum + shared({ ...at, x }, body), 0);
+  const ways = [at.x, ...bodies.flatMap((body) => [body.x - GAP - at.width, body.x + body.width + GAP])];
+  const [x] = ways
+    .filter((x) => x === at.x || (x >= 0 && x + at.width <= screen.width))
+    .sort((a, b) => covered(a) - covered(b) || Math.abs(a - at.x) - Math.abs(b - at.x));
   return { ...at, x };
 }
 
