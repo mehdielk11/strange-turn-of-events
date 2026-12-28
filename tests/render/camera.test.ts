@@ -98,3 +98,14 @@ test('who wants less movement gets no looking ahead, and no zoom but what it tak
   expect(lively.follow(pair(1), 800, 880, DT, 5).x).toBeGreaterThan(first.x + 0.5);
   for (let apart = 1; apart < 4; apart += 0.1) expect(calm.follow(pair(apart), 800, 880, DT, 0, true).zoom).toBeCloseTo(first.zoom);
 });
+
+test('when the tower falls the picture is turned back by a quarter, and rolls until it is level', () => {
+  const angles = Array.from({ length: 100 }, (_, steps) => rollOf({ turned: steps, shaking: 0 }, false).angle);
+  expect(angles[0]).toBeCloseTo(Math.PI / 2);
+  angles.slice(1).forEach((angle, i) => {
+    expect(angle).toBeLessThanOrEqual(angles[i]);
+    expect(angles[i] - angle).toBeLessThan(0.03);
+  });
+  expect(angles[90]).toBeCloseTo(0);
+  expect(rollOf({ turned: LONG_AGO, shaking: 0 }, false)).toEqual({ angle: 0, x: 0, y: expect.closeTo(0), light: 1 });
+});

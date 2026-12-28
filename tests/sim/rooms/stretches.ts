@@ -34,18 +34,22 @@ export const LONG = 300_000;
 
 type Limits = Partial<Pick<Search, 'idle' | 'never' | 'reached'>>;
 
-/** Nobody passes under these limits, while the same search does find the way with the `control` ones, by default none. */
-export function cannotPass({ solution, leg: name, goal, seeds, steps }: Stretch, limits: Limits, control: Limits = {}): void {
+/**
+ * Nobody passes under these limits, while the same search does find the way with the `control` ones, by default none. Or it
+ * finds one in a room with some `boxes` more, still under the limits: a way round that was there once.
+ */
+export function cannotPass({ solution, leg: name, goal, seeds, steps }: Stretch, limits: Limits, control: Limits | { boxes: Box[] } = {}): void {
   const { script, legs } = recordingOf(solution);
   const found = legs.find((l) => l.leg.name === name);
   if (!found) throw new Error(`The solution of ${solution.room.name} has no "${name}", but ${legs.map((l) => l.leg.name).join(', ')}`);
   const { leg, at } = found;
   const after = { script: script.slice(0, at), ends: (view: Parameters<typeof canBegin>[0]) => canBegin(view, leg) };
-  const none: Limits = { idle: undefined, never: 0 };
-  expectNoWay({ ...solution.room, exit: goal }, {
+  const { room } = solution;
+  const changes = 'boxes' in control ? { room: { ...room, boxes: [...room.boxes, ...control.boxes], exit: goal } } : { idle: undefined, never: 0, ...control };
+  expectNoWay({ ...room, exit: goal }, {
     seeds: isThorough ? seeds : seeds.slice(0, 1),
     steps: isThorough ? Math.max(steps, THOROUGH / seeds.length) : steps,
     after,
     ...limits,
-  }, { ...none, ...control });
+  }, changes);
 }

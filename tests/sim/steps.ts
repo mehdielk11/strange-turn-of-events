@@ -42,7 +42,7 @@ export const swapped = ({ name, from, steps }: Leg): Leg => ({
   steps: steps.map(([wren, bodkin]): Step => [bodkin, wren]),
 });
 
-const towards = (way: number): Buttons => (way > 0 ? Right : way < 0 ? Left : 0);
+export const towards = (way: number): Buttons => (way > 0 ? Right : way < 0 ? Left : 0);
 const isStill = ({ grounded, vel }: HeroView): boolean => grounded && Math.abs(vel.x) < 0.3;
 /** Steers so as to come to a stop at `x`: lets go in time. */
 function steer({ pos, vel, grounded }: HeroView, x: number): Buttons {

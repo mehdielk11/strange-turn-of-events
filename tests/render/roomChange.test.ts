@@ -94,6 +94,13 @@ test('beginning the same room again after the end is a change as well', () => {
   expect(seen.find((p) => p.isNew)!.light).toBe(0);
 });
 
+test('as the tower falls the picture goes on in full light, with the next room at once', () => {
+  const change = inHall();
+  const fallen = change.draw({ ...view(1, 60, 0), turned: 0 }, 0, 60, DT);
+  expect(fallen).toMatchObject({ view: { room: 1 }, light: 1, isNew: true });
+  expect(change.draw({ ...view(1, 61, 1), turned: 1 }, 0, 61, DT)).toMatchObject({ view: { room: 1 }, light: 1, isNew: false });
+});
+
 describe('in two windows', () => {
   test.each([50, 75, 100])('a wrong guess at the change is never seen: %i ms one way', (oneWayMs) => {
     /** Changes that a window's world took back. */

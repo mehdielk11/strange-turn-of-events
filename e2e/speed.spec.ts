@@ -1,4 +1,5 @@
 import { chromium, expect, test, type Page } from '@playwright/test';
+import type {} from './look/main';
 import type { Grey } from '../src/app/testHook';
 import { MAX_GUESSED, MAX_TICKS_PER_FRAME } from '../src/net/tuning';
 import { crookedSteeple } from '../src/sim/levels';
@@ -176,4 +177,22 @@ test('speed: going from room to room takes no longer than any other frame', asyn
     expect(slowest, `work in a frame on the way into room ${to}`).toBeLessThan(8);
   }
   expect(errors).toEqual([]);
+});
+
+test('speed: drawing takes less than 4 ms in every room', async ({ browser, baseURL }) => {
+  test.setTimeout(300_000);
+  for (const [i, room] of crookedSteeple.rooms.entries()) {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1920, height: 1080 } });
+    await page.goto(`/e2e/look/index.html?room=${i + 1}`);
+    await expect.poll(() => page.evaluate(() => Boolean(window.__look)), { timeout: 30_000 }).toBe(true);
+    const times = await page.evaluate(async () => {
+      const look = window.__look!;
+      for (let goesOn = true, t = 0; goesOn && t < 960; t += 20) goesOn = await look.advance(20);
+      return [...look.times];
+    });
+    const mean = times.reduce((a, b) => a + b, 0) / times.length;
+    console.log(`${room.name}: drawing takes ${mean.toFixed(2)} ms on average`);
+    expect(mean, room.name).toBeLessThan(4);
+    await page.close();
+  }
 });

@@ -9,7 +9,7 @@ const SIZES = [[1920, 1080], [1366, 768], [2560, 1080], [640, 420]] as const;
 const TICKS = 240;
 
 for (const [i, room] of crookedSteeple.rooms.entries()) {
-  test(`${room.name}: both heroes stay in view at every size, and drawing is quick`, async ({ browser, baseURL }) => {
+  test(`${room.name}: both heroes stay in view at every size`, async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL, viewport: { width: 1920, height: 1080 } });
     await page.goto(`/e2e/look/index.html?room=${i + 1}`);
     await expect.poll(() => page.evaluate(() => Boolean(window.__look)), { timeout: 30_000 }).toBe(true);
@@ -33,10 +33,6 @@ for (const [i, room] of crookedSteeple.rooms.entries()) {
         expect(x > 0 && x < w && y > 0 && y < h, `a hero at ${x.toFixed()}, ${y.toFixed()} of ${w} x ${h}`).toBe(true);
       }
     }
-    const times = await page.evaluate(() => window.__look!.times);
-    const mean = times.reduce((a, b) => a + b, 0) / times.length;
-    console.log(`${room.name}: drawing takes ${mean.toFixed(2)} ms on average`);
-    expect(mean).toBeLessThan(4);
     await page.close();
   });
 }

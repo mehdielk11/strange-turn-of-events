@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { ChainView, LINKS, layLinks } from '../../src/render/chainView';
 import type { Vec } from '../../src/sim/math';
+import { turned } from '../../src/sim/room';
 import { CHAIN_LENGTH, DT } from '../../src/sim/tuning';
 import { block } from '../sim/helpers';
 
@@ -148,4 +149,15 @@ test('a platform that goes soft lets the chain on it fall, and one that is solid
   };
   expect(lowest([platform])).toBeGreaterThan(0.5);
   expect(lowest([])).toBeLessThan(0);
+});
+
+// `turn` turns the points of `pins` twice, as `drawn` holds the same ones: the chain leaps. Once each is turned only once, `.fails` goes.
+test('a quarter turn of the room takes the chain along as it hangs', () => {
+  const view = new ChainView();
+  const ends = [{ x: 0, y: 4 }, { x: 2, y: 4 }];
+  const before = settle(view, ends, false, 0.5);
+  view.turn();
+  const after = view.update(ends.map(turned), false, 0);
+  // It hangs to the side now, not down.
+  expect(distance(turned(middle(before)), middle(after))).toBeLessThan(0.1);
 });
