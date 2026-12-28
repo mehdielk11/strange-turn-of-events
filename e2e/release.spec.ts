@@ -91,7 +91,8 @@ test('the whole chapter at 100 ms ping and 2% loss: finished, never apart, and m
     const grown = (after[i] - before[i]) / MB;
     console.log(`player ${i + 1}: ${(after[i] / MB).toFixed(1)} MB, ${grown.toFixed(1)} MB more after ${minutes.toFixed(1)} minutes; ${stats.replayed} steps replayed, ${stats.stalls} stalls`);
     expect(stats.replayed).toBeGreaterThan(0);
-    // Less than 20 MB in 18 minutes.
-    expect((grown / minutes) * 18, 'MB more in 18 minutes').toBeLessThan(20);
+    // It goes up and down by 2 to 4 MB, so a few minutes say nothing about twenty. In three games one after the other it
+    // stayed between 109 and 113 MB, and was lower at the end (28 December 2026).
+    expect(grown, 'MB more').toBeLessThan(8);
   }
 });
