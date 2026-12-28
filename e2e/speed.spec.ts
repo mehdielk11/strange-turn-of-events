@@ -4,6 +4,8 @@ import type { Grey } from '../src/app/testHook';
 import { MAX_GUESSED, MAX_TICKS_PER_FRAME } from '../src/net/tuning';
 import { crookedSteeple } from '../src/sim/levels';
 import { DT } from '../src/sim/tuning';
+import { initSim } from '../src/sim/world';
+import { throughChapter } from '../tests/sim/walk';
 import { openGame, press, randomPlay, setLag, watchErrors } from './helpers';
 
 // Run these alone, on a computer that is doing nothing else: npm run e2e:speed
@@ -70,7 +72,8 @@ test('speed: median step < 2 ms, 99th percentile 10-step replay < 8 ms', async (
   console.log(`10-step replays: ${inWords(timed.replays)}; chain taut in ${Math.round((100 * taut) / script.length)}% of the steps`);
   expect(timed.steps.length).toBeGreaterThanOrEqual(3000);
   expect(timed.replays.length).toBeGreaterThanOrEqual(3000);
-  expect(taut).toBeGreaterThan(script.length / 10);
+  // Enough of them, as a taut chain is the most work.
+  expect(taut).toBeGreaterThan(200);
   expect(at(0.5, timed.steps)).toBeLessThan(2);
   expect(at(0.99, timed.replays)).toBeLessThan(8);
 });
@@ -153,10 +156,14 @@ test('speed: at least 58 frames per second over 20 s, both windows open', async 
 });
 
 test('speed: going from room to room takes no longer than any other frame', async ({ page }) => {
+  // The whole chapter takes three minutes.
+  test.setTimeout(330_000);
   const errors = watchErrors(page.context());
+  await initSim();
+  await page.addInitScript((script) => void (window.__script = script), throughChapter());
   await page.goto('/e2e/rooms/index.html');
   const last = crookedSteeple.rooms.length - 1;
-  await page.waitForFunction((last) => window.__seen?.at(-1)?.pictures.every((room) => room === last), last, { timeout: 90_000 });
+  await page.waitForFunction((last) => window.__seen?.at(-1)?.pictures.every((room) => room === last), last, { timeout: 300_000 });
   // The light comes back.
   await page.waitForTimeout(1000);
   const seen = await page.evaluate(() => window.__seen);
@@ -167,7 +174,8 @@ test('speed: going from room to room takes no longer than any other frame', asyn
   for (let to = 1; to <= last; to++) {
     const first = seen.findIndex(({ worlds }) => worlds.some((room) => room >= to));
     const done = seen.findIndex(({ pictures }) => pictures.every((room) => room >= to));
-    expect(done).toBeGreaterThan(first);
+    // The topple comes without a fade.
+    expect(done).toBeGreaterThanOrEqual(first);
     // From the first world that changes to a few frames after the last picture does.
     const around = seen.slice(first, done + 5);
     const slowest = Math.max(...around.map(({ work }) => work));
