@@ -17,7 +17,7 @@ const rooms = [hall, next];
 /** Wren at `x` and Bodkin beside her, `since` steps after they came into the room. */
 const view = (room: number, tick: number, since: number, x = 0): WorldView => {
   const hero = (at: number) => ({ pos: { x: at, y: 0.5 }, vel: { x: 0, y: 0 }, grounded: true, bracing: false, heavy: false, grabbing: false, grip: 1, glowing: false, sinceJump: 30, tugWait: 0, climb: null, edge: null });
-  return { tick, room, since, restarted: false, heroes: [hero(x), hero(x + 1)], bends: [], taut: false, chained: true, finished: false, finishedAt: null, ghosts: [], cracked: [], bell: null, fails: 0, failedAt: null, shaking: 0, turned: 1e6 };
+  return { tick, room, since, restarted: false, heroes: [hero(x), hero(x + 1)], bends: [], taut: false, chained: true, finished: false, finishedAt: null, ghosts: [], cracked: [], bell: null, fails: 0, failedAt: null, shaking: 0, way: 'lanterns', lantern: null, chimes: [], winds: [], turned: 1e6 };
 };
 const wrenAt = (p: Picture): number => p.view.heroes[0].pos.x;
 

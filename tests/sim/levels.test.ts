@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { cornersOf, updateBends, type Bend } from '../../src/sim/chainPath';
-import { crookedSteeple } from '../../src/sim/levels';
+import { crookedSteeple, tower } from '../../src/sim/levels';
 import { checked, checkRoom } from '../../src/sim/levels/check';
 import { greyRoom } from '../../src/sim/levels/grey';
 import type { Vec } from '../../src/sim/math';
@@ -134,13 +134,27 @@ describe('corners', () => {
 describe('checking levels', () => {
   test('there is nothing wrong with any room of the game', () => {
     expect(checkRoom(full(), said)).toEqual([]);
-    for (const room of [...practice, ...crookedSteeple.rooms]) expect(checkRoom(room, words.bubbles), room.name).toEqual([]);
-    const { rooms } = crookedSteeple;
+    for (const room of [...practice, ...tower.rooms]) expect(checkRoom(room, words.bubbles), room.name).toEqual([]);
+    const { rooms } = tower;
     expect(checked(rooms, words.bubbles)).toBe(rooms);
     expect(new Set(rooms.map((r) => r.name)).size).toBe(rooms.length);
   });
 
+  test('the tower has all the first rooms in their order, goes up all the way, and falls over once', () => {
+    const { rooms } = tower;
+    expect(rooms.filter((r) => !r.tall).map((r) => r.name)).toEqual(crookedSteeple.rooms.map((r) => r.name));
+    expect(rooms.filter((r) => r.tall).map((r) => r.up)).toEqual([0, 50, 100, 150, 200, 250]);
+    const heights = rooms.map((r) => r.up!);
+    expect(heights).toEqual(heights.toSorted((a, b) => a - b));
+    // The two rooms of the fall follow on each other.
+    expect(rooms[rooms.findIndex((r) => r.topples) + 1].turns).toBe(1);
+  });
+
   const damaged: [string, (r: Room) => void, RegExp][] = [
+    ['a hidden bell in the wall', (r) => (r.chimes = [{ x: -6.1, y: 3 }]), /^hidden bell 1 is inside a box$/],
+    ['a hidden bell far away', (r) => (r.chimes = [{ x: 0, y: 99 }]), /^hidden bell 1 is far outside the room$/],
+    ['wind where nobody climbs', (r) => (r.winds = [{ inside: block(-2, 2, 1, 4), push: 9, every: 300, lasts: 100 }]), /^it has wind, and only a tall room can$/],
+    ['a pit in a tall room', (r) => (r.tall = true), /^it is tall, and has no floor from wall to wall to fall on$/],
     ['no name', (r) => (r.name = ' '), /^it has no name$/],
     ['no boxes', (r) => (r.boxes = []), /^it has no boxes$/],
     ['Wren in a wall', (r) => (r.spawns[0] = { x: -6, y: 0.5 }), /^Wren starts inside a box$/],

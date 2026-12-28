@@ -1,6 +1,6 @@
 import { chainAtFirst, pathLength } from '../chainPath';
 import type { Vec } from '../math';
-import { crosses, isClear, isInside, toppled, type Box, type Room } from '../room';
+import { crosses, distanceTo, isClear, isInside, toppled, type Box, type Room } from '../room';
 import { CHAIN_LENGTH, HERO_HALF_HEIGHT, HERO_RADIUS } from '../tuning';
 
 /** What heroes say, by its key. It comes from outside, as the simulation knows nothing of the page. */
@@ -28,7 +28,7 @@ export function checkRoom(room: Room, words: Words): string[] {
   // All else is worked out with these.
   const gaps = missing(room);
   if (gaps.length > 0) return gaps;
-  const { boxes, ghosts, cracked, bell, bubbles, spawns, exit, chainFrom, fallY, hint, hints = [] } = room;
+  const { boxes, ghosts, cracked, bell, bubbles, spawns, exit, chainFrom, fallY, hint, hints = [], winds = [], chimes = [], tall } = room;
 
   const problems: string[] = [];
   const check = (isFine: boolean, problem: string): void => void (isFine || problems.push(problem));
@@ -47,6 +47,12 @@ export function checkRoom(room: Room, words: Words): string[] {
     ...(chainFrom ? [['chainFrom', chainFrom] satisfies [string, Box]] : []),
     ...bubbles.flatMap(({ when }, i): [string, Box][] => (when === 'start' ? [] : [[`the place of bubble ${i + 1}`, when.inside]])),
   ];
+  winds.forEach(({ inside, push, every, lasts }, i) => {
+    sized.push([`the place of wind ${i + 1}`, inside]);
+    check(push !== 0, `wind ${i + 1} does not blow`);
+    check(lasts > 0 && lasts < every, `wind ${i + 1} lasts ${lasts} of every ${every} steps, and never begins or never ends`);
+  });
+  check(winds.length === 0 || tall === true, 'it has wind, and only a tall room can');
   for (const [what, b] of sized) check(b.hw > 0 && b.hh > 0, `${what} has no size`);
   if (bell) check(bell.swings > 0, `the bell rings after ${bell.swings} swings`);
   bubbles.forEach(({ words: key }, i) => {
@@ -77,8 +83,16 @@ export function checkRoom(room: Room, words: Words): string[] {
     ...hints.flatMap(({ inside, at }, i): [string, Vec][] => [[`hint ${i + 2}`, at], [`the place of hint ${i + 2}`, inside]]),
     ...(bell ? ([['the bell', bell.at], ['the clapper', bell.clapper]] satisfies [string, Vec][]) : []),
     ...bubbles.flatMap(({ when }, i): [string, Vec][] => (when === 'start' ? [] : [[`the place of bubble ${i + 1}`, when.inside]])),
+    ...winds.map(({ inside }, i): [string, Vec] => [`the place of wind ${i + 1}`, inside]),
+    ...chimes.map((at, i): [string, Vec] => [`hidden bell ${i + 1}`, at]),
   ];
   for (const [what, at] of marks) check(isNear(at), `${what} is far outside the room`);
+  chimes.forEach((at, i) => check(!boxes.some((b) => distanceTo(b, at) < 0.15), `hidden bell ${i + 1} is inside a box`));
+  // Nobody is put back there.
+  const isFloor = (b: Box): boolean =>
+    top(b) <= Math.min(...spawns.map(({ y }) => y)) &&
+    [b.x - b.hw, b.x + b.hw].every((x) => boxes.some((wall) => wall !== b && top(wall) > top(b) + 2 * STEP_DOWN && Math.abs(wall.x - x) < wall.hw + 1e-6));
+  check(!tall || boxes.some(isFloor), 'it is tall, and has no floor from wall to wall to fall on');
 
   const solid = [...boxes, ...cracked, ...(bell && !bell.loose ? [bell.clapper] : [])];
   const lowest = Math.min(...[...solid, ...ghosts].map(top));
@@ -166,6 +180,9 @@ function missing(room: unknown): string[] {
       }),
     ),
     hint: place,
+    up: (value, path) => void (value === undefined || number(value, path)),
+    winds: (value, path) => void (value === undefined || list(fields({ inside: sized, push: number, every: number, lasts: number }))(value, path)),
+    chimes: (value, path) => void (value === undefined || list(place)(value, path)),
     hints: (value, path) => void (value === undefined || list(fields({ inside: sized, at: place }))(value, path)),
   })(room, '');
   return problems;

@@ -134,6 +134,8 @@ export const GHOST_MARGIN = 0.01;
 // Cracked floors.
 /** Steps for which one holds a standing Heavy. */
 export const CRACK_TICKS = 30;
+/** In a tall room, where nobody is put back, a broken one is whole again after this many steps, once nothing is in its way. */
+export const MEND_TICKS = 480;
 /** Falling on it at this speed, Heavy goes straight through: from 0.72 m up. A step down of 0.5 m gives 5 m/s. */
 export const CRACK_FALL_SPEED = 6;
 
@@ -165,6 +167,26 @@ export const LONG_AGO = 1e6;
 export const FREE_STEP = 0.05;
 /** and no further than this. */
 export const FREE_REACH = 1.5;
+
+// Wind, in a tall room.
+/** A gust takes this many steps to rise, and to die down. */
+export const GUST_RISE = 40;
+/** It makes nobody faster than this in the air, */
+export const WIND_MOST = 16;
+/** and drives who stands, and does not hold on, along at this share of its strength: 14 m/s² is good for 1.7 m/s. */
+export const WIND_DRIFT = 0.12;
+/** The same for who is in the air: 14 m/s² carries a jump along at 4.2 m/s more. */
+export const WIND_CARRY = 0.3;
+/** What of it Heavy feels. */
+export const WIND_ON_HEAVY = 0.25;
+
+// Lanterns, in a tall room: places that the two mark themselves, to come back to.
+/** Steps for which Wren glows and Bodkin is heavy, side by side, until one is there. */
+export const LIGHT_TICKS = 90;
+/** How near to each other they must stand. */
+export const LIGHT_NEAR = 2.5;
+/** This near to a hidden bell, in metres, a hero has it. */
+export const CHIME_REACH = 0.75;
 
 /** Steps both heroes must stand before their places are remembered. */
 export const SAFE_TICKS = 15;

@@ -28,7 +28,7 @@ import {
   type HeroState,
 } from './hero';
 import { fingerprint, type Vec } from './math';
-import { BROKEN, crackFurther, isLit, newBell, solidAtFirst, solidBoxes, swingBell, type BellState } from './props';
+import { BROKEN, crackFurther, gustOf, isLit, newBell, solidAtFirst, solidBoxes, swingBell, windAt, type BellState } from './props';
 import {
   contactsAt,
   crosses,
@@ -47,6 +47,15 @@ import {
   type Wall,
 } from './room';
 import * as T from './tuning';
+
+/**
+ * The three ways to play. In a tall room `lanterns` lets the two light a few places themselves, to come back to; `cursed` has
+ * none; with a `helping` hand there are always more, and hands hold on for twice as long.
+ */
+export const WAYS = ['lanterns', 'cursed', 'helping'] as const;
+export type Way = (typeof WAYS)[number];
+/** Lanterns to begin a tall room with. Nobody lights as many as the last. */
+const LANTERNS: Record<Way, number> = { lanterns: 2, cursed: 0, helping: 9999 };
 
 /** Hero 0 = Wren, hero 1 = Bodkin. */
 export type HeroView = {
@@ -106,6 +115,16 @@ export type WorldView = {
   bell: { angle: number; rung: number; way: -1 | 0 | 1; push: -1 | 0 | 1 } | null;
   /** Steps for which the tower has been shaking, up to `SHAKE_TICKS`, when it falls; 0 if it does not. */
   shaking: number;
+  way: Way;
+  /**
+   * In a tall room: how many lanterns the two can still light, how far along the next one is, from 0 to 1, and where the last one
+   * stands; null if there is none yet. Both holding Reset leads back to that.
+   */
+  lantern: { left: number; lighting: number; at: Vec | null } | null;
+  /** For each hidden bell of the room, whether somebody has touched it. */
+  chimes: boolean[];
+  /** For each wind of the room, how hard it blows now, in m/s² to the right. */
+  winds: number[];
   /** Steps since the tower fell on its side: 0 in the step in which it did, `LONG_AGO` or nearly if it did not. */
   turned: number;
 };
@@ -168,6 +187,11 @@ type State = {
   /** For each cracked floor, the steps for which Heavy has stood on it. At CRACK_TICKS it is broken. */
   cracks: number[];
   bell: BellState | null;
+  way: Way;
+  /** Lanterns that are left, steps for which the two have been at the next one, and the place of the last. */
+  lanterns: { left: number; ticks: number; lit: Place | null };
+  /** For each hidden bell, whether it was found. */
+  chimes: boolean[];
   /** Steps for which the tower has been shaking. */
   shaking: number;
   /** Steps since it fell on its side, counted no further than LONG_AGO. */
@@ -279,14 +303,22 @@ const isBell = (v: unknown, has: boolean): boolean =>
  * partner, who may send anything.
  */
 function isState(v: unknown, rooms: Room[], cornersIn: Corner[][]): v is State {
-  const { tick, room: n, since, finishedAt, fails, failedAt, heroes, chained, bends, active, solid, cracks, bell, shaking, turned, safe, safeTicks, resetTicks, exitTicks } =
+  const { way, lanterns, chimes, tick, room: n, since, finishedAt, fails, failedAt, heroes, chained, bends, active, solid, cracks, bell, shaking, turned, safe, safeTicks, resetTicks, exitTicks } =
     Object(v) as Partial<State>;
-  const { at, chained: safeChained, bends: safeBends, solid: safeSolid } = Object(safe) as Partial<Place>;
   if (!Number.isInteger(n) || !(n! in rooms)) return false;
   const room = rooms[n!];
   const corners = cornersIn[n!].length;
   const props = propsOf(room).length;
+  const isPlace = (v: unknown): boolean => {
+    const { at, chained, bends, solid } = Object(v) as Partial<Place>;
+    return arePair(at, isVec) && typeof chained === 'boolean' && areBends(bends, corners) && areFlags(solid, props);
+  };
+  const { left, ticks, lit } = Object(lanterns) as Partial<State['lanterns']>;
   return (
+    WAYS.includes(way!) &&
+    areNumbers([left, ticks], 2) &&
+    (lit === null || isPlace(lit)) &&
+    areFlags(chimes, room.chimes?.length ?? 0) &&
     [tick, since, fails, shaking, turned, safeTicks, resetTicks, exitTicks].every(Number.isFinite) &&
     [finishedAt, failedAt].every((at) => at === null || Number.isFinite(at)) &&
     areFlags(active, corners) &&
@@ -295,11 +327,9 @@ function isState(v: unknown, rooms: Room[], cornersIn: Corner[][]): v is State {
     areNumbers(cracks, room.cracked.length) &&
     isBell(bell, room.bell !== undefined) &&
     arePair(heroes, isHeroState) &&
-    areFlags([chained, safeChained], 2) &&
+    typeof chained === 'boolean' &&
     areBends(bends, corners) &&
-    arePair(at, isVec) &&
-    areBends(safeBends, corners) &&
-    areFlags(safeSolid, props)
+    isPlace(safe)
   );
 }
 
@@ -367,17 +397,17 @@ export class SimWorld {
   private readonly allCorners: Corner[][];
   private state: State;
 
-  constructor(rooms: Room[], start = 0) {
+  constructor(rooms: Room[], start = 0, way: Way = 'lanterns') {
     this.rooms = rooms;
     this.allCorners = rooms.map((room) => cornersOf(room.boxes, propsOf(room), room.turns));
     ({ physics: this.physics, bodies: this.bodies } = build(rooms[start]));
-    this.state = this.newState(start);
+    this.state = this.newState(start, way);
   }
 
-  /** Begins again from tick 0, in this room: just like a new world that starts there. */
-  startAt(room: number): void {
+  /** Begins again from tick 0, in this room: just like a new world that starts there. The way to play stays as it is unless it is given. */
+  startAt(room: number, way = this.state.way): void {
     this.load(room);
-    this.state = this.newState(room);
+    this.state = this.newState(room, way);
   }
 
   step(buttons: [Buttons, Buttons]): void {
@@ -390,7 +420,7 @@ export class SimWorld {
 
     const from = this.places();
     for (const i of [0, 1] as const) useSkill(state.heroes[i], buttons[i], i === 1);
-    state.cracks = this.room.cracked.map((floor, f) => crackFurther(floor, state.cracks[f], from[1], state.heroes[1].heavy));
+    state.cracks = this.room.cracked.map((floor, f) => crackFurther(floor, state.cracks[f], from[1], state.heroes[1].heavy, this.room.tall));
     // Before the ground is looked for, so that nobody stands or jumps on what is gone.
     this.switchProps(from);
     const grounded: [boolean, boolean] = [this.grounded(this.body(0)), this.grounded(this.body(1))];
@@ -399,10 +429,14 @@ export class SimWorld {
       this.putAt(back);
       state.fails++;
       state.failedAt = state.tick;
-    } else this.setVelocities(buttons, from, grounded);
+    } else {
+      if (this.room.tall) this.light(from, grounded);
+      this.setVelocities(buttons, from, grounded);
+    }
     this.physics.step();
     if (!state.chained) this.snapOn(this.places());
     else if (!back) state.bends = this.bend(state.bends, from, this.places());
+    this.findChimes();
     if (state.bell) swingBell(state.bell, this.pushOnBell(buttons), this.room.bell!.swings);
     if (this.room.topples) this.watchBell();
     else this.watchExit();
@@ -446,8 +480,8 @@ export class SimWorld {
 
   view(): WorldView {
     const at = this.places();
-    const { tick, room, since, finishedAt, fails, failedAt, solid, cracks, bell, shaking, turned, resetTicks } = this.state;
-    const { ghosts } = this.room;
+    const { tick, room, since, finishedAt, fails, failedAt, solid, cracks, bell, shaking, turned, resetTicks, way, lanterns, chimes } = this.state;
+    const { ghosts, tall, winds = [] } = this.room;
     return {
       tick,
       heroes: [this.heroView(0), this.heroView(1)],
@@ -464,6 +498,10 @@ export class SimWorld {
       ghosts: ghosts.map((_, g) => solid[g]),
       cracked: cracks.map((steps, f) => (solid[ghosts.length + f] ? steps / T.CRACK_TICKS : BROKEN)),
       bell: bell && { angle: bell.angle, rung: bell.rung, way: signOf(bell.speed || -bell.angle), push: signOf(bell.push) },
+      way,
+      lantern: tall ? { left: lanterns.left, lighting: Math.min(1, lanterns.ticks / T.LIGHT_TICKS), at: lanterns.lit && { ...lanterns.lit.at[0] } } : null,
+      chimes,
+      winds: winds.map((wind) => gustOf(wind, since)),
       shaking,
       turned,
     };
@@ -482,8 +520,8 @@ export class SimWorld {
   }
 
   /** What `State` is when a room begins, at tick 0. */
-  private newState(room: number): State {
-    const { boxes, cracked, bell } = this.rooms[room];
+  private newState(room: number, way: Way): State {
+    const { boxes, cracked, bell, chimes = [], tall } = this.rooms[room];
     const safe = startOf(this.rooms[room], this.allCorners[room]);
     const { solid, chained, bends } = safe;
     return {
@@ -500,6 +538,9 @@ export class SimWorld {
       solid,
       cracks: cracked.map(() => 0),
       bell: bell ? newBell() : null,
+      way,
+      lanterns: { left: tall ? LANTERNS[way] : 0, ticks: 0, lit: null },
+      chimes: chimes.map(() => false),
       shaking: 0,
       turned: T.LONG_AGO,
       safe,
@@ -517,9 +558,42 @@ export class SimWorld {
 
   /** Goes on in another room, or in the same one from its beginning. Keys that are held are not pressed anew by that. */
   private enter(room: number): void {
-    const { tick, resetTicks, heroes } = this.state;
+    const { tick, resetTicks, heroes, way } = this.state;
     this.load(room);
-    this.state = { ...this.newState(room), tick, resetTicks, heroes: [stillHeld(heroes[0]), stillHeld(heroes[1])] };
+    this.state = { ...this.newState(room, way), tick, resetTicks, heroes: [stillHeld(heroes[0]), stillHeld(heroes[1])] };
+  }
+
+  /** Steps for which a hero can hold on with fresh hands. */
+  private get mostGrip(): number {
+    return this.state.way === 'helping' ? 2 * T.GRIP_TICKS : T.GRIP_TICKS;
+  }
+
+  /**
+   * Side by side on firm stone, Wren glowing and Bodkin heavy: her flame, and he drives the post in. Then a lantern stands there,
+   * and both come back to it when they hold Reset. Each needs a new press.
+   */
+  private light(at: [Vec, Vec], grounded: [boolean, boolean]): void {
+    const { state, room, corners } = this;
+    const { lanterns, heroes, chained, bends, solid } = state;
+    const isStone = ({ box }: Corner): boolean => box < room.boxes.length;
+    const isOn =
+      lanterns.left > 0 &&
+      heroes[0].glowing &&
+      heroes[1].heavy &&
+      size(minus(at[0], at[1])) <= T.LIGHT_NEAR &&
+      ([0, 1] as const).every((i) => grounded[i] && this.hasFloor(this.body(i), 0) && feetTouch(contactsAt(room.boxes, at[i]))) &&
+      bends.every((b) => isStone(corners[b.corner]));
+    lanterns.ticks = isOn ? Math.min(lanterns.ticks + 1, T.LIGHT_TICKS + 1) : 0;
+    if (lanterns.ticks !== T.LIGHT_TICKS) return;
+    lanterns.left--;
+    lanterns.lit = { at: [clean(at[0]), clean(at[1])], chained, bends, solid };
+  }
+
+  private findChimes(): void {
+    const { state, room } = this;
+    if (!room.chimes || !state.chimes.includes(false)) return;
+    const at = this.places();
+    state.chimes = room.chimes.map((c, n) => state.chimes[n] || at.some((p) => size(minus(p, c)) <= T.CHIME_REACH));
   }
 
   /** Once both have stood in the exit for long enough, the next room begins, or the chapter is finished. */
@@ -654,7 +728,7 @@ export class SimWorld {
       bracing,
       heavy,
       grabbing,
-      grip: grip / T.GRIP_TICKS,
+      grip: Math.min(1, grip / this.mostGrip),
       glowing,
       sinceJump,
       tugWait,
@@ -693,7 +767,7 @@ export class SimWorld {
   private placeToReturnTo(at: [Vec, Vec], grounded: [boolean, boolean]): Place | null {
     const { state, room } = this;
     if (state.resetTicks === T.RESET_TICKS) {
-      state.safe = startOf(room, this.corners);
+      state.safe = state.lanterns.lit ?? startOf(room, this.corners);
       state.bell &&= newBell();
       return state.safe;
     }
@@ -755,7 +829,8 @@ export class SimWorld {
 
   /** Turns the buttons, gravity and the chain into velocities, before the physics step. */
   private setVelocities(buttons: [Buttons, Buttons], at: [Vec, Vec], grounded: [boolean, boolean]): void {
-    const { heroes } = this.state;
+    const { state } = this;
+    const { heroes } = state;
     const now = this.look(buttons, at, grounded);
     const { v, contacts, toward, along, walls, taut } = now;
 
@@ -768,13 +843,13 @@ export class SimWorld {
     const held = ([0, 1] as const).map((i) => isAnchor(heroes[i]));
     for (const i of [0, 1] as const) {
       takeStance(heroes[i], buttons[i], grounded[i], feetTouch(contacts[i]));
-      useHands(heroes[i], buttons[i], at[i], grounded[i], walls[i], helped[i]);
+      useHands(heroes[i], buttons[i], at[i], grounded[i], walls[i], helped[i], this.mostGrip);
     }
 
     const footings = ([0, 1] as const).map((i) => {
       const edge = this.edgeInReach(i, now);
       const pressed = grounded[i] ? stepOnto(heroes[i], buttons[i], v[i], (dx) => this.hasFloor(this.body(i), dx)) : buttons[i];
-      if (!heroes[i].grabbing) return move(heroes[i], pressed, v[i], grounded[i], taut, toward[i].x - at[i].x, edge, this.room.tall);
+      if (!heroes[i].grabbing) return move(heroes[i], pressed, v[i], grounded[i], taut, toward[i].x - at[i].x, edge, this.room.tall, windAt(this.room, at[i], state.since));
       hangOn(heroes[i], buttons[i], v[i], grounded[i], walls[i]!, edge);
       return null;
     });

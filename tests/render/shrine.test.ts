@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import { bookAt, fallsIn } from '../../src/render/books';
 import { shrineOf } from '../../src/render/shrine';
-import { crookedSteeple } from '../../src/sim/levels';
+import { tower } from '../../src/sim/levels';
 import { topple } from '../../src/sim/levels/topple';
 
-test.each(crookedSteeple.rooms.filter((r) => !r.bell?.loose).map((room) => [room.name, room] as const))('%s has a shrine on solid ground, near where both start', (_, room) => {
+test.each(tower.rooms.filter((r) => !r.bell?.loose).map((room) => [room.name, room] as const))('%s has a shrine on solid ground, near where both start', (_, room) => {
   const at = shrineOf(room)!;
   expect(at).not.toBeNull();
   const under = room.boxes.filter((b) => Math.abs(b.x - at.x) < b.hw && Math.abs(b.y + b.hh - at.y) < 1e-6);

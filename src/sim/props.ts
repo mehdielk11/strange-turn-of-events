@@ -1,5 +1,5 @@
 import type { Vec } from './math';
-import { distanceTo, feetTouch, contactsAt, propsOf, type Box, type Room } from './room';
+import { distanceTo, feetTouch, contactsAt, propsOf, type Box, type Room, type Wind } from './room';
 import * as T from './tuning';
 
 /** What `WorldView.cracked` says of a floor that is not there: it broke, or something is in its way as it comes back. */
@@ -21,10 +21,23 @@ export const solidAtFirst = (room: Room): boolean[] => propsOf(room).map((_, p) 
 export const solidIn = (room: Room, view: { ghosts: boolean[]; cracked: number[] }): boolean[] =>
   propsOf(room).map((_, p) => view.ghosts[p] ?? (view.cracked[p - room.ghosts.length] !== BROKEN && !isLoose(room, p)));
 
-/** For how many steps Heavy has stood on a floor, after one more step. */
-export function crackFurther(floor: Box, steps: number, bodkin: Vec, heavy: boolean): number {
-  if (steps >= T.CRACK_TICKS) return steps;
+/**
+ * For how many steps Heavy has stood on a floor, after one more step. One that `mends` is broken for a while, counted on from
+ * there, and then whole.
+ */
+export function crackFurther(floor: Box, steps: number, bodkin: Vec, heavy: boolean, mends = false): number {
+  if (steps >= T.CRACK_TICKS) return !mends ? steps : steps < T.CRACK_TICKS + T.MEND_TICKS ? steps + 1 : 0;
   return heavy && feetTouch(contactsAt([floor], bodkin)) ? steps + 1 : 0;
+}
+
+/** How hard the wind blows at a place `since` steps after the heroes came into the room, in m/s² to the right. */
+export const windAt = ({ winds = [] }: Room, at: Vec, since: number): number =>
+  winds.reduce((sum, wind) => sum + (distanceTo(wind.inside, at) === 0 ? gustOf(wind, since) : 0), 0);
+
+/** The same for one wind, anywhere that it blows. */
+export function gustOf({ push, every, lasts, after = 0 }: Wind, since: number): number {
+  const at = (since - after) % every;
+  return at <= 0 || at >= lasts ? 0 : push * Math.min(1, at / T.GUST_RISE, (lasts - at) / T.GUST_RISE);
 }
 
 /** The clapper of a bell. Plain data, saved as JSON. */

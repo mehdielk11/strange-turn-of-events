@@ -20,6 +20,12 @@ export type Box = { x: number; y: number; hw: number; hh: number };
  */
 export type Bell = { at: Vec; clapper: Box; swings: number; loose?: true };
 
+/**
+ * Wind in a part of a tall room, in gusts: every `every` steps one that lasts `lasts` steps. `push` is its full strength in m/s²,
+ * above 0 to the right. The first begins `after` steps after the heroes have come.
+ */
+export type Wind = { inside: Box; push: number; every: number; lasts: number; after?: number };
+
 /** Something a hero says once: when the room begins, or when that hero comes to a place. `words` is a key, not the text. */
 export type Bubble = { who: 0 | 1; words: string; when: 'start' | { inside: Box } };
 
@@ -56,6 +62,12 @@ export type Room = {
    * floor, and nobody is put back, so it must have a floor below everything.
    */
   tall?: true;
+  /** How many metres up the tower its lowest floor is. Leave it out where nobody counts. */
+  up?: number;
+  /** Only in a tall room. */
+  winds?: Wind[];
+  /** Small bells that are hidden here, to be found by touching them. */
+  chimes?: Vec[];
   /**
    * If a room has this, it has no way out until its bell has rung in full. Then the tower shakes and falls on its side: the
    * next room is this one, turned with `toppled`, and both come into it as they are.
@@ -112,6 +124,7 @@ export function quarterTurn({ turns, ...room }: Room): Room {
     ...(room.noReturn && { noReturn: room.noReturn.map(turnedBox) }),
     ghosts: room.ghosts.map(turnedBox),
     cracked: room.cracked.map(turnedBox),
+    ...(room.chimes && { chimes: room.chimes.map(turned) }),
     ...(room.bell && { bell: { ...room.bell, at: turned(room.bell.at), clapper: turnedBox(room.bell.clapper) } }),
     bubbles: room.bubbles.map((b) => (b.when === 'start' ? b : { ...b, when: { inside: turnedBox(b.when.inside) } })),
     hint: turned(room.hint),

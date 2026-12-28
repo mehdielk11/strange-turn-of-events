@@ -125,9 +125,9 @@ export function takeStance(hero: HeroState, buttons: Buttons, grounded: boolean,
  * Holds on to `wall` while the button is held, or catches it. `helped`: the partner holds this hero up by the chain.
  *
  * So that nobody climbs a wall alone, hop by hop, the hands catch no higher than they last held. Being helped up is another
- * matter.
+ * matter. `most`: steps for which this hero can hold on with fresh hands.
  */
-export function useHands(hero: HeroState, buttons: Buttons, at: Vec, grounded: boolean, wall: Wall | null, helped: boolean): void {
+export function useHands(hero: HeroState, buttons: Buttons, at: Vec, grounded: boolean, wall: Wall | null, helped: boolean, most = T.GRIP_TICKS): void {
   if (hero.grabWait > 0) hero.grabWait--;
   if (grounded || helped) hero.grabLimit = ANY_HEIGHT;
 
@@ -144,7 +144,7 @@ export function useHands(hero: HeroState, buttons: Buttons, at: Vec, grounded: b
     hero.hopTicks = grounded ? 0 : hero.hopTicks - 1;
   }
   // On the ground hands get their grip back, but not while they go on trying to hold.
-  if (grounded && !reaches) hero.grip = T.GRIP_TICKS;
+  if (grounded && !reaches) hero.grip = most;
 }
 
 /**
@@ -156,7 +156,7 @@ export type Footing = { speed: number; spare: number };
 /**
  * Runs, swings, jumps and falls: changes `v`. `reach` is how far to the right the chain leads, to the partner or a bend.
  * `edge` is on which side an edge is that the hero hangs from by the chain, within reach of the hands; 0 if there is none.
- * `tall`: whether swings are as strong as in a tall room.
+ * `tall`: whether swings are as strong as in a tall room. `wind`: how hard it blows here, in m/s² to the right.
  */
 export function move(
   hero: HeroState,
@@ -167,10 +167,13 @@ export function move(
   reach: number,
   edge: number,
   tall = false,
+  wind = 0,
 ): Footing | null {
   const direction = steering(buttons);
-  const wanted = direction * (hero.heavy ? T.HEAVY_RUN_SPEED : T.RUN_SPEED);
+  const blown = wind * (hero.heavy ? T.WIND_ON_HEAVY : 1);
+  const wanted = direction * (hero.heavy ? T.HEAVY_RUN_SPEED : T.RUN_SPEED) + blown * (grounded ? T.WIND_DRIFT : T.WIND_CARRY);
   let footing: Footing | null = null;
+  const isFree = !grounded && !taut && (direction === 0 ? !hero.flung : v.x * direction < wanted * direction);
   const still = hero.bracing || hero.settling;
   const sliding = hero.slide > 0 && !still;
   hero.slide = sliding ? hero.slide - 1 : 0;
@@ -196,10 +199,11 @@ export function move(
     const ahead = v.x * direction;
     const [most, accel] = tall ? [T.TALL_SWING_MAX_SPEED, T.TALL_SWING_ACCEL] : [T.SWING_MAX_SPEED, T.SWING_ACCEL];
     if (direction !== 0 && ahead < most) v.x = direction * Math.min(ahead + accel * T.DT, most);
-  } else if (direction === 0 ? !hero.flung : v.x * direction < Math.abs(wanted)) {
+  } else if (isFree) {
     const change = T.AIR_ACCEL * T.DT;
     v.x += Math.max(-change, Math.min(change, wanted - v.x));
   }
+  if (!grounded && !isFree && blown !== 0 && (blown > 0 ? v.x : -v.x) < T.WIND_MOST) v.x += blown * T.DT;
 
   hero.airTicks = grounded ? 0 : Math.min(hero.airTicks + 1, T.COYOTE_TICKS + 1);
   if (pressesJump(hero, buttons) && !still && !hero.heavy) {

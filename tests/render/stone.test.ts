@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import { decorOf } from '../../src/render/stone';
-import { crookedSteeple } from '../../src/sim/levels';
+import { tower } from '../../src/sim/levels';
 import { quarterTurn, turned } from '../../src/sim/room';
 
-const { rooms } = crookedSteeple;
+const { rooms } = tower;
 
 test('as the tower falls, every lantern stays where it was in it, and so do its stones', () => {
   const lying = rooms.findIndex((_, n) => rooms[n - 1]?.topples);
