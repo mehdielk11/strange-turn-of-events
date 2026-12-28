@@ -11,7 +11,8 @@ beforeAll(initSim);
 
 const room = solved.sidewaysStair;
 const firstWindow: Stretch = { solution: room, leg: 'the first window', goal: block(1.8, 3.9, -4, 2.5), seeds: [1, 2, 3, 4, 5], steps: 18_000 };
-const lastWindow: Stretch = { solution: room, leg: 'the last window', goal: block(25.4, 28.2, 1, 3.5), seeds: [1, 2], steps: 120_000 };
+/** From the slope on. Without light there is nothing in it to stand on before the stairs, so that is what is searched for then. */
+const lastWindow: Stretch = { solution: room, leg: 'the last window', goal: block(22.3, 28.8, -3.5, 3.5), seeds: [1, 2], steps: 120_000 };
 
 describe('The Sideways Stair', () => {
   test('a recorded solution finishes the room', () => finishes(room));

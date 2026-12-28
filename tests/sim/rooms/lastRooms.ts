@@ -45,9 +45,9 @@ export function sideways(): Leg[] {
         [glow(jump(16.4)), jump(15.9)],
       ],
     },
-    ...inBalance('the last window', hanging(18, 19.2, 1.7), hanging(19.2, 25.4, 1.7), 1.7),
-    ...helpUp('the last window', beyond, onto([19.7, 1.7]), hanging(15.5, 25.4, 1.7), 1.7),
-    ...helpUp('the last stairs', on(25.2, 32, 1, 3.2), walk(25.8), hanging(20.5, 25.4, 1), 1),
+    ...inBalance('the last window', hanging(18, 19.2, 1.7), hanging(19.2, 26, 1.7), 1.7),
+    ...helpUp('the last window', beyond, onto([19.7, 1.7]), hanging(15.5, 26, 1.7), 1.7),
+    ...helpUp('the last stairs', on(25.8, 32.6, 1, 3.2), walk(26.4), hanging(20.5, 26, 1), 1),
     {
       name: 'the last window',
       from: [beyond, beyond],
@@ -59,13 +59,13 @@ export function sideways(): Leg[] {
         [glow(brace), runOff(1)],
         [glow(brace), climb(slope.lowest)],
         [glow(up(slope)), up(slope, 0.3)],
-        [glow(onto([26.2, 1])), onto([26, 1])],
+        [glow(onto([26.8, 1])), onto([26.6, 1])],
       ],
     },
     {
       name: 'to the way out',
-      from: [on(25.2, 32, 1, 3.2), on(25.2, 32, 1, 3.2)],
-      steps: [[upStairs([[26.1, 1], [27.5, 2.1], [30.6, 3.2]]), upStairs([[26.4, 1], [27.8, 2.1], [30, 3.2]])], [stay, stay]],
+      from: [on(25.8, 32.6, 1, 3.2), on(25.8, 32.6, 1, 3.2)],
+      steps: [[upStairs([[26.7, 1], [28.1, 2.1], [31.2, 3.2]]), upStairs([[27, 1], [28.4, 2.1], [30.6, 3.2]])], [stay, stay]],
     },
   ];
 }

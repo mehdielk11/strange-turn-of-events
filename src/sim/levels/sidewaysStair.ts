@@ -36,30 +36,31 @@ export const sidewaysStair: Room = {
     box(17, 19.2, 0, 0.5), // the same, with room to swing under it
     box(19.2, 20.5, 1.2, 1.7), // block at the last window
     box(21.5, 21.9, 0.9, CEILING), // hanging step
-    box(25.4, 26.8, DEEP, 1), // stairs to the way out
-    box(26.8, 28.2, DEEP, 2.1),
-    box(28.2, 31.8, DEEP, 3.2),
-    box(31.8, 32.8, DEEP, CEILING), // right wall
+    // Stairs to the way out: so far off that nobody swings onto them without the slope.
+    box(26, 27.4, DEEP, 1),
+    box(27.4, 28.8, DEEP, 2.1),
+    box(28.8, 32.4, DEEP, 3.2),
+    box(32.4, 33.4, DEEP, CEILING), // right wall
   ],
   ghosts: [
     box(6.6, 8.7, 0.2, 0.5), // candles on both sides of the chandelier
     box(11.9, 14.7, 0.2, 0.5),
     // The slope beyond the last window.
     ...rubble(22.5, -3.5, 1, 9, -5),
-    box(24.3, 25.4, 0, 0.5),
+    box(24.3, 26, 0, 0.5),
   ],
   cracked: [],
   spawns: [
     { x: -6.4, y: 0.5 },
     { x: -5.4, y: 0.5 },
   ],
-  exit: box(29.4, 31.4, 3.2, 4.7),
+  exit: box(30, 32, 3.2, 4.7),
   fallY: -10,
   bubbles: [
     { who: 1, words: 'sidewaysStart', when: 'start' },
     { who: 0, words: 'sidewaysWindow', when: { inside: box(3.8, 5.9, 0.5, 2.5) } },
     { who: 1, words: 'sidewaysChandelier', when: { inside: box(9.4, 11.2, 0.5, 2.5) } },
-    { who: 1, words: 'sidewaysEnd', when: { inside: box(26.8, 29.4, 2.1, 5) } },
+    { who: 1, words: 'sidewaysEnd', when: { inside: box(27.4, 30, 2.1, 5) } },
   ],
   hint: { x: 10.3, y: 0.5 },
 };
