@@ -63,7 +63,7 @@ export class SignalsArt {
       const at = onScreen(mark);
       // Who is pointed at stays in sight: the pin stands over the name then.
       const on = bodies.findIndex((body) => meet(body, rectAround(at, 2, 2)));
-      const over = on < 0 ? null : placeOver(heads[on], PIN, taken, screen);
+      const over = on < 0 ? null : placeOver(heads[on], PIN, [...taken, bodies[on]], screen);
       if (over) taken.push(over);
       art.children[1].visible = !over;
       art.position.copyFrom(over ? { x: over.x + over.width / 2, y: over.y + over.height } : inside(at, screen, INSIDE));
@@ -71,11 +71,11 @@ export class SignalsArt {
     });
 
     this.bubble.shape.visible = signs.bubble !== null;
-    if (signs.bubble) taken.push(this.bubble.draw(signs.bubble.words, heads[signs.bubble.who], taken, screen, bodies[1 - signs.bubble.who]));
+    if (signs.bubble) taken.push(this.bubble.draw(signs.bubble.words, heads[signs.bubble.who], [...taken, bodies[signs.bubble.who]], screen, bodies[1 - signs.bubble.who]));
     this.emotes.forEach((art, who) => {
       const kind = signs.emotes[who];
       art.shape.visible = kind !== null;
-      if (kind) taken.push(art.draw(kind, heads[who], taken, screen, this.time));
+      if (kind) taken.push(art.draw(kind, heads[who], [...taken, bodies[who]], screen, this.time));
     });
 
     this.crow.shape.visible = signs.crow;

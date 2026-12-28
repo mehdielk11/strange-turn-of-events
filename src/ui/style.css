@@ -225,6 +225,7 @@ input {
   color: #fff3d6;
 }
 .panel > p {
+  text-wrap: balance;
   color: var(--quiet);
 }
 .message > .row {
