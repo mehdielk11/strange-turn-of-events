@@ -9,6 +9,7 @@ import { greyRoom } from '../sim/levels/grey';
 import type { Room } from '../sim/room';
 import { DT } from '../sim/tuning';
 import { SimWorld, type WorldView } from '../sim/world';
+import type { AnySession, LocalSession } from './localSession';
 
 /** Wren's and Bodkin's buttons, one pair per tick. */
 export type Script = readonly (readonly [Buttons, Buttons])[];
@@ -19,7 +20,7 @@ export type Grey = {
   run(script: Script, each?: (world: SimWorld, tick: number) => void, rooms?: Room[]): number;
   /** The rooms of the online game. */
   readonly chapter: Room[];
-  readonly session: Session;
+  readonly session: AnySession;
   readonly stats: Session['stats'];
   readonly view: WorldView;
   /** The signals, speech and help in the last picture. */
@@ -28,6 +29,11 @@ export type Grey = {
   readonly prints: ReadonlyMap<number, number>;
   /** Every frame that was both played and drawn: the time it was for, in ms since 1970, and the tick it got to. */
   readonly frames: readonly { at: number; tick: number }[];
+  /** For each change of rooms, how long the drawing of its first frame took, in ms. */
+  readonly changes: readonly number[];
+  /** How long the last drawings took, in ms. */
+  readonly draws: readonly number[];
+  readonly scene: Scene;
   /**
    * This window's player presses their half of the script from tick `from` of this run on. Meanwhile the keys do not count.
    * From then on the game catches up after a pause, where real play drops all but a few ticks of the time.
@@ -57,35 +63,22 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
   const frames: Grey['frames'][number][] = [];
   /** The frame that was played but not drawn yet. */
   let undrawn: Grey['frames'][number] | null = null;
-  const draw = scene.draw.bind(scene);
-  let signs: Signs | null = null;
-  let shown: WorldView | null = null;
-  scene.draw = (...args) => {
-    draw(...args);
-    signs = args[2] ?? null;
-    shown = world.view();
+  const drawing = watchDrawing(world, scene, () => {
     if (undrawn) frames.push(undrawn);
     undrawn = null;
-  };
+  });
 
-  window.__grey = {
+  window.__grey = Object.defineProperties({
     run: runScript,
     chapter: crookedSteeple.rooms,
     session,
     stats: session.stats,
     prints,
     frames,
-    /** The last one that was drawn, once the game is over and its world is gone. */
-    get view() {
-      return scene.isOver ? shown! : world.view();
-    },
-    get signs() {
-      return signs;
-    },
-    press: (script, from) => {
+    press: (script: Script, from: number) => {
       playing = { script, from };
     },
-  };
+  }, drawing) as unknown as Grey;
 
   return (local, at = performance.timeOrigin + performance.now()) => {
     const since = last ?? at;
@@ -107,6 +100,53 @@ export function addTestHook(session: Session, world: SimWorld, player: 0 | 1, sc
     // The first one stays: after a repair the session has the partner's.
     for (const [tick, print] of run.prints) if (!prints.has(tick)) prints.set(tick, print);
   };
+}
+
+/** Notes what `scene` draws. Returns the parts of `Grey` that tell of it. */
+function watchDrawing(world: SimWorld, scene: Scene, drawn: () => void): PropertyDescriptorMap {
+  const draw = scene.draw.bind(scene);
+  let signs: Signs | null = null;
+  let shown: WorldView | null = null;
+  const [changes, draws]: number[][] = [[], []];
+  scene.draw = (...args) => {
+    const from = performance.now();
+    draw(...args);
+    const took = performance.now() - from;
+    if (args[0].isNew) changes.push(took);
+    draws.push(took);
+    if (draws.length > 600) draws.shift();
+    signs = args[2] ?? null;
+    shown = world.view();
+    drawn();
+  };
+  return {
+    // The last one that was drawn, once the game is over and its world is gone.
+    view: { get: () => (scene.isOver ? shown! : world.view()) },
+    signs: { get: () => signs },
+    changes: { value: changes },
+    draws: { value: draws },
+    scene: { value: scene },
+  };
+}
+
+/** The same for a game of two at one computer. `press` is for both heroes. */
+export function addLocalHook(session: LocalSession, world: SimWorld, scene: Scene): LocalSession['frame'] {
+  let playing: { script: Script; from: number } | null = null;
+  const step = session.step.bind(session);
+  session.step = (held) => step((playing?.script[world.view().tick - playing.from] as typeof held | undefined) ?? held);
+  window.__grey = Object.defineProperties(
+    {
+      run: runScript,
+      chapter: crookedSteeple.rooms,
+      session,
+      stats: session.stats,
+      prints: new Map(),
+      frames: [],
+      press: (script: Script, from: number) => void (playing = { script, from }),
+    },
+    watchDrawing(world, scene, () => {}),
+  ) as unknown as Grey;
+  return session.frame.bind(session);
 }
 
 export function runScript(script: Script, each?: (world: SimWorld, tick: number) => void, rooms = [greyRoom]): number {

@@ -1,26 +1,46 @@
+import { DEFAULT_KEYS, type KeySets } from '../input/keys';
 import { el } from './dom';
 import * as words from './words';
 
-/** All that can be pressed, on the keyboard and on a gamepad: for one hero, or for both as long as none is chosen. */
-export function controls(hero: 0 | 1 | null): HTMLElement {
-  const table = (title: string, list: words.Control[]): HTMLElement =>
+export const caps = (keys: string[]): HTMLElement[] => keys.map((key) => el('kbd', {}, key));
+
+function table(title: string, list: words.Control[], hasPad = true): HTMLElement {
+  const names = [title, words.controls.keyboard, ...(hasPad ? [words.controls.gamepad] : [])];
+  return el(
+    'table',
+    {},
+    el('thead', {}, el('tr', {}, ...names.map((name) => el('th', { scope: 'col' }, name)))),
     el(
-      'table',
+      'tbody',
       {},
-      el('thead', {}, el('tr', {}, ...[title, words.controls.keyboard, words.controls.gamepad].map((name) => el('th', { scope: 'col' }, name)))),
-      el(
-        'tbody',
-        {},
-        ...list.map(({ keys, pad, does }) =>
-          el(
-            'tr',
-            {},
-            el('th', { scope: 'row' }, does),
-            el('td', {}, ...keys.map((key) => el('kbd', {}, key))),
-            el('td', {}, ...(pad ? [el('kbd', { className: 'pad' }, pad)] : [])),
-          ),
+      ...list.map(({ keys, pad, does }) =>
+        el(
+          'tr',
+          {},
+          el('th', { scope: 'row' }, does),
+          el('td', {}, ...caps(keys)),
+          ...(hasPad ? [el('td', {}, ...(pad ? [el('kbd', { className: 'pad' }, pad)] : []))] : []),
         ),
       ),
-    );
-  return el('div', { className: 'controls' }, table(words.controls.play, words.keysOf(hero)), table(words.controls.talk, words.signalKeys));
+    ),
+  );
+}
+
+/** What one hero's player presses on a keyboard that both share. */
+export const sharedKeys = (hero: 0 | 1, keys: KeySets): words.Control[] =>
+  words.keysOf(hero, hero === 0 ? keys.wren : keys.bodkin).filter((control) => control !== words.resetKey);
+
+/** All that can be pressed, on the keyboard and on a gamepad: for one hero, or for both as long as none is chosen. */
+export function controls(hero: 0 | 1 | null, keys: KeySets = DEFAULT_KEYS): HTMLElement {
+  return el('div', { className: 'controls' }, table(words.controls.play, words.keysOf(hero, keys.own)), table(words.controls.talk, words.signalKeys));
+}
+
+/** The same for two players at one keyboard. */
+export function sharedControls(keys: KeySets): HTMLElement {
+  return el(
+    'div',
+    { className: 'controls' },
+    table(words.HEROES[0], [...sharedKeys(0, keys), words.resetTogether], false),
+    table(words.HEROES[1], sharedKeys(1, keys), false),
+  );
 }

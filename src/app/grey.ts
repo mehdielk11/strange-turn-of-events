@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
 import { Keyboard } from '../input/keyboard';
 import { LagLink, type Link, type Message } from '../net/link';
-import type { Session } from '../net/session';
 import { crookedSteeple } from '../sim/levels';
 import { greyRoom } from '../sim/levels/grey';
 import { Delivery } from './delivery';
 import { now } from './clock';
 import { Game } from './game';
+import type { AnySession } from './localSession';
 import { PartnerWindow, type Lag } from './partnerWindow';
 
 type Player = 0 | 1;
@@ -210,7 +210,7 @@ function lagControls(link: LagLink, onChange: (lag: Lag) => void, until: AbortSi
 }
 
 /** Keeps the status, the frame rate and the replayed ticks in the bar up to date. Call every frame. */
-function numbersFor(session: Session): (time: number) => void {
+function numbersFor(session: AnySession): (time: number) => void {
   const [status, rate, replays] = [element('status'), element('rate'), element('replayed')];
   let since = -Infinity;
   let frames = 0;

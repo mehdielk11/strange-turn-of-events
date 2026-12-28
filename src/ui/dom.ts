@@ -28,3 +28,13 @@ export function announce(words: string): void {
   // They say only what has changed. The space at the end is not heard.
   news.textContent = news.textContent === words ? `${words}\u00a0` : words;
 }
+
+/** Moves the focus on to the next thing in `root` that can be pressed or set, or back, and round at the ends. */
+export function moveFocus(root: Element, way: 1 | -1): void {
+  const all = [...root.querySelectorAll<HTMLElement>('button, input, a[href]')].filter((e) => e.checkVisibility());
+  if (all.length === 0) return;
+  const at = all.indexOf(document.activeElement as HTMLElement);
+  const next = at < 0 ? (way > 0 ? 0 : all.length - 1) : (at + way + all.length) % all.length;
+  // As if by Tab, so that it can be seen.
+  all[next].focus({ focusVisible: true } as FocusOptions);
+}

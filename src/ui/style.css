@@ -1,14 +1,16 @@
+/* A storybook at night: dark ink, cream words, and lantern gold for what is chosen. */
 :root {
-  --back: #171a20;
-  --stage: #232831;
-  --panel: #2d343f;
-  --line: #7a8598;
-  --text: #eef1f5;
-  --quiet: #b4bdca;
+  --back: #0b1019;
+  --panel: rgb(11 17 28 / 0.88);
+  --inset: #1a2434;
+  --line: #56657c;
+  --text: #f6efe0;
+  --quiet: #c5ccd8;
   --wren: #ff9a47;
-  --bodkin: #6db3ff;
-  --light: #ffe3a0;
-  --on-light: #2a2008;
+  --bodkin: #9cc8ee;
+  --light: #ffd27a;
+  --on-light: #2a1c06;
+  --book: 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', Georgia, serif;
   color-scheme: dark;
   font: 16px/1.45 system-ui, 'Segoe UI', sans-serif;
   color: var(--text);
@@ -26,12 +28,18 @@ body {
   margin: 0;
 }
 h1,
-p {
+h2,
+p,
+dl,
+dd {
   margin: 0;
 }
 h1 {
-  font: 600 32px/1.2 Georgia, 'Times New Roman', serif;
+  font: 700 32px/1.15 var(--book);
   text-wrap: balance;
+}
+h2 {
+  font: 700 19px/1.2 var(--book);
 }
 :focus-visible {
   outline: 3px solid var(--light);
@@ -51,25 +59,26 @@ h1 {
 }
 
 button {
-  padding: 10px 18px;
+  padding: 9px 20px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: transparent;
+  border-radius: 8px;
+  background: rgb(26 36 52 / 0.8);
   color: var(--text);
-  font: inherit;
+  font: 600 17px/1.3 var(--book);
   cursor: pointer;
 }
 button:hover {
-  background: var(--panel);
+  border-color: var(--light);
+  color: var(--light);
 }
 button.main {
   border-color: var(--light);
   background: var(--light);
   color: var(--on-light);
-  font-weight: 600;
 }
 button.main:hover {
-  background: #fff0c9;
+  background: #ffe3a6;
+  color: var(--on-light);
 }
 button[aria-disabled='true'] {
   cursor: default;
@@ -86,10 +95,12 @@ button.main[aria-pressed='true'] {
 button.main[aria-pressed='true']::before {
   content: '✓ ' / '';
 }
+input {
+  accent-color: var(--light);
+}
 .row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 12px;
 }
 
@@ -98,89 +109,253 @@ button.main[aria-pressed='true']::before {
 #page {
   display: grid;
   min-height: 100%;
-  padding: 20px 24px;
-  place-items: center;
+  padding: 24px clamp(20px, 6vw, 120px);
+  align-items: center;
+  justify-items: start;
 }
-.start,
-.message,
-.lobby {
+#page:not(.playing) {
+  background:
+    linear-gradient(90deg, rgb(8 13 22 / 0.72), rgb(8 13 22 / 0.35) 45%, transparent 62%),
+    url('/art/title.webp') 78% 60% / cover fixed,
+    var(--back);
+}
+.start {
   display: grid;
-  justify-items: center;
-  gap: 18px;
-  width: 100%;
-  max-width: 720px;
-  text-align: center;
-}
-.start > svg {
-  width: min(320px, 70vw);
-  height: auto;
+  gap: clamp(14px, 2.6vh, 26px);
+  width: min(100%, 560px);
 }
 .start > h1 {
-  font-size: 44px;
+  max-width: 7.2em;
+  color: #fff3d6;
+  font-size: clamp(42px, min(6.4vw, 12.5vh), 104px);
+  line-height: 0.98;
+  letter-spacing: -0.015em;
+  text-shadow: 0 3px 22px rgb(0 0 0 / 0.55);
+}
+/* The tower isn't the only thing that leans. */
+.turned {
+  display: inline-block;
+  color: var(--light);
+  transform: rotate(-9deg) translateY(-0.04em);
+}
+.start.join > h1 {
+  max-width: 11em;
+  font-size: clamp(32px, 4vw, 56px);
 }
 .start > .game-name {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 20px;
   color: var(--light);
+  font: 700 22px/1.2 var(--book);
 }
-.start > .game-name + h1 {
-  font-size: 32px;
+.start > .about {
+  max-width: 26em;
+  font: 400 clamp(17px, 1.3vw, 21px) / 1.4 var(--book);
 }
-.start > p,
-.message > p {
-  max-width: 32em;
-  color: var(--quiet);
-  text-wrap: balance;
-}
-.start > button.main {
-  padding: 14px 32px;
-  font-size: 19px;
+.start > .problem {
+  max-width: 30em;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--panel);
 }
 .start > .problem:empty,
 .hint:empty {
   display: none;
 }
-.start > .problem {
-  color: var(--text);
+/* A list to choose from: a light goes along with what is chosen. */
+.choices {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 380px);
 }
-.settings {
-  width: min(100%, 440px);
-  border-radius: 10px;
+.choices > button {
+  position: relative;
+  padding: 11px 22px 11px 26px;
+  border: 0;
+  border-radius: 4px 10px 10px 4px;
+  background: rgb(11 17 28 / 0.78);
+  font-size: 21px;
   text-align: left;
 }
-.settings > summary {
-  width: max-content;
-  margin: 0 auto;
-  padding: 6px 12px;
-  border-radius: 8px;
-  color: var(--quiet);
-  cursor: pointer;
+.choices > button b {
+  display: block;
+  font-weight: 600;
 }
-.settings > label {
+.choices > button span {
+  display: block;
+  color: var(--quiet);
+  font: 400 15px/1.35 system-ui, 'Segoe UI', sans-serif;
+}
+.choices > button::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  border-radius: 4px;
+  background: var(--line);
+  content: '';
+}
+.choices > button:is(:hover, :focus-visible),
+.choices:not(:hover, :focus-within) > button:first-child {
+  background: rgb(38 34 32 / 0.9);
+  color: var(--light);
+}
+.choices > button:is(:hover, :focus-visible)::before,
+.choices:not(:hover, :focus-within) > button:first-child::before {
+  background: var(--light);
+  box-shadow: 0 0 18px 3px rgb(255 178 70 / 0.65);
+}
+
+.panel {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 520px);
+  padding: 24px 30px 26px;
+  border: 1px solid rgb(255 210 122 / 0.28);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 16px 50px rgb(0 0 0 / 0.45);
+}
+.panel > h1 {
+  color: #fff3d6;
+}
+.panel > p {
+  color: var(--quiet);
+}
+.message > .row {
+  margin-top: 6px;
+}
+
+.volume {
+  display: grid;
+  grid-template-columns: 5.5em 1fr 3.2em;
+  align-items: center;
+  gap: 12px;
+}
+.volume input {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+}
+.volume output {
+  color: var(--quiet);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.choice label {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0 4px;
+  gap: 12px;
 }
-.settings input {
+.choice input {
   width: 20px;
   height: 20px;
-  accent-color: var(--light);
+  margin: 0;
 }
-.settings > p {
-  padding-left: 30px;
+.choice p {
+  padding-left: 32px;
   color: var(--quiet);
   font-size: 14px;
 }
+.settings > .row {
+  margin-top: 6px;
+}
 
+.panel.changeKeys {
+  width: min(100%, 960px);
+}
+.keySets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 34px;
+}
+.keySet h2 {
+  padding-bottom: 6px;
+}
+.keySet.wren h2,
+.player.wren h2 {
+  color: var(--wren);
+}
+.keySet.bodkin h2,
+.player.bodkin h2 {
+  color: var(--bodkin);
+}
+.keyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  border-top: 1px solid rgb(86 101 124 / 0.45);
+  font-size: 15px;
+}
+.keyRow button {
+  min-width: 64px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+  font: 15px/1.4 system-ui, 'Segoe UI', sans-serif;
+  text-align: right;
+  white-space: nowrap;
+}
+.keyRow button:hover kbd {
+  border-color: var(--light);
+}
+.keyRow button.waits {
+  border-color: var(--light);
+  color: var(--light);
+}
+
+.panel.oneKeyboard {
+  width: min(100%, 860px);
+}
+.players {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.player {
+  padding: 12px 18px 14px;
+  border-radius: 10px;
+  background: var(--inset);
+}
+.player.wren {
+  box-shadow: inset 0 3px var(--wren);
+}
+.player.bodkin {
+  box-shadow: inset 0 3px var(--bodkin);
+}
+.player header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.player header svg {
+  height: 84px;
+}
+.player header h2 {
+  font-size: 24px;
+}
+.player header p {
+  color: var(--quiet);
+}
+.player dl > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+
+.lobby {
+  justify-items: center;
+  width: min(100%, 780px);
+  text-align: center;
+}
 .lobby > h1 {
   font-size: 28px;
 }
 .lobby > .note {
   padding: 8px 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
+  border-radius: 8px;
+  background: var(--inset);
+  color: var(--text);
 }
 .invitation {
   display: grid;
@@ -199,10 +374,10 @@ button.main[aria-pressed='true']::before {
 .invitation input {
   flex: 1;
   min-width: 0;
-  padding: 10px 14px;
+  padding: 9px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--stage);
+  border-radius: 8px;
+  background: var(--inset);
   color: var(--text);
   font: inherit;
 }
@@ -220,28 +395,31 @@ button.main[aria-pressed='true']::before {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 16px;
-  border-width: 2px;
-  border-color: var(--panel);
-  border-radius: 14px;
-  background: var(--stage);
+  padding: 10px 16px 10px 10px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--inset);
+  font: 400 15px/1.4 system-ui, 'Segoe UI', sans-serif;
   text-align: left;
+}
+.hero:hover {
+  border-color: var(--line);
+  color: var(--text);
 }
 .hero.bodkin {
   --own: var(--bodkin);
 }
 .hero > svg {
   flex: none;
-  height: 104px;
+  height: 118px;
 }
 .hero b {
   display: block;
   color: var(--own);
-  font-size: 20px;
+  font: 700 23px/1.2 var(--book);
 }
 .hero .about > span {
   display: block;
-  color: var(--text);
 }
 .hero .about > .who {
   width: max-content;
@@ -269,27 +447,41 @@ button.main[aria-pressed='true']::before {
 
 #page.playing {
   height: 100%;
-  place-items: stretch;
+  align-items: stretch;
+  justify-items: stretch;
   padding: 0;
 }
 .game {
+  position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   height: 100%;
+  overflow: hidden;
+  background: var(--back);
   user-select: none;
 }
 .game > header {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 40px;
-  padding: 6px 16px;
+  padding: 4px 16px;
+  font-family: var(--book);
 }
-.wren {
+.wren > b,
+b.wren {
   color: var(--wren);
 }
-.bodkin {
+.bodkin > b,
+b.bodkin {
   color: var(--bodkin);
+}
+.openMenu {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 15px;
 }
 .slow {
   display: flex;
@@ -297,6 +489,9 @@ button.main[aria-pressed='true']::before {
   gap: 8px;
   margin-left: auto;
   color: var(--light);
+}
+.slow:not([hidden]) + .openMenu {
+  margin-left: 0;
 }
 .slow svg {
   display: block;
@@ -308,7 +503,7 @@ button.main[aria-pressed='true']::before {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: var(--stage);
+  background: var(--back);
 }
 .stage > canvas {
   position: absolute;
@@ -317,13 +512,26 @@ button.main[aria-pressed='true']::before {
 .keys {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 22px;
-  margin: 0;
-  padding: 8px 16px;
+  justify-content: space-evenly;
+  gap: 4px 40px;
+  padding: 6px 16px 7px;
   color: var(--quiet);
   font-size: 14px;
+}
+.keys ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
   list-style: none;
+}
+.keys .wren b {
+  color: var(--wren);
+}
+.keys .bodkin b {
+  color: var(--bodkin);
 }
 kbd {
   display: inline-block;
@@ -331,11 +539,16 @@ kbd {
   margin-right: 3px;
   padding: 0 0.35em;
   border: 1px solid var(--line);
+  border-bottom-width: 2px;
   border-radius: 5px;
-  background: var(--panel);
+  background: var(--inset);
   color: var(--text);
   font: inherit;
+  font-family: system-ui, 'Segoe UI', sans-serif;
   text-align: center;
+}
+.player kbd {
+  background: var(--back);
 }
 .controls {
   display: flex;
@@ -344,14 +557,6 @@ kbd {
   gap: 12px 40px;
   font-size: 14px;
   text-align: left;
-}
-/* Side by side, where there is room for it: wider than all else, and still in the middle. */
-.lobby {
-  grid-template-columns: 100%;
-}
-.lobby > section {
-  width: max-content;
-  max-width: calc(100vw - 48px);
 }
 .controls table {
   align-self: start;
@@ -369,7 +574,7 @@ kbd {
 }
 .controls thead th:first-child {
   color: var(--text);
-  font-weight: 600;
+  font: 700 16px/1.2 var(--book);
 }
 .controls .pad {
   border-radius: 99px;
@@ -386,25 +591,18 @@ kbd {
   width: max-content;
   max-width: calc(100% - 32px);
   padding: 16px 28px;
-  border: 1px solid var(--line);
+  border: 1px solid rgb(255 210 122 / 0.28);
   border-radius: 14px;
-  background: var(--panel);
+  background: rgb(11 17 28 / 0.94);
   text-align: center;
   transform: translateX(-50%);
 }
 .card strong {
-  font-size: 21px;
-}
-.card.won strong {
-  color: var(--light);
-  font: 600 30px/1.2 Georgia, 'Times New Roman', serif;
+  font: 700 22px/1.25 var(--book);
 }
 .card > button,
 .card > .row {
   margin-top: 8px;
-}
-.card button:not(.main):hover {
-  background: var(--stage);
 }
 .card .count {
   font-size: 56px;
@@ -415,48 +613,152 @@ kbd {
 .card.help {
   z-index: 2;
 }
-.card.help kbd {
-  background: var(--stage);
-}
-.card.notFocused {
+.card.notFocused,
+.card.asking {
   top: auto;
   bottom: 20px;
   padding: 8px 18px;
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
+/* The end: morning, and the page on which it is told. */
+.card.won {
+  inset: 0;
+  width: auto;
+  max-width: none;
+  padding: 24px clamp(20px, 6vw, 120px);
+  align-items: center;
+  justify-items: start;
+  border: 0;
+  border-radius: 0;
+  background: #2b3040 url('/art/dawn.webp') 85% 50% / cover;
+  text-align: left;
+  transform: none;
+}
+.ending {
+  width: min(100%, 600px);
+  padding-top: 0;
+}
+.ending .chain {
+  margin: -14px -18px -14px;
+}
+.ending .chain svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.ending strong {
+  color: #fff3d6;
+  font-size: clamp(34px, 3.4vw, 50px);
+}
+.ending dl {
+  display: grid;
+  gap: 8px;
+}
+.ending dl > div {
+  display: grid;
+  grid-template-columns: 5.6em 1fr;
+}
+.ending dt {
+  color: var(--light);
+  font-family: var(--book);
+}
+.ending .verdict {
+  color: var(--text);
+  font: italic 400 19px/1.4 var(--book);
+}
+
+.menu {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  padding: 20px;
+  overflow: auto;
+  place-items: center;
+  background: rgb(5 8 14 / 0.62);
+}
+.menu > .panel {
+  background: rgb(11 17 28 / 0.96);
+}
+.menu > .panel:has(> .choices) {
+  width: min(100%, 420px);
+}
+.menu .choices {
+  width: 100%;
+}
+.menu .choices > button {
+  background: var(--inset);
+}
+
+:root:not(.calm) {
   button {
-    transition: background-color 0.15s;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
   }
-  .card:not(.notFocused) {
+  .card:not(.notFocused, .won) {
     animation: arrive 0.18s ease-out;
   }
-  @keyframes arrive {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -10px);
-    }
+  /* The heroes may be glad for a moment before the page is turned. */
+  .card.won:not(:has([aria-pressed='true'])) {
+    animation: dawns 1.4s 0.9s ease-out backwards;
+  }
+  .card.won:not(:has([aria-pressed='true'])) .leaf {
+    animation: sprouts 1.6s 2.6s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
   }
 }
-@media (max-width: 640px) {
-  .heroes {
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+}
+@keyframes dawns {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sprouts {
+  from {
+    transform: scale(0) rotate(-30deg);
+  }
+}
+@media (max-width: 760px) {
+  .heroes,
+  .players,
+  .keySets {
     grid-template-columns: 1fr;
   }
+  .panel {
+    padding: 18px;
+  }
 }
-@media (max-height: 640px) {
-  .start,
-  .message,
-  .lobby {
-    gap: 12px;
+@media (max-height: 700px) {
+  #page:not(.playing) {
+    padding-block: 12px;
   }
-  .start > svg {
-    width: 240px;
+  .panel {
+    gap: 10px;
+    padding-block: 16px;
   }
-  h1 {
-    font-size: 28px;
+  .panel.ending {
+    padding-top: 0;
+  }
+  .panel > h1 {
+    font-size: 27px;
   }
   .hero > svg {
-    height: 84px;
+    height: 92px;
+  }
+  .player header svg {
+    height: 64px;
+  }
+  .keyRow {
+    min-height: 34px;
+  }
+  .choices > button {
+    padding-block: 8px;
+    font-size: 19px;
   }
 }

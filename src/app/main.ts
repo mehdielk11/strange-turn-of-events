@@ -1,12 +1,21 @@
 /// <reference types="vite/client" />
 import { isRoomCode } from '../../server/protocol';
 import { listenForPress } from '../audio/engine';
+import { learnKeyboard } from '../input/keys';
+import { MenuPad } from '../input/menuPad';
 import { RoomClient } from '../net/roomClient';
 import { warmUpRtc } from '../net/rtcLink';
+import { crookedSteeple } from '../sim/levels';
+import { moveFocus } from '../ui/dom';
 import { joinScreen, messageScreen, startScreen, type Screen } from '../ui/lobby';
+import { oneKeyboardScreen } from '../ui/oneKeyboard';
+import { keysScreen, settingsScreen } from '../ui/settings';
 import * as words from '../ui/words';
-import type { OnlineGame } from './onlineGame';
-import { loadSettings, saveSettings } from './settings';
+import { canDraw } from './canDraw';
+import { loadGame } from './loadGame';
+import type { Play } from './play';
+import { saveRoom, savedRoom } from './progress';
+import { followSettings, loadSettings, saveSettings } from './settings';
 import { Visit, type Page } from './visit';
 
 // The game is large, and there is time to load it while the first screens are read. A visit tries again if it has to.
@@ -14,20 +23,27 @@ import('./onlineGame').catch(() => {});
 
 const place = document.getElementById('page')!;
 let visit: Visit | null = null;
+/** The game that is on the page, whoever plays it. */
+let play: Play | null = null;
+let screen: Screen | null = null;
 /** Goes up with each change of place, so that what took its time can tell that it comes too late. */
 let moves = 0;
 /** Nobody's focus is moved when the page has just been loaded. */
 let isFirst = true;
 
 const page: Page = {
-  show(screen) {
+  show(next) {
+    screen = next;
+    play = null;
     place.className = '';
-    place.replaceChildren(screen.root);
-    page.setTitle(screen.title.textContent);
-    if (!isFirst) screen.title.focus();
+    place.replaceChildren(next.root);
+    page.setTitle(next.title.textContent);
+    if (!isFirst) next.title.focus();
     isFirst = false;
   },
-  showGame(game: OnlineGame) {
+  showGame(game) {
+    screen = null;
+    play = game;
     place.className = 'playing';
     place.replaceChildren(game.overlay.root);
     page.setTitle(null);
@@ -49,8 +65,9 @@ const codeInAddress = (): string => location.pathname.replace(/^\/r\/?|\/$/g, ''
 
 function leave(): void {
   moves++;
-  visit?.leave();
-  visit = null;
+  if (visit) visit.leave();
+  else play?.stop();
+  visit = play = null;
 }
 
 /** Takes a seat in a room. */
@@ -72,29 +89,122 @@ async function makeRoom(): Promise<string | null> {
   }
 }
 
+/** A screen between two others: what is under way there comes too late. */
+function show(next: Screen): void {
+  moves++;
+  page.show(next);
+}
+
+const showStart = (): void => show(startScreen({ play: makeRoom, oneKeyboard: showOneKeyboard, settings: () => showSettings(showStart) }));
+const showSettings = (back: () => void): void =>
+  show(settingsScreen(loadSettings(), saveSettings, { back, keys: () => showKeys(() => showSettings(back)) }));
+const showKeys = (back: () => void): void => show(keysScreen(loadSettings().keys, saveSettings, back));
+
+function showOneKeyboard(): void {
+  const hasBegun = savedRoom(crookedSteeple) > 0;
+  const anew = (): void => {
+    saveRoom(crookedSteeple, 0);
+    void playHere();
+  };
+  show(oneKeyboardScreen(loadSettings().keys, { start: () => void playHere(), anew: hasBegun ? anew : null, keys: () => showKeys(showOneKeyboard), back: showStart }));
+}
+
+/** Both heroes on this keyboard. */
+async function playHere(): Promise<void> {
+  leave();
+  const move = moves;
+  const isOver = (): boolean => move !== moves;
+  const toStart = { words: words.back, press: page.goToStart };
+  const fail = (what: { title: string; about: string }, again: string): void => {
+    leave();
+    show(messageScreen(what, { words: again, press: () => void playHere() }, toStart));
+  };
+  // On most computers it is there already, and this is not worth a word.
+  const late = setTimeout(() => !isOver() && page.show(messageScreen({ title: words.loading }, { ...toStart, quiet: true })), 300);
+  try {
+    const [{ LocalGame }] = await Promise.all([import('./localGame'), loadGame()]);
+    if (isOver()) return;
+    const game = new LocalGame({ leave: page.goToStart, failed: () => fail(words.endings.problemHere, words.endings.problemHere.again) });
+    page.showGame(game);
+    void game.begin();
+  } catch (error) {
+    if (isOver()) return;
+    console.error(error);
+    if ((error as Error).cause === 'picture') showNoPicture();
+    else fail(words.endings.notLoaded, words.tryAgain);
+  } finally {
+    clearTimeout(late);
+  }
+}
+
+const showNoPicture = (): void => show(messageScreen(words.endings.picture, { words: words.refresh, press: () => location.reload() }));
+
 /** Shows what the address asks for. */
 function route(): void {
   leave();
-  const show = (screen: Screen): void => page.show(screen);
   if (!/^\/r(\/|$)/.test(location.pathname)) {
     history.replaceState(null, '', '/');
-    return show(startScreen(loadSettings(), saveSettings, makeRoom));
+    return showStart();
   }
   const code = codeInAddress();
   if (!isRoomCode(code)) return show(messageScreen(words.endings.badLink, { words: words.back, press: page.goToStart }));
   history.replaceState(null, '', `/r/${code}`);
   // Only who has a seat already comes in without asking: a page loaded again.
-  if (RoomClient.hadSeat(code)) enter(code);
-  else show(joinScreen(loadSettings(), saveSettings, () => enter(code)));
+  if (RoomClient.hadSeat(code)) return enter(code);
+  const showJoin = (): void => show(joinScreen({ join: () => enter(code), settings: () => showSettings(showJoin) }));
+  showJoin();
 }
+
+/** What Escape does: opens the menu of the game, or goes a step back. */
+const back = (): void => (play ? play.back() : screen?.back?.());
+
+/** Where there are buttons to choose from now. `isMenu`: nothing else hears the keys meanwhile. */
+function choices(): { root: Element; isMenu: boolean } | null {
+  if (!play) return { root: place, isMenu: true };
+  const menu = place.querySelector('.menu:not([hidden])');
+  if (menu) return { root: menu, isMenu: true };
+  const card = place.querySelector('.card:not([hidden]):has(button)');
+  return card && { root: card, isMenu: false };
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape' && !e.repeat) return back();
+  const way = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0;
+  const here = choices();
+  if (!way || !here?.isMenu) return;
+  e.preventDefault();
+  moveFocus(here.root, way);
+});
+
+new MenuPad((what, stick) => {
+  const here = choices();
+  if (what === 'menu') return back();
+  // In play its buttons and the stick are for the hero.
+  if (!here || (stick && !here.isMenu)) return;
+  const at = here.root.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+  if (what === 'press') return at?.click();
+  if (what === 'back') return here.isMenu ? back() : undefined;
+  const isSlider = at instanceof HTMLInputElement && at.type === 'range';
+  if (isSlider && (what === 'left' || what === 'right')) {
+    if (what === 'left') at.stepDown();
+    else at.stepUp();
+    at.dispatchEvent(new Event('input'));
+    return;
+  }
+  moveFocus(here.root, what === 'down' || what === 'right' ? 1 : -1);
+}).listen();
 
 // From here on every page may lead to a game.
 void warmUpRtc();
+void learnKeyboard();
 listenForPress();
+followSettings(({ calm }) => document.documentElement.classList.toggle('calm', calm));
 window.addEventListener('popstate', route);
 // Its connections were closed when it was left.
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload();
 });
 import.meta.hot?.accept(() => location.reload());
-route();
+if (await canDraw()) route();
+else showNoPicture();

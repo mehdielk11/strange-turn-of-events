@@ -133,6 +133,11 @@ export class Game {
     this.attempt(() => this.signals.press(kind, mouse && this.opts.scene.placeAt(mouse)));
   }
 
+  /** Less movement of the camera, from now on. */
+  set calm(calm: boolean) {
+    this.opts.scene.calm = calm;
+  }
+
   /** Ends it for good. The link stays as it is. */
   stop(): void {
     if (this.stopped) return;
