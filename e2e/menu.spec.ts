@@ -348,13 +348,24 @@ test('one keyboard: the counter goes up with them, a lantern of their own is a p
   await expect(page.locator('.climb')).toContainText(`Best ${best} m`, { timeout: 30_000 });
 });
 
+test('one keyboard: the way that was chosen on the first page is told before the start, and played', async ({ page }) => {
+  await page.goto('/');
+  await click(page, 'Helping hand');
+  await click(page, 'Play on one keyboard');
+  await expect(says(page, 'Helping hand: ')).toBeVisible();
+  await expectReadable(page, 'one keyboard');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__grey?.view.way), { timeout: 30_000 }).toBe('helping');
+});
+
 test('the ending shows after the last room and Play again starts over for both', async ({ page }) => {
   // The storm alone takes five minutes, for a pair that makes no mistake.
-  test.setTimeout(480_000);
+  test.setTimeout(560_000);
   await initSim();
+  const script = throughStorm();
   await playHere(page, LAST);
-  await press(page, throughStorm(), WAITED);
-  await expect(says(page, 'You made it!')).toBeVisible({ timeout: 400_000 });
+  await press(page, script, WAITED);
+  await expect(says(page, 'You made it!')).toBeVisible({ timeout: 450_000 });
   await expect(page.locator('.ending dl')).toContainText(/Time\s*\d:\d\d/);
   await expect(page.locator('.ending dl')).toContainText(/Bodkin pulled Wren \d+ metres?\. Wren pulled Bodkin \d+ metres?\./);
   await expectReadable(page, 'ending');

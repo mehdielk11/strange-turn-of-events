@@ -18,7 +18,7 @@ export function throughPart(n: number): Script {
 }
 
 /** Steps after which the last room's way up begins, for who does not come into it from another room: the wind blows by the clock. */
-export const WAITED = 900;
+export const WAITED = 1800;
 export const throughStorm = (): Script => goAllTheWay(climbs[climbs.length - 1], WAITED).script.slice(WAITED);
 
 /** From the cellar to the peak. */

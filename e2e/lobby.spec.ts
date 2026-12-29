@@ -597,8 +597,10 @@ test.describe(() => {
 
 test('after the last room both have to ask for another game, and both worlds begin again in the first', async ({ pages }) => {
   await initSim();
-  test.setTimeout(480_000);
+  test.setTimeout(560_000);
   const [wren, bodkin] = pages;
+  // Takes a while to work out, so it is ready before the game begins.
+  const script = throughStorm();
   // Both have come as far as the last room before.
   const last = tower.rooms.length - 1;
   await bodkin.goto(await makeRoom(wren));
@@ -606,9 +608,9 @@ test('after the last room both have to ask for another game, and both worlds beg
   await click(bodkin, 'Join');
   await getReady(pages);
   for (const page of pages) expect(await roomOf(page)).toBe(last);
-  await press(pages, throughStorm(), WAITED);
+  await press(pages, script, WAITED);
   // The storm alone takes five minutes, for a pair that makes no mistake.
-  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 400_000 });
+  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 450_000 });
   // Whoever stops here begins at the start next time, and not in the last room.
   for (const page of pages) await expect.poll(() => savedBy(page)).toBe('0');
   await expectReadable(pages[0], 'won');

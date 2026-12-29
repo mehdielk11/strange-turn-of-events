@@ -81,6 +81,8 @@ export class OwnChrome {
         // A window that another one covers counts as hidden too, and here there are many windows.
         '--disable-features=CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns',
         '--allow-loopback-in-peer-connection',
+        // Out of the way of whoever works at this computer.
+        '--window-position=-32000,-32000',
         'about:blank',
       ],
       { stdio: ['ignore', 'ignore', 'pipe'] },

@@ -187,6 +187,13 @@ input {
   display: none;
   max-width: 26em;
 }
+/* A low window: all that can be chosen stays in view. */
+@media (max-height: 560px) {
+  .start {
+    gap: 10px;
+    margin-top: 3vh;
+  }
+}
 /* A phone or a tablet, without a mouse. */
 @media (hover: none) and (pointer: coarse) {
   .start > .needs-keys {
@@ -897,5 +904,28 @@ kbd {
   .choices > button {
     padding-block: 8px;
     font-size: 19px;
+  }
+}
+/* A low window: the ending with its buttons still fits. */
+@media (max-height: 600px) {
+  .card.won {
+    padding-block: 10px;
+  }
+  .panel.ending {
+    gap: 8px;
+    padding-block: 14px;
+  }
+  .ending .chain {
+    display: none;
+  }
+  .ending strong {
+    font-size: 30px;
+  }
+  .ending dl {
+    gap: 3px;
+    font-size: 14px;
+  }
+  .ending .verdict {
+    font-size: 16px;
   }
 }

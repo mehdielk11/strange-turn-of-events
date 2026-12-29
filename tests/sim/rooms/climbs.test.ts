@@ -128,3 +128,7 @@ test('nobody gets up a hoist on their own, or without Heavy', () => {
   for (let t = 0; t < 300; t++) pair.press(Right, Right);
   for (const { pos } of pair.heroes) expect(pos.y).toBeLessThan(slab + 2);
 });
+
+test('the storm can be climbed whenever two set off, if they hold on while it blows', () => {
+  for (const after of [200, 700, 1200, 1800, 2300]) goAllTheWay(stormClimb, after);
+}, 60_000);

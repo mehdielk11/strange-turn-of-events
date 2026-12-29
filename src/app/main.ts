@@ -114,6 +114,7 @@ function showOneKeyboard(at?: string): void {
     anew: hasBegun ? anew : null,
     keys: () => showKeys(() => showOneKeyboard(words.settings.keys)),
     back: () => showStart(words.start.oneKeyboard),
+    way: way(),
   };
   show(oneKeyboardScreen(loadSettings().keys, shownNames(loadSettings().names), go), at);
 }

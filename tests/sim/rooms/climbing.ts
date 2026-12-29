@@ -107,6 +107,8 @@ export function hopTo(pair: Pair, last: Place, next: Place): void {
     const i = t % 2 === 0 ? 0 : 1;
     const { x } = pair.heroes[i].pos;
     const d = start - way * (1 - i) * 0.4 - x;
+    // A gust would blow whoever stands there with empty hands off the ledge.
+    waitForCalm(pair, [last]);
     pair.goTo(i, x + Math.sign(d) * Math.min(Math.abs(d), 3));
   }
   for (const i of [0, 1] as const) {
@@ -141,7 +143,10 @@ export function goUp(pair: Pair, n: number): void {
   if (leg.landing === 'ghost') {
     last = stoneOf(climb, n);
     pair.light = Skill;
-    for (const i of [0, 1] as const) pair.goTo(i, leg.side * (climb.half - 1.2 + i * 0.5));
+    for (const i of [0, 1] as const) {
+      waitForCalm(pair, [at.landing]);
+      pair.goTo(i, leg.side * (climb.half - 1.2 + i * 0.5));
+    }
   }
   at.stairs.forEach((place, i) => {
     // Only where it must be: with a lantern the hands are full. Beside a landing of ghosts there is stone.
