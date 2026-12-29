@@ -56,6 +56,9 @@ const LOOKS: Record<'wren' | 'bodkin', Looks> = {
   },
 };
 
+/** How strong the line of light round the heroes is. */
+const HALO = 0.9;
+
 /** A part of a puppet, with the line of light that shows round it where nothing else is behind. */
 class PartArt {
   readonly shape: Sprite;
@@ -160,7 +163,7 @@ export class HeroArt {
   readonly build: typeof WREN;
   /** Turned round to the left with the hero, and tipped with a hero who hangs. */
   private readonly body = new Container();
-  private readonly halos = new Container({ alpha: 0.62 });
+  private readonly halos = new Container({ alpha: HALO });
   private readonly parts: (PartArt | SoftArt)[] = [];
   private readonly torso: PartArt;
   private readonly head: PartArt;
@@ -240,7 +243,7 @@ export class HeroArt {
     this.isHeavy = hero.heavy;
     for (const p of this.parts) p.iron = hero.heavy;
     this.halos.tint = hero.heavy ? 0xffc38a : hero.glowing ? COLOR.lamp : this.looks.halo;
-    this.halos.alpha = hero.heavy ? 1 : 0.62;
+    this.halos.alpha = hero.heavy ? 1 : HALO;
     this.dress(body);
     // Hand over hand they are now above the shoulder, now below, but always in front.
     const isUp = this.pose.doing === 'climb' || body.farArm.end.y < body.shoulder.y;

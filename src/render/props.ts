@@ -32,7 +32,7 @@ export class PropsArt {
   constructor(room: Room) {
     this.door = new DoorArt(room.exit, moodOf(room.name).stone);
     this.ghosts = room.ghosts.map((b) => new GhostArt(b));
-    this.floors = room.cracked.map((b) => new FloorArt(b));
+    this.floors = room.cracked.map((b) => new FloorArt(b, room.tall === true));
     this.bell = room.bell ? new BellArt(room.bell, landingOf(room, room.bell)) : null;
     for (const art of [...this.ghosts, ...this.floors, this.bell]) if (art) this.shape.addChild(art.shape);
   }
@@ -103,7 +103,7 @@ class GhostArt {
     this.outline.tint = isBlocked ? COLOR.danger : solid ? COLOR.light : COLOR.ghost;
     this.outline.alpha = solid || isBlocked ? 1 : 0.68 + 0.22 * Math.sin(this.time * 1.7);
     this.inside.tint = isBlocked ? COLOR.danger : 0xffffff;
-    this.shine.alpha = 0.1 + 0.5 * this.bright * (0.9 + 0.1 * Math.sin(this.time * 3));
+    this.shine.alpha = 0.1 + 0.28 * this.bright * (0.9 + 0.1 * Math.sin(this.time * 3));
   }
 }
 
@@ -117,8 +117,12 @@ class FloorArt {
   private time = 0;
   /** Seconds since it broke. */
   private falling = FALL_TIME;
+  /** Where it will be again: in tall rooms the planks come back. */
+  private readonly ghost: Graphics | null;
+  /** How much of it is back, from 0 to 1. */
+  private back = 1;
 
-  constructor(box: Box) {
+  constructor(box: Box, mends: boolean) {
     const { x, y, hw, hh } = box;
     const noise = noiseFrom(Math.round(x * 100 + y * 10));
     const [left, top, w, h] = [(x - hw) * PX, -(y + hh) * PX, hw * 2 * PX, hh * 2 * PX];
@@ -165,6 +169,8 @@ class FloorArt {
         .stroke({ width: 3, color: COLOR.ink });
       return { shape, from, v: { x: (noise() - 0.5) * 3, y: (noise() - 0.6) * 2 }, spin: (noise() - 0.5) * 9 };
     });
+    this.ghost = mends ? dashes(new Graphics(), cornersOf({ ...box, hw: hw - 0.03, hh: hh - 0.03 }), 10, 14).stroke({ width: 3, color: COLOR.woodLight, cap: 'round' }) : null;
+    if (this.ghost) this.shape.addChild(this.ghost);
     this.shape.addChild(this.floor, ...this.pieces.map((p) => p.shape));
   }
 
@@ -174,9 +180,15 @@ class FloorArt {
     if (isNew || !isBroken) this.falling = FALL_TIME;
     else if (this.was !== BROKEN) this.falling = 0;
     else this.falling = Math.min(FALL_TIME, this.falling + dt);
+    this.back = isBroken ? 0 : isNew ? 1 : approach(this.back, 1, dt * 3);
     this.was = cracked;
+    if (this.ghost) {
+      this.ghost.visible = isBroken;
+      this.ghost.alpha = 0.3 + 0.12 * Math.sin(this.time * 3);
+    }
 
     this.floor.visible = !isBroken;
+    this.floor.alpha = 0.35 + 0.65 * this.back;
     // It trembles before it goes, by no more than what an edge may be off.
     this.floor.y = isBroken ? 0 : cracked * 2.4 * Math.sin(this.time * 70);
     this.cracks.forEach((g, i) => (g.visible = cracked * CRACKS > i));

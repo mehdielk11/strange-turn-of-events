@@ -2,11 +2,11 @@ import { Delivery } from '../../src/app/delivery';
 import { Game } from '../../src/app/game';
 import { LagLink, type Link, type Message } from '../../src/net/link';
 import { Scene } from '../../src/render/scene';
-import { crookedSteeple } from '../../src/sim/levels';
 import { INPUT_DELAY } from '../../src/net/tuning';
 import type { Session } from '../../src/net/session';
 import { DT } from '../../src/sim/tuning';
 import type { Script } from '../../src/app/testHook';
+import { quickRooms } from '../../tests/sim/rooms/throughTower';
 
 /**
  * For speed.spec.ts only: both players of one chapter side by side in this page, at 100 ms ping, on their way from room
@@ -31,7 +31,7 @@ declare global {
   }
 }
 
-const { rooms } = crookedSteeple;
+const rooms = quickRooms;
 /** The first tick of the script: both have to have begun. */
 const SOON = 30;
 const now = (): number => performance.timeOrigin + performance.now();

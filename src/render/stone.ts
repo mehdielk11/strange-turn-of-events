@@ -16,6 +16,9 @@ const COURSE = 0.34;
 const SEEN = 1.15;
 /** The courses begin this deep, behind the stones along the edges. */
 const BEHIND = 0.2;
+/** Up to this height a room that is not tall has lanterns on its walls, and so many in all. */
+const LAMP_HEIGHT = 7;
+const MOST_LAMPS = { usual: 7, tall: 20 };
 /** Metres between two lanterns, at least, and how far the light of one reaches. */
 const LANTERNS_APART = 4.2;
 export const LANTERN_REACH = 3.4;
@@ -171,7 +174,7 @@ function placeLanterns(room: Room, edges: Edge[], noise: () => number): Lantern[
       if (isFree(room, x - 0.3, x + 0.3, at - drop - 1.6, at - 0.05)) spots.push({ kind: 'hangs', x, y: at - drop, facing: 1, drop, worth: 1 + noise() });
     } else if (!outer.includes(at)) {
       const way = side === 'right' ? 1 : -1;
-      for (let y = Math.max(from, low) + 2.1; y < Math.min(to, 7) - 0.5; y += 2.6) {
+      for (let y = Math.max(from, low) + 2.1; y < Math.min(to, room.tall ? Infinity : LAMP_HEIGHT) - 0.5; y += 2.6) {
         const [near, far] = [at + way * 0.05, at + way];
         if (isFree(room, Math.min(near, far), Math.max(near, far), y - 0.6, y + 0.5)) {
           spots.push({ kind: 'wall', x: at + way * 0.36, y, facing: way, drop: 0, worth: 0.7 + noise() });
@@ -181,7 +184,7 @@ function placeLanterns(room: Room, edges: Edge[], noise: () => number): Lantern[
   }
   const chosen: Lantern[] = [];
   for (const spot of spots.sort((a, b) => b.worth - a.worth)) {
-    if (chosen.length >= 7) break;
+    if (chosen.length >= (room.tall ? MOST_LAMPS.tall : MOST_LAMPS.usual)) break;
     if ([...chosen, room.exit].every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) > LANTERNS_APART)) chosen.push(spot);
   }
   return chosen;
@@ -377,8 +380,8 @@ function rims(edges: Edge[], lanterns: Vec[], rim: number, noise: () => number):
       const middle = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
       const near = Math.max(0, ...lanterns.map((l) => 1 - Math.hypot(l.x - middle.x, l.y - middle.y) / LANTERN_REACH));
       const color = mix(rim, COLOR.lamp, clamp(near * 1.3, 0, 0.8));
-      const alpha = isTop ? 0.92 : clamp(0.12 + near * 0.55, 0, 0.5);
-      g.moveTo(p.x * PX, -p.y * PX).lineTo(q.x * PX, -q.y * PX).stroke({ width: isTop ? 4 : 2.5, color, alpha, cap: 'round' });
+      const alpha = isTop ? 1 : clamp(0.12 + near * 0.55, 0, 0.5);
+      g.moveTo(p.x * PX, -p.y * PX).lineTo(q.x * PX, -q.y * PX).stroke({ width: isTop ? 6.5 : 2.5, color, alpha, cap: 'round' });
       was = next;
     }
   }

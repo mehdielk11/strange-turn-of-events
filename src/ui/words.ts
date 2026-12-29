@@ -185,7 +185,7 @@ export const climb = {
   metres: (n: number): string => `${n} m`,
   best: (n: number): string => `Best ${n} m`,
   lanterns: (n: number): string => (n > 99 ? 'Lanterns: as many as you like' : `Lanterns: ${n}`),
-  toLight: 'Stand side by side: one glows, one is heavy',
+  toLight: 'To light one, stand side by side, one glowing and one heavy',
   bells: (n: number, all: number): string => `Bells ${n} of ${all}`,
 };
 

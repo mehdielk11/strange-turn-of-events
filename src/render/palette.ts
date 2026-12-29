@@ -50,6 +50,7 @@ const MOODS = {
   belfry: { ...NIGHT, sky: [0x1b2d42, 0x0f1a26], picture: 'belfry', tint: 0xc4c8d0, stone: 0x7a8c9c },
   cellar: { sky: [0x26302c, 0x131a18], picture: 'cellar', tint: 0xc8ccc4, stone: 0x86897a, rim: 0xe6e2bf },
   dawn: { sky: [0x4b4560, 0x3a3440], picture: 'dawn', tint: 0x74708a, stone: 0x9a8f96, rim: 0xffdcc0 },
+  storm: { sky: [0x26323f, 0x121a24], picture: 'dawn', tint: 0x4e5a70, stone: 0x7c8b9e, rim: 0xd8e8f4 },
 } satisfies Record<string, Mood>;
 export const moods: Record<string, Mood> = MOODS;
 
@@ -58,6 +59,12 @@ const ROOMS: Record<string, keyof typeof MOODS> = {
   'The Snap': 'towerLow',
   'First Steps': 'towerLow',
   'Rotten Floors': 'cellar',
+  'The Long Cellar': 'cellar',
+  'The Rotten Climb': 'cellar',
+  'The Ghost Climb': 'tower',
+  'The Bell Loft': 'belfry',
+  'The Fallen Hall': 'belfry',
+  'The Storm': 'storm',
   'Ghost Stairs': 'tower',
   'Bell Lift': 'tower',
   'Try-out: the bell': 'belfry',

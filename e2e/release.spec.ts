@@ -2,9 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, type Page } from '@playwright/test';
-import { crookedSteeple } from '../src/sim/levels';
+import { tower } from '../src/sim/levels';
 import { initSim } from '../src/sim/world';
-import { throughChapter } from '../tests/sim/walk';
+import { throughTower } from '../tests/sim/rooms/throughTower';
 import { press, tickOf } from './helpers';
 import { expectSamePrints, getReady, click, makeRoom, meet, says, test } from './players';
 
@@ -66,7 +66,7 @@ async function memoryOf(page: Page): Promise<number> {
 
 test('the whole chapter at 100 ms ping and 2% loss: finished, never apart, and memory stays put', async ({ pages, network }) => {
   await initSim();
-  const script = throughChapter();
+  const script = throughTower();
   const seconds = script.length / 60;
   test.setTimeout((seconds + 120) * 1000);
   for (const page of pages) await network.join(page);
@@ -84,7 +84,7 @@ test('the whole chapter at 100 ms ping and 2% loss: finished, never apart, and m
   const after = await Promise.all(pages.map(memoryOf));
   const minutes = (Date.now() - at) / 60_000;
 
-  for (const page of pages) expect(await page.evaluate(() => window.__grey!.view.room)).toBe(crookedSteeple.rooms.length - 1);
+  for (const page of pages) expect(await page.evaluate(() => window.__grey!.view.room)).toBe(tower.rooms.length - 1);
   await expectSamePrints(pages);
   for (const [i, page] of pages.entries()) {
     const stats = await page.evaluate(() => window.__grey!.stats);

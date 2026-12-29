@@ -1,4 +1,3 @@
-import { expect } from 'vitest';
 import { Btn, type Buttons } from '../../../src/sim/buttons';
 import { heightOf, hoistOf, placesOf, STONE, stuffOf, type Climb, type Place, type Side } from '../../../src/sim/levels/tall';
 import type { Vec } from '../../../src/sim/math';
@@ -239,7 +238,7 @@ export function flingOver(pair: Pair, { way, from, next, isGhost }: ReturnType<t
   pair.until(() => pair.heroes[holder].bracing, holder, () => HOLD, () => 0, 'holds on after the flight', 5);
   if (swinger === 0) pair.light = 0;
   if (!pair.stands(swinger, next.y)) pair.climbUp(swinger, next.y);
-  expect(pair.stands(holder, next.y)).toBe(true);
+  if (!pair.stands(holder, next.y)) throw new Error(`the holder let go: ${pair.where()}`);
   if (isGhost) pair.light = Skill;
 }
 

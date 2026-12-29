@@ -1,9 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import type {} from '../src/app/testHook';
-import { crookedSteeple } from '../src/sim/levels';
+import { tower } from '../src/sim/levels';
 import { greyRoom } from '../src/sim/levels/grey';
 import { initSim, type SimWorld } from '../src/sim/world';
-import { throughRoom } from '../tests/sim/walk';
+import { throughPart } from '../tests/sim/rooms/throughTower';
 import { address, expectConnected, openGame, press, tickOf } from './helpers';
 import { expectReadable, look } from './looks';
 import { OwnChrome } from './ownChrome';
@@ -22,7 +22,7 @@ declare global {
 }
 
 const roomOf = (page: Page): Promise<number> => page.evaluate(() => window.__grey!.view.room);
-const SAVED = `strange-turn-room-${crookedSteeple.id}`;
+const SAVED = `strange-turn-room-${tower.id}`;
 const savedBy = (page: Page): Promise<string | null> => page.evaluate((key) => localStorage.getItem(key), SAVED);
 const saveIn = (page: Page, room: string): Promise<void> => page.evaluate(([key, room]) => localStorage.setItem(key, room), [SAVED, room] as const);
 
@@ -94,7 +94,7 @@ test('create, copy link, join, choose heroes, ready, play: under 60 s and by key
   // Each has the whole keyboard, and moves the own hero alone.
   await expect(says(wren, 'You are Wren')).toBeVisible();
   await expect(says(bodkin, 'You are Bodkin')).toBeVisible();
-  const [w, b] = crookedSteeple.rooms[0].spawns.map(({ x }) => x);
+  const [w, b] = tower.rooms[0].spawns.map(({ x }) => x);
   await bodkin.keyboard.down('ArrowRight');
   await expect.poll(() => xOf(wren, 1)).toBeGreaterThan(b + 1);
   await bodkin.keyboard.up('ArrowRight');
@@ -134,6 +134,27 @@ test('each names the own hero, and both see the same names, also when one change
   await wren.keyboard.press('Escape');
   await rename(wren, 'Wren', 'Zoë');
   for (const page of pages) await expect.poll(() => names(page)).toEqual(['Zoë', 'Clank']);
+});
+
+test('the way to climb goes along with the link, both play in it, and it lasts through a reload', async ({ pages }) => {
+  const [wren, bodkin] = pages;
+  await wren.goto('/');
+  await click(wren, 'Cursed');
+  await expect(wren.getByRole('button', { name: 'Cursed' })).toHaveAttribute('aria-pressed', 'true');
+  await click(wren, 'Play together');
+  await expect(title(wren)).toHaveText('Waiting for your friend');
+  await expect(says(wren, 'Cursed: No lanterns.')).toBeVisible();
+  expect(wren.url()).toMatch(/\/r\/\w+\?way=cursed$/);
+  await bodkin.goto(wren.url());
+  await expect(says(bodkin, 'Cursed: No lanterns.')).toBeVisible();
+  await click(bodkin, 'Join');
+  await getReady(pages);
+  const wayOf = (page: Page) => page.evaluate(() => window.__grey!.view.way);
+  for (const page of pages) expect(await wayOf(page)).toBe('cursed');
+  await bodkin.reload();
+  for (const page of pages) await isPlaying(page);
+  for (const page of pages) expect(await wayOf(page)).toBe('cursed');
+  await expectSamePrints(pages);
 });
 
 test('opening the link takes no seat and asks the server for nothing until Join is pressed', async ({ pages, stranger }) => {
@@ -576,18 +597,18 @@ test.describe(() => {
 
 test('after the last room both have to ask for another game, and both worlds begin again in the first', async ({ pages }) => {
   await initSim();
-  test.setTimeout(120_000);
+  test.setTimeout(480_000);
   const [wren, bodkin] = pages;
   // Both have come as far as the last room before.
-  const last = crookedSteeple.rooms.length - 1;
+  const last = tower.rooms.length - 1;
   await bodkin.goto(await makeRoom(wren));
   for (const page of pages) await saveIn(page, `${last}`);
   await click(bodkin, 'Join');
   await getReady(pages);
   for (const page of pages) expect(await roomOf(page)).toBe(last);
-  await press(pages, throughRoom(last));
-  // The room alone takes 33 s.
-  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 60_000 });
+  await press(pages, throughPart(last));
+  // The storm alone takes five minutes, for a pair that makes no mistake.
+  for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 400_000 });
   // Whoever stops here begins at the start next time, and not in the last room.
   for (const page of pages) await expect.poll(() => savedBy(page)).toBe('0');
   await expectReadable(pages[0], 'won');
@@ -601,12 +622,12 @@ test('after the last room both have to ask for another game, and both worlds beg
   for (const page of pages) {
     await expect(says(page, 'You made it!')).toBeHidden();
     expect(await roomOf(page)).toBe(0);
-    await expect.poll(() => xOf(page, 0)).toBeCloseTo(crookedSteeple.rooms[0].spawns[0].x, 1);
+    await expect.poll(() => xOf(page, 0)).toBeCloseTo(tower.rooms[0].spawns[0].x, 1);
     await expect.poll(() => savedBy(page)).toBe('0');
   }
   // Nobody is still asking: the next reset would need both again.
   await pages[0].keyboard.down('d');
-  await expect.poll(() => xOf(pages[1], 0)).toBeGreaterThan(crookedSteeple.rooms[0].spawns[0].x + 1);
+  await expect.poll(() => xOf(pages[1], 0)).toBeGreaterThan(tower.rooms[0].spawns[0].x + 1);
   await pages[0].keyboard.up('d');
   await expectSamePrints(pages);
 });
@@ -615,7 +636,7 @@ test('the menu says that the game goes on, stops nobody, and asks both to start 
   await meet(pages);
   const [wren, bodkin] = pages;
   await wren.keyboard.down('d');
-  const { spawns } = crookedSteeple.rooms[0];
+  const { spawns } = tower.rooms[0];
   await expect.poll(() => xOf(bodkin, 0)).toBeGreaterThan(spawns[0].x + 1);
   await wren.keyboard.press('Escape');
   await expect(says(wren, 'The game goes on for your friend while this is open.')).toBeVisible();
@@ -643,7 +664,7 @@ test('the menu says that the game goes on, stops nobody, and asks both to start 
 
 test('after a reload both still have the same to tell at the end', async ({ pages }) => {
   const [wren, bodkin] = pages;
-  const TALE = `strange-turn-tale-${crookedSteeple.id}`;
+  const TALE = `strange-turn-tale-${tower.id}`;
   const taleOf = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { seconds: number; falls: number; dragged: number[] }, TALE);
   await bodkin.goto(await makeRoom(wren));
   for (const page of pages) await saveIn(page, '1');
@@ -688,12 +709,12 @@ test('a pair begins in the lower of the two saved rooms, and after a reload in t
   for (const page of pages) expect(await roomOf(page)).toBe(1);
   expect(await savedBy(wren), 'a friend who is not so far takes nothing away').toBe('3');
 
-  await press(pages, throughRoom(1));
+  await press(pages, throughPart(1));
   // The room alone takes 21 s.
   for (const page of pages) await expect.poll(() => roomOf(page), { timeout: 40_000 }).toBe(2);
   await expect.poll(() => savedBy(bodkin)).toBe('2');
   await wren.keyboard.down('d');
-  await expect.poll(() => xOf(bodkin, 0)).toBeGreaterThan(crookedSteeple.rooms[2].spawns[0].x + 1);
+  await expect.poll(() => xOf(bodkin, 0)).toBeGreaterThan(tower.rooms[2].spawns[0].x + 1);
   await wren.keyboard.up('d');
 
   // Whoever of the two it is.
@@ -704,7 +725,7 @@ test('a pair begins in the lower of the two saved rooms, and after a reload in t
     for (const p of pages) {
       expect(await tickOf(p)).toBeLessThan(before);
       expect(await roomOf(p)).toBe(2);
-      expect(await xOf(p, 0)).toBeCloseTo(crookedSteeple.rooms[2].spawns[0].x, 1);
+      expect(await xOf(p, 0)).toBeCloseTo(tower.rooms[2].spawns[0].x, 1);
     }
     await expectSamePrints(pages);
   }

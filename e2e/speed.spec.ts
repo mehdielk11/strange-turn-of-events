@@ -2,10 +2,10 @@ import { chromium, expect, test, type Page } from '@playwright/test';
 import type {} from './look/main';
 import type { Grey } from '../src/app/testHook';
 import { MAX_GUESSED, MAX_TICKS_PER_FRAME } from '../src/net/tuning';
-import { crookedSteeple } from '../src/sim/levels';
+import { tower } from '../src/sim/levels';
 import { DT } from '../src/sim/tuning';
 import { initSim } from '../src/sim/world';
-import { throughChapter } from '../tests/sim/walk';
+import { throughQuickRooms } from '../tests/sim/rooms/throughTower';
 import { openGame, press, randomPlay, setLag, watchErrors } from './helpers';
 
 // Run these alone, on a computer that is doing nothing else: npm run e2e:speed
@@ -160,9 +160,9 @@ test('speed: going from room to room takes no longer than any other frame', asyn
   test.setTimeout(330_000);
   const errors = watchErrors(page.context());
   await initSim();
-  await page.addInitScript((script) => void (window.__script = script), throughChapter());
+  await page.addInitScript((script) => void (window.__script = script), throughQuickRooms());
   await page.goto('/e2e/rooms/index.html');
-  const last = crookedSteeple.rooms.length - 1;
+  const last = tower.rooms.length - 1;
   await page.waitForFunction((last) => window.__seen?.at(-1)?.pictures.every((room) => room === last), last, { timeout: 300_000 });
   // The light comes back.
   await page.waitForTimeout(1000);
@@ -189,7 +189,7 @@ test('speed: going from room to room takes no longer than any other frame', asyn
 
 test('speed: drawing takes less than 4 ms in every room', async ({ browser, baseURL }) => {
   test.setTimeout(300_000);
-  for (const [i, room] of crookedSteeple.rooms.entries()) {
+  for (const [i, room] of tower.rooms.entries()) {
     const page = await browser.newPage({ baseURL, viewport: { width: 1920, height: 1080 } });
     await page.goto(`/e2e/look/index.html?room=${i + 1}`);
     await expect.poll(() => page.evaluate(() => Boolean(window.__look)), { timeout: 30_000 }).toBe(true);

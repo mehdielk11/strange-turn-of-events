@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { Signs } from '../src/render/signalsArt';
-import { crookedSteeple } from '../src/sim/levels';
+import { tower } from '../src/sim/levels';
 import { Btn } from '../src/sim/buttons';
 import { press, tickOf } from './helpers';
 import { expectReadable } from './looks';
@@ -25,7 +25,7 @@ test('a marker, an emote and a count are seen by both, and change nothing in the
   await expect.poll(() => tickOf(wren)).toBeGreaterThan(60);
 
   await wren.keyboard.press('q');
-  const { spawns } = crookedSteeple.rooms[0];
+  const { spawns } = tower.rooms[0];
   for (const page of pages) await expect.poll(async () => (await signs(page)).marks[0]?.x).toBeCloseTo(spawns[0].x, 1);
   for (const page of pages) await expect.poll(async () => (await signs(page)).marks, { timeout: 5000 }).toEqual([]);
   // With the mouse: where it was put, seen from either side.
@@ -100,7 +100,7 @@ test('the game can be played with a gamepad, and unplugging it lets go', async (
   });
   await meet(pages);
   const hold = (down: number[], x = 0) => wren.evaluate((pad) => void (window.__pad = pad), { down, x });
-  const x = crookedSteeple.rooms[0].spawns[0].x;
+  const x = tower.rooms[0].spawns[0].x;
   await hold([], -1);
   await expect.poll(() => xOf(bodkin, 0)).toBeLessThan(x - 0.3);
   await wren.evaluate(() => void (window.__pad = null));

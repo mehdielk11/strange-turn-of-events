@@ -59,6 +59,13 @@ export class Particles {
       case 'ring':
         this.shakeBy(0.12);
         return this.sparks(event.at, 18, COLOR.bronzeLight);
+      case 'plunge':
+        this.shakeBy(0.05 + 0.12 * event.strength);
+        return this.puff(below(event.at), 14, 2.4);
+      case 'lantern':
+        return this.sparks({ x: event.at.x, y: event.at.y + 0.46 }, 22);
+      case 'chime':
+        return this.sparks(event.at, 16, COLOR.bronzeLight);
       case 'room':
         return this.clear();
       case 'topple':

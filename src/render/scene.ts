@@ -11,6 +11,7 @@ import { Backdrop, Motes, Paintings } from './backdrop';
 import { BooksArt } from './books';
 import { Camera, rollOf } from './camera';
 import { ChainView, layLinks } from './chainView';
+import { ClimbArt } from './climbArt';
 import { HeroArt } from './heroArt';
 import { loadKits, type Kits } from './heroParts';
 import { gripOf, type Around } from './heroPose';
@@ -37,7 +38,7 @@ const NOT_LOADED = /dynamically imported module|module script/i;
 const PATIENCE = 1500;
 
 /** What is ready of each room before the heroes come into it. `chain` hangs between the places where they start. */
-type Ready = { room: Room; behind: Container; front: Container; stone: StoneArt; backdrop: Backdrop; props: PropsArt; chain: ChainView; shrine: ShrineArt | null; books: BooksArt | null };
+type Ready = { room: Room; behind: Container; front: Container; stone: StoneArt; backdrop: Backdrop; props: PropsArt; chain: ChainView; shrine: ShrineArt | null; books: BooksArt | null; climb: ClimbArt | null };
 /** The room that is shown. What moves is made anew whenever the heroes come into it. */
 type Place = Ready & { camera: Camera; chainView: ChainView };
 
@@ -78,6 +79,8 @@ export class Scene {
   /** Over everything, when it is not quite light. */
   private readonly dark = new Graphics().rect(0, 0, 1, 1).fill(COLOR.back);
   private time = 0;
+  /** Seconds for which the picture stays wide after somebody hung or swung. */
+  private hanging = 0;
 
   /** For all rooms of a chapter: once it is there, going from one to another takes no time. */
   static async create(host: HTMLElement, rooms: Room[]): Promise<Scene> {
@@ -135,11 +138,14 @@ export class Scene {
       // There is no way out of a tower before it falls.
       behind.addChild(...(room.topples ? [] : [props.door.shape]), stone.behind);
       for (const art of [shrine, books]) if (art) behind.addChild(art.shape);
+      const climb = room.tall ? new ClimbArt(room) : null;
+      if (climb) behind.addChild(climb.shape);
       front.addChild(props.shape, stone.front, stone.light);
+      if (climb) front.addChild(climb.air);
       backdrop.shape.visible = false;
       const chain = new ChainView(room.boxes);
       chain.update(chainAtFirst(room), false, 0);
-      return { room, behind, front, stone, backdrop, props, chain, shrine, books };
+      return { room, behind, front, stone, backdrop, props, chain, shrine, books, climb };
     });
     this.place = this.placeIn(0);
 
@@ -228,8 +234,9 @@ export class Scene {
     const { width, height } = this.fitToHost();
     if (width === 0 || height === 0) return;
     const [wren, bodkin] = v.heroes;
-    const { room, props, stone, backdrop, camera, shrine, books } = this.place;
-    const shot = camera.follow([wren.pos, bodkin.pos], width, height, dt, (wren.vel.x + bodkin.vel.x) / 2, this.calm);
+    const { room, props, stone, backdrop, camera, shrine, books, climb } = this.place;
+    this.hanging = v.heroes.some((h) => !h.grounded) && (v.taut || v.heroes.some((h) => h.grabbing)) ? 0.6 : Math.max(0, this.hanging - dt);
+    const shot = camera.follow([wren.pos, bodkin.pos], width, height, dt, (wren.vel.x + bodkin.vel.x) / 2, this.calm, this.hanging > 0);
     const { shake } = this.particles;
     const [t, rocks] = [this.time, this.calm ? 0 : shake * shot.zoom];
     const middle = { x: width / 2 + rocks * Math.sin(t * 71), y: height / 2 + rocks * Math.sin(t * 89 + 1) };
@@ -254,6 +261,7 @@ export class Scene {
     stone.draw(dt, v.turned);
     props.draw(v, isNew, dt);
     shrine?.draw([wren.pos, bodkin.pos], isNew, dt);
+    climb?.draw(v, isNew, dt);
     books?.draw(this.calm ? Infinity : v.turned * DT);
     const solid = solidBoxes(room, solidIn(room, v));
     const { bends, boxes } = room.bell ? swungWith(room.bell, v.bell!.angle, v.bends, solid) : { bends: v.bends, boxes: solid };
@@ -294,11 +302,11 @@ export class Scene {
     this.glow.alpha = this.glowing;
     this.glow.position.set(wren.pos.x * PX, -wren.pos.y * PX);
     this.glow.scale.set(0.75 + 0.25 * this.glowing);
-    this.glowLight.alpha = 0.5 * flicker;
+    this.glowLight.alpha = 0.3 * flicker;
     const { flame } = this.heroes[0];
     this.flame.position.set((wren.pos.x + flame.x) * PX, -(wren.pos.y + flame.y) * PX);
     this.flame.setSize((1.7 + 1.1 * this.glowing) * PX);
-    this.flame.alpha = (0.55 + 0.35 * this.glowing) * flicker;
+    this.flame.alpha = (0.5 - 0.05 * this.glowing) * flicker;
     this.particles.draw(dt);
 
     this.placeNames(v, onScreen);

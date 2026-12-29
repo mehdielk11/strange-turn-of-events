@@ -117,3 +117,27 @@ test('the heroes have the names that the players give them, also in an ending th
   expect(fake(both.root).seen).toMatch(/^Mia and Bodkin/);
   expect(fake(both.root).seen).not.toContain('Wren');
 });
+
+test('it tells of the height, the best mark, the lanterns and the bells, and how to light one until there is one', () => {
+  const overlay = new Overlay(0, { again: () => {}, leave: () => {} });
+  const climb = { height: 37, best: 84, top: 300, lanterns: 2, hasLit: false, bells: 3, allBells: 12 };
+  overlay.showClimb(climb);
+  const { seen } = fake(overlay.root);
+  for (const words of ['37 m', 'Best 84 m', 'Lanterns: 2. To light one', 'Bells 3 of 12']) expect(seen).toContain(words);
+  overlay.showClimb({ ...climb, lanterns: 1, hasLit: true });
+  expect(fake(overlay.root).seen).not.toContain('To light one');
+  // In a room that puts them back itself, and for the cursed.
+  overlay.showClimb({ ...climb, lanterns: null });
+  expect(fake(overlay.root).seen).not.toContain('Lanterns');
+});
+
+test('at the end it says how they climbed, their best time and what is still hidden', () => {
+  const overlay = new Overlay(0, { again: () => {}, leave: () => {} });
+  const climb = { way: 'cursed', best: 600, isRecord: false, bells: 3, allBells: 12 } as const;
+  const tale = { seconds: 700, falls: 2, dragged: [1, 2] as [number, number] };
+  overlay.show({ kind: 'won', again: false, tale, climb });
+  for (const words of ['Cursed', '10:00', '3 of 12']) expect(fake(overlay.stage).seen).toContain(words);
+  overlay.show(null);
+  overlay.show({ kind: 'won', again: false, tale, climb: { ...climb, best: 700, isRecord: true } });
+  expect(fake(overlay.stage).seen).toContain('This is your best time!');
+});

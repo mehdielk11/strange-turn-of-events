@@ -9,14 +9,14 @@ test('leaving and playing again leaves nothing of the picture behind', async ({ 
   const play = () =>
     page.evaluate(async () => {
       const load = (path: string) => import(/* @vite-ignore */ path);
-      const [{ Scene }, { RoomChange }, { crookedSteeple }, { initSim, SimWorld }] = await Promise.all(['/src/render/scene.ts', '/src/render/roomChange.ts', '/src/sim/levels/index.ts', '/src/sim/world.ts'].map(load));
+      const [{ Scene }, { RoomChange }, { tower }, { initSim, SimWorld }] = await Promise.all(['/src/render/scene.ts', '/src/render/roomChange.ts', '/src/sim/levels/index.ts', '/src/sim/world.ts'].map(load));
       await initSim();
       const stage = document.createElement('div');
       stage.style.cssText = 'position: fixed; inset: 0';
       document.body.append(stage);
-      const scene = await Scene.create(stage, crookedSteeple.rooms);
-      const world = new SimWorld(crookedSteeple.rooms);
-      const change = new RoomChange(crookedSteeple.rooms);
+      const scene = await Scene.create(stage, tower.rooms);
+      const world = new SimWorld(tower.rooms);
+      const change = new RoomChange(tower.rooms);
       for (let i = 0; i < 30; i++) {
         world.step([0, 0]);
         const view = world.view();

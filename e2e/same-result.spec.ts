@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { runScript, type Script } from '../src/app/testHook';
 import { Btn } from '../src/sim/buttons';
-import { crookedSteeple } from '../src/sim/levels';
+import { tower } from '../src/sim/levels';
 import { greyRoom } from '../src/sim/levels/grey';
 import { EXIT_TICKS, RESET_TICKS, TUG_SLIDE_TICKS } from '../src/sim/tuning';
 import { initSim } from '../src/sim/world';
 import { solutions } from '../tests/sim/solutions';
-import { throughChapter } from '../tests/sim/walk';
+import { throughTower } from '../tests/sim/rooms/throughTower';
 import { randomPlay } from './helpers';
 
 const STEPS = 10_000;
@@ -66,10 +66,10 @@ test('10,000 recorded steps give the same fingerprint in two Chrome windows and 
 
 test('a chapter played from room to room gives the same fingerprints in Chrome and in Node', async ({ page }) => {
   await initSim();
-  const { rooms } = crookedSteeple;
+  const { rooms } = tower;
   // Twice, with a new start in between: that takes both back to the first room.
   const again: Script = Array.from({ length: 2 * RESET_TICKS }, (_, i) => (i < RESET_TICKS ? [Btn.Reset, Btn.Reset] : [0, 0]));
-  const twice: Script = [...throughChapter(), ...again, ...throughChapter()];
+  const twice: Script = [...throughTower(), ...again, ...throughTower()];
   const inNode: number[] = [];
   const visited: number[] = [];
   let ends = 0;

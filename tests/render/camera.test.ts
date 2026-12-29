@@ -109,3 +109,14 @@ test('when the tower falls the picture is turned back by a quarter, and rolls un
   expect(angles[90]).toBeCloseTo(0);
   expect(rollOf({ turned: LONG_AGO, shaking: 0 }, false)).toEqual({ angle: 0, x: 0, y: expect.closeTo(0), light: 1 });
 });
+
+test('the picture is close while both stand, goes slowly wide while somebody swings, and comes back', () => {
+  const camera = new Camera(greyRoom);
+  const pair = [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }];
+  const near = camera.follow(pair, 1280, 700, DT).zoom;
+  const wide = Array.from({ length: 240 }, () => camera.follow(pair, 1280, 700, DT, 0, false, true).zoom);
+  wide.forEach((zoom, i) => expect((wide[i - 1] ?? near) - zoom).toBeLessThan(near / 100));
+  expect(wide.at(-1)!).toBeLessThan(near * 0.75);
+  for (let i = 0; i < 240; i++) camera.follow(pair, 1280, 700, DT);
+  expect(camera.follow(pair, 1280, 700, DT).zoom).toBeCloseTo(near, 0);
+});

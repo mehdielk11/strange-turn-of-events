@@ -1,8 +1,9 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import type {} from '../src/app/testHook';
-import { crookedSteeple } from '../src/sim/levels';
+import { tower } from '../src/sim/levels';
+import { Btn } from '../src/sim/buttons';
 import { initSim } from '../src/sim/world';
-import { throughRoom } from '../tests/sim/walk';
+import { throughPart } from '../tests/sim/rooms/throughTower';
 import { watchErrors } from './helpers';
 import { expectReadable } from './looks';
 import { click, says, title, xOf } from './players';
@@ -19,7 +20,7 @@ const test = base.extend<{
   },
 });
 
-const LAST = crookedSteeple.rooms.length - 1;
+const LAST = tower.rooms.length - 1;
 const roomOf = (page: Page): Promise<number> => page.evaluate(() => window.__grey!.view.room);
 const tickOf = (page: Page): Promise<number> => page.evaluate(() => window.__grey!.view.tick);
 const inBackground = (page: Page): Promise<boolean> => page.evaluate(() => window.__grey!.scene.calm);
@@ -28,7 +29,7 @@ const inBackground = (page: Page): Promise<boolean> => page.evaluate(() => windo
 async function playHere(page: Page, room = 0): Promise<void> {
   await page.addInitScript(
     ([key, room]) => void (localStorage.getItem(key) ?? localStorage.setItem(key, room)),
-    [`strange-turn-room-${crookedSteeple.id}-one-keyboard`, String(room)] as const,
+    [`strange-turn-room-${tower.id}-one-keyboard`, String(room)] as const,
   );
   await page.goto('/');
   await click(page, 'Play on one keyboard');
@@ -64,7 +65,7 @@ async function leastOnPainting(page: Page, selector: string): Promise<number> {
 }
 
 /** Has both press a script from soon on. */
-async function press(page: Page, script: ReturnType<typeof throughRoom>): Promise<void> {
+async function press(page: Page, script: ReturnType<typeof throughPart>): Promise<void> {
   await page.evaluate((s) => window.__grey!.press(s, window.__grey!.view.tick + 30), script);
 }
 
@@ -84,7 +85,7 @@ test('one keyboard: both heroes move at the same time and can finish First Steps
   await expect.poll(() => xOf(page, 0)).toBeCloseTo(wren, 1);
   await page.keyboard.up('Backspace');
   await page.waitForTimeout(700);
-  await press(page, throughRoom(1));
+  await press(page, throughPart(1));
   await expect.poll(() => roomOf(page), { timeout: 60_000 }).toBe(2);
   // They go on from there next time.
   await page.reload();
@@ -319,12 +320,41 @@ test('in small windows the ending can be scrolled to its buttons, and the first 
   await page.close();
 });
 
-test('the ending shows after the last room and Play again starts over for both', async ({ page }) => {
+test('one keyboard: the counter goes up with them, a lantern of their own is a place to come back to, and marks stay', async ({ page }) => {
   test.setTimeout(150_000);
   await initSim();
+  await playHere(page, 2);
+  const climb = page.locator('.climb');
+  await expect(climb).toContainText('Lanterns: 2. To light one');
+  await expect(page.locator('.height .now')).toHaveText('0 m');
+  // As far as the first ledges.
+  await press(page, throughPart(2).slice(0, 900));
+  await expect.poll(async () => parseInt(await page.locator('.height .now').innerText()), { timeout: 30_000 }).toBeGreaterThan(3);
+  await page.waitForTimeout(12_000);
+  const heroes = () => page.evaluate(() => window.__grey!.view.heroes.map(({ pos }) => pos));
+  const best = parseInt((await climb.innerText()).match(/Best (\d+) m/)![1]);
+  expect(best).toBeGreaterThan(3);
+  await page.keyboard.down('Backspace');
+  await expect.poll(async () => (await heroes())[0].y).toBeLessThan(1);
+  await page.keyboard.up('Backspace');
+  // Side by side on the floor, both powers: then there is one.
+  await page.waitForTimeout(500);
+  await press(page, Array.from({ length: 150 }, () => [Btn.Skill, Btn.Skill] as [number, number]));
+  await expect(climb).toContainText('Lanterns: 1', { timeout: 10_000 });
+  await expect(climb).not.toContainText('To light one');
+  await page.reload();
+  await click(page, 'Play on one keyboard');
+  await click(page, 'Go on where you were');
+  await expect(page.locator('.climb')).toContainText(`Best ${best} m`, { timeout: 30_000 });
+});
+
+test('the ending shows after the last room and Play again starts over for both', async ({ page }) => {
+  // The storm alone takes five minutes, for a pair that makes no mistake.
+  test.setTimeout(480_000);
+  await initSim();
   await playHere(page, LAST);
-  await press(page, throughRoom(LAST));
-  await expect(says(page, 'You made it!')).toBeVisible({ timeout: 90_000 });
+  await press(page, throughPart(LAST));
+  await expect(says(page, 'You made it!')).toBeVisible({ timeout: 400_000 });
   await expect(page.locator('.ending dl')).toContainText(/Time\s*\d:\d\d/);
   await expect(page.locator('.ending dl')).toContainText(/Bodkin pulled Wren \d+ metres?\. Wren pulled Bodkin \d+ metres?\./);
   await expectReadable(page, 'ending');
@@ -332,14 +362,14 @@ test('the ending shows after the last room and Play again starts over for both',
   await expect.poll(() => roomOf(page)).toBe(0);
   await expect(says(page, 'You made it!')).toBeHidden();
   await page.waitForTimeout(500);
-  expect(await xOf(page, 0)).toBeCloseTo(crookedSteeple.rooms[0].spawns[0].x, 1);
+  expect(await xOf(page, 0)).toBeCloseTo(tower.rooms[0].spawns[0].x, 1);
 });
 
 test('the frame that goes into another room takes at most 8 ms more than others', async ({ page }) => {
   await initSim();
   await playHere(page, 0);
   for (const room of [0, 1]) {
-    await press(page, throughRoom(room));
+    await press(page, throughPart(room));
     await expect.poll(() => roomOf(page), { timeout: 60_000 }).toBe(room + 1);
     await page.waitForTimeout(1500);
   }

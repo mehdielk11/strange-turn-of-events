@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type {} from './look/main';
-import { crookedSteeple } from '../src/sim/levels';
+import { tower } from '../src/sim/levels';
 import { expectReadable } from './looks';
 import { title } from './players';
 
@@ -8,7 +8,7 @@ const SIZES = [[1920, 1080], [1366, 768], [2560, 1080], [640, 420]] as const;
 /** After the Topple the heroes come into the next room out of the one before, which this page can't show. */
 const TICKS = 240;
 
-for (const [i, room] of crookedSteeple.rooms.entries()) {
+for (const [i, room] of tower.rooms.entries()) {
   test(`${room.name}: both heroes stay in view at every size`, async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL, viewport: { width: 1920, height: 1080 } });
     await page.goto(`/e2e/look/index.html?room=${i + 1}`);

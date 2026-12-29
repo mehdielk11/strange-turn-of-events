@@ -6,15 +6,17 @@ import type { Around } from '../../src/render/heroPose';
 import type { GameEvent } from '../../src/app/events';
 import { RoomChange } from '../../src/render/roomChange';
 import { Scene } from '../../src/render/scene';
-import { crookedSteeple } from '../../src/sim/levels';
-import { quarterTurn } from '../../src/sim/room';
+import { tower } from '../../src/sim/levels';
+import { climbs } from '../../src/sim/levels/climbs';
+import { quarterTurn, type Room } from '../../src/sim/room';
 import { DT } from '../../src/sim/tuning';
 import { initSim, SimWorld, type HeroView, type WorldView } from '../../src/sim/world';
+import { goAllTheWay } from '../../tests/sim/rooms/climbing';
 import { solved } from '../../tests/sim/rooms/solutions';
 import { Pair } from '../../tests/sim/steps';
 
 /**
- * For look.spec.ts and for looking: one room of the chapter, played by its recorded solution without a partner's window.
+ * For look.spec.ts and for looking: one room of the tower, played by its recorded solution without a partner's window.
  * `?room=2` is the second room, `&on=1` goes on into the next one, `&turned=1` shows it on its side, `&play=1` plays at normal
  * speed. `?poses=1` shows what the heroes do, large.
  */
@@ -41,13 +43,13 @@ const asked = new URLSearchParams(location.search);
 const stage = document.getElementById('stage')!;
 async function showRoom(n: number): Promise<void> {
   await initSim();
-  const room = crookedSteeple.rooms[n];
+  const room = tower.rooms[n];
   const isTurned = asked.has('turned');
-  const played = [room, ...(asked.has('on') ? [crookedSteeple.rooms[n + 1]] : [])];
+  const played = [room, ...(asked.has('on') ? [tower.rooms[n + 1]] : [])];
   const rooms = isTurned ? [quarterTurn(room)] : played;
   const scene = await Scene.create(stage, rooms);
   const world = new SimWorld(played);
-  const pairs = played.map((room) => new Pair(Object.values(solved).find((s) => s.room === room)!.legs()));
+  const pairs = played.map(playersOf);
   const change = new RoomChange(rooms);
   const times: number[] = [];
   let was = world.view();
@@ -93,6 +95,14 @@ async function showRoom(n: number): Promise<void> {
       step();
     }
   }
+}
+
+/** Those who know the way: in a climb, they have been up there once already. */
+function playersOf({ name }: Room): { press(view: WorldView): [Buttons, Buttons] } {
+  const climb = climbs.find(({ room }) => room.name === name);
+  if (!climb) return new Pair(Object.values(solved).find(({ room }) => room.name === name)!.legs());
+  const { script } = goAllTheWay(climb);
+  return { press: ({ since }) => script[since] ?? [0, 0] };
 }
 
 /** In a turned room nobody has a solution yet: both just stand in it. */
