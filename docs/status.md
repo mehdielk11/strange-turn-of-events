@@ -22,7 +22,7 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 - A room server for Cloudflare and one for Vercel, by the same rules (`server/seats.ts`) and the same tests (`tests/server/routes.ts`).
 - Title, menus, settings, changeable keys, gamepads, an ending with the pair's own tale.
 
-## New after the tower, not published yet
+## New after the tower
 
 The start page and the waiting room have a new look, picked by the owner from drafts made with 12ui: two new paintings (`title.webp`,
 `meeting.webp`), painted lettering (`logo*.webp`) and portraits (`wren.webp`, `bodkin.webp`). The way to climb is chosen by lanterns in
