@@ -4,7 +4,6 @@ import { WAYS, type Way } from '../sim/world';
 import { controls } from './controls';
 import { announce, button, el, heading, setText } from './dom';
 import type { KeySets } from '../input/keys';
-import { icon } from './icons';
 import * as words from './words';
 
 /** What fills the page in place of the game. The focus goes to its heading. */
@@ -24,19 +23,17 @@ const picture = (file: string): HTMLImageElement => el('img', { src: `${import.m
 /** The game's name in painted letters, with the words themselves for who can't see them. */
 const lettering = (file: string): Node[] => [picture(file), el('span', { className: 'unseen' }, words.TITLE)];
 
-/** A button with a drawing, and a line on what it leads to. */
-const choice = (drawing: Parameters<typeof icon>[0], name: HTMLElement, about: string, press: () => void, className = ''): HTMLButtonElement => {
+/** A button with a line on what it leads to. */
+const choice = (name: HTMLElement, about: string, press: () => void, className = ''): HTMLButtonElement => {
   const made = button('', press, className);
-  made.append(icon(drawing), el('span', { className: 'text' }, name, ...(about ? [el('small', {}, about)] : [])));
+  made.append(name, ...(about ? [' ', el('small', {}, about)] : []));
   return made;
 };
-
-const star = (): HTMLElement => el('div', { className: 'star', ariaHidden: 'true' }, '✦');
 
 /** For who opens a link on a phone. Elsewhere it is not shown. */
 const needsKeys = (): HTMLElement => el('p', { className: 'needs-keys' }, words.start.needsKeys);
 
-/** The ways to play, one of which is chosen. */
+/** The ways to play, one of which is chosen: its lanterns burn. */
 function wayPicker(chosen: Way, choose: (way: Way) => void): HTMLElement {
   const about = el('p', { className: 'hint', id: 'way-about' });
   const buttons = WAYS.map((way) => {
@@ -44,7 +41,8 @@ function wayPicker(chosen: Way, choose: (way: Way) => void): HTMLElement {
       choose(way);
       show(way);
     });
-    made.append(el('span', { className: 'ring' }, icon(way)), el('span', {}, words.ways[way].name));
+    made.className = way;
+    made.append(el('span', { className: 'lamps' }, picture(`things/${way}-out`), picture(`things/${way}`)), el('span', {}, words.ways[way].name));
     return made;
   });
   const show = (now: Way): void => {
@@ -60,7 +58,7 @@ export function startScreen(go: { play: () => Promise<string | null>; oneKeyboar
   const title = el('h1', { tabIndex: -1, className: 'lettering' }, ...lettering('logo'));
   const problem = el('p', { className: 'problem' });
   const name = el('b', {}, words.start.play);
-  const play = choice('friends', name, words.start.playAbout, async () => {
+  const play = choice(name, words.start.playAbout, async () => {
     if (play.ariaDisabled === 'true') return;
     play.ariaDisabled = 'true';
     setText(name, words.start.making);
@@ -72,7 +70,6 @@ export function startScreen(go: { play: () => Promise<string | null>; oneKeyboar
     setText(problem, wrong);
     announce(wrong);
   }, 'main');
-  play.append(icon('arrow'));
   play.dataset.first = '';
   const root = el(
     'div',
@@ -82,12 +79,11 @@ export function startScreen(go: { play: () => Promise<string | null>; oneKeyboar
     wayPicker(go.way, go.choose),
     play,
     problem,
-    star(),
     el(
       'div',
       { className: 'others' },
-      choice('keyboard', el('b', {}, words.start.oneKeyboard), words.start.oneKeyboardAbout, go.oneKeyboard),
-      choice('settings', el('b', {}, words.settings.title), '', go.settings),
+      choice(el('b', {}, words.start.oneKeyboard), words.start.oneKeyboardAbout, go.oneKeyboard),
+      choice(el('b', {}, words.settings.title), '', go.settings),
     ),
     needsKeys(),
   );
@@ -104,9 +100,8 @@ export function joinScreen(go: { join: () => void; settings: () => void; way: Wa
     title,
     el('p', { className: 'about' }, words.start.about),
     el('p', { className: 'about' }, words.wayIs(go.way)),
-    star(),
     button(words.join.join, go.join, 'main'),
-    el('div', { className: 'others' }, choice('settings', el('b', {}, words.settings.title), '', go.settings)),
+    el('div', { className: 'others' }, choice(el('b', {}, words.settings.title), '', go.settings)),
     needsKeys(),
   );
   return { root, title };
@@ -164,7 +159,7 @@ export class Lobby implements Screen {
   private readonly invitation: HTMLElement;
   private readonly heroes: { choose: HTMLButtonElement; who: HTMLElement }[];
   /** The chain between the two. */
-  private readonly tie = el('span', { className: 'tie', ariaHidden: 'true' }, icon('chain'));
+  private readonly tie = el('span', { className: 'tie' }, picture('things/chain'));
   private readonly ready: HTMLButtonElement;
   private readonly keys: HTMLElement;
   private readonly showKeys: HTMLButtonElement;
@@ -214,14 +209,13 @@ export class Lobby implements Screen {
       this.note,
       this.refresh,
       this.title,
-      star(),
       this.invitation,
       heroes,
       this.ready,
       this.hint,
       el('div', { className: 'progress' }, this.progress, this.anew),
       el('p', { className: 'hint way' }, words.wayIs(way)),
-      el('div', { className: 'row' }, this.showKeys, button(words.back, act.leave)),
+      el('div', { className: 'others' }, this.showKeys, button(words.back, act.leave)),
       this.keys,
     );
   }
@@ -323,11 +317,11 @@ function invitation(link: string): HTMLElement {
     }
     setText(result, said);
     announce(said);
-  }, 'main');
+  }, 'wax');
   return el(
     'div',
     { className: 'invitation' },
-    el('div', { className: 'pill' }, icon('send'), el('div', {}, el('label', { htmlFor: field.id }, words.lobby.link), field), copy),
+    el('div', { className: 'parchment' }, el('div', {}, el('label', { htmlFor: field.id }, words.lobby.link), field), copy),
     result,
   );
 }

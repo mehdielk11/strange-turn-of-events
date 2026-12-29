@@ -98,8 +98,11 @@ function show(next: Screen, at?: string): void {
   if (at) focusButton(next.root, at);
 }
 
-/** The next painting, so that it is there when a room is made. */
-const fetchMeeting = (): void => void (new Image().src = `${import.meta.env.BASE_URL}art/meeting.webp`);
+/** What the waiting room is made of, so that it is there when a room is made. */
+const fetchMeeting = (): void => {
+  for (const file of ['meeting', 'logo-small', 'things/frame', 'things/ring', 'things/parchment', 'things/wax', 'things/brass', 'things/sign-dull'])
+    new Image().src = `${import.meta.env.BASE_URL}art/${file}.webp`;
+};
 
 const showStart = (at?: string): void =>
   show(startScreen({ play: makeRoom, oneKeyboard: () => showOneKeyboard(), settings: () => showSettings(() => showStart(words.settings.title)), way: way(), choose: (how) => history.replaceState(null, '', addressOf('/', how)) }), at);

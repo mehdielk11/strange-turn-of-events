@@ -25,9 +25,13 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 ## New after the tower
 
 The start page and the waiting room have a new look, picked by the owner from drafts made with 12ui: two new paintings (`title.webp`,
-`meeting.webp`), painted lettering (`logo*.webp`) and portraits (`wren.webp`, `bodkin.webp`). The way to climb is chosen by lanterns in
-rings, above the one coral button. In the waiting room the keys are behind **Controls**. All other pages before the game share the
-colours (`#page:not(.playing)` in `src/ui/style.css`); the game itself looks as before, and so do its heroes.
+`meeting.webp`), painted lettering (`logo*.webp`) and portraits (`wren.webp`, `bodkin.webp`). In the waiting room the keys are behind
+**Controls**.
+
+Everything there that can be pressed is a painted thing: signs that hang on chains, boards, lanterns that burn when their way is chosen,
+framed heroes with brass plates, a link on parchment with a wax seal. The pictures are in `public/art/things`, made with Google Flow on
+green and cut out; `style.css` stretches them with `border-image`, so the words stay words. All pages before the game share them
+(`#page:not(.playing)`); the game itself, its menu too, looks as before.
 
 ## New with the tower
 
