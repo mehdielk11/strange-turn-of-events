@@ -1,13 +1,17 @@
 # Where the game stands
 
-28 December 2026: the first chapter is complete and reviewed, on GitHub, and published
-at https://strange-turn-of-events.vercel.app. No two people have played it yet.
+29 December 2026: the tower of 300 m is built on the branch `long-climb` and not published. What is published at
+https://strange-turn-of-events.vercel.app is the first chapter of nine rooms. No two people have told us yet how either plays.
 How to start and play it: `README.md`. Publishing: `docs/vercel.md`, or `docs/publishing.md` for Cloudflare. Watching a first pair: `docs/playtest.md`.
 Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
 ## What there is
 
-- Nine rooms: The Snap, First Steps, Rotten Floors, Ghost Stairs, The Bell Lift, The Great Bell, The Topple, The Sideways Stair,
+- A tower of 300 m in fifteen rooms (`tower` in `src/sim/levels/index.ts`): six climbs of about 50 m, made with `src/sim/levels/tall.ts`,
+  and between them the nine rooms of the first chapter as landmarks. The players of `tests/sim/rooms/climbing.ts` go up all of it.
+- Three ways to play, lanterns that the two light themselves, wind, floors that mend, twelve hidden bells, a height counter with best
+  marks, best times, and heroes who comment on long falls.
+- The nine rooms: The Snap, First Steps, Rotten Floors, Ghost Stairs, The Bell Lift, The Great Bell, The Topple, The Sideways Stair,
   The Last Beam. A recorded solution finishes each. Searches look for short cuts, for ways past with one hero idle or
   without a skill, and for dead ends.
 - Play with a friend by link, or both on one keyboard. Pauses, reconnecting, saved progress, help, bubbles, a crow that hints.
@@ -20,12 +24,16 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
 ## On the branch `long-climb`, not published
 
-The first three steps of `docs/audit-2026-12-28.md`: real sounds, flings with one key to hold on, and a test climb of 40 m at
-`/?climb`. Since then also: other names for the two heroes, under Settings. Only if two people laugh there and want another go is the whole tower built.
+All five steps of `docs/audit-2026-12-28.md`, and other names for the two heroes, under Settings. The test climb of 40 m at `/?climb` is
+gone: the tower took its place. Old progress in the nine rooms does not carry over.
+
+A pair that never makes a mistake needs 18 minutes for the whole tower, five of them in The Storm. Real pairs fall: the aim is two
+hours or more, and only play can tell.
 
 ## Next
 
-1. **Two people play it** (`docs/playtest.md`). No check can say whether it is fun, or 15 to 25 minutes long.
+1. **Two people play it** (`docs/playtest.md`). No check can say whether it is fun, how long it takes, or whether a new pair gets past
+   the first swing within five minutes.
 2. Somebody listens to the sounds. They were only measured.
 3. Go through "After publishing" in `docs/publishing.md`: two computers, two internet connections.
 
@@ -44,13 +52,21 @@ a real gamepad.
 - `e2e/lobby.spec.ts`, "hiding a tab", fails now and then beside other checks, mostly as Chrome does not say within 5 s that the
   tab is hidden, and passes alone (`npx playwright test lobby -g "hiding a tab" --workers=1`), on both servers. Why is not known.
 - Speech bubbles hop about more than they should in windows of about 640 x 380.
-- From the design, not built: the heroes don't complain as they fall. That would need the voices that were taken out.
+- There is no music. It waits for a calm piano piece, played by a person, that is free to share.
 
 ## Decisions made without asking
 
 Each with the reason and what it costs if it was wrong.
 
 ### 2026-12-28-long-climb
+
+- Ruling: the whole tower was built before anyone had told how the test climb plays - the user said to go on until it is finished - if climbing is no fun, more work was lost
+- Ruling: each climb is a room of its own, about 50 m high with a floor from wall to wall, so a fall never goes below the part that one is in - rooms are what the game saves, sends and draws - no fall is ever longer than 50 m
+- Ruling: the way to play is only in the address, so the link carries it; should the two differ, that of whoever plays Wren counts - no question to answer in the lobby - someone who shortens the link plays another way
+- Ruling: a lantern takes both powers at once, side by side on stone - nobody lights one by mistake, and never alone - a line in the header has to explain it
+- Ruling: broken planks in climbs mend after eight seconds - otherwise a heavy step could leave a pair without a way up - none
+- Ruling: the picture is close while both stand and wide while somebody hangs or swings - larger heroes, and still a view of where the swing goes - some zooming; none for who asks for less movement
+- Ruling: the check of the frames between rooms has the way out of each climb where it begins - the whole tower takes 18 minutes - it does not see the frames inside a climb, which the drawing check does
 
 - Ruling: strong swings and flings only in rooms that are `tall` - in the nine rooms they would open short cuts - two kinds of swing in one game until the tower replaces the rooms
 - Ruling: a fling always goes up by at least 37 degrees - the fastest part of a swing is the lowest, and there it only skimmed off flat - less a matter of skill

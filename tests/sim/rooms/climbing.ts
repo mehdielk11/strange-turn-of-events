@@ -251,10 +251,11 @@ export const bothOn = ({ x0, x1, y }: Place): [Vec, Vec] => {
 /** What the holder of fling `k` of leg `n` stands on. */
 export const under = ({ legs }: Climb, n: number, k: number): string => stuffOf([legs[n].slab, ...(legs[n].perches ?? [])][k]);
 
-/** From the floor to the way out in one go. */
-export function goAllTheWay(climb: Climb): Pair {
+/** From the floor to the way out in one go, after standing there for so many steps. */
+export function goAllTheWay(climb: Climb, after = 0): Pair {
   const { room, legs } = climb;
   const pair = new Pair(climb);
+  pair.press(0, 0, after);
   legs.forEach((_, n) => {
     goUp(pair, n);
     flingsOf(climb, n).forEach((fling, k) => flingOver(pair, fling, fling.isGhost || under(climb, n, k) === 'ghost' || k % 2 === 0 ? 0 : 1));

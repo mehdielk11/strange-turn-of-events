@@ -3,7 +3,7 @@ import type {} from '../src/app/testHook';
 import { tower } from '../src/sim/levels';
 import { greyRoom } from '../src/sim/levels/grey';
 import { initSim, type SimWorld } from '../src/sim/world';
-import { throughPart } from '../tests/sim/rooms/throughTower';
+import { throughPart, throughStorm, WAITED } from '../tests/sim/rooms/throughTower';
 import { address, expectConnected, openGame, press, tickOf } from './helpers';
 import { expectReadable, look } from './looks';
 import { OwnChrome } from './ownChrome';
@@ -606,7 +606,7 @@ test('after the last room both have to ask for another game, and both worlds beg
   await click(bodkin, 'Join');
   await getReady(pages);
   for (const page of pages) expect(await roomOf(page)).toBe(last);
-  await press(pages, throughPart(last));
+  await press(pages, throughStorm(), WAITED);
   // The storm alone takes five minutes, for a pair that makes no mistake.
   for (const page of pages) await expect(says(page, 'You made it!')).toBeVisible({ timeout: 400_000 });
   // Whoever stops here begins at the start next time, and not in the last room.

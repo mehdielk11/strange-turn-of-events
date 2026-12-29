@@ -33,9 +33,9 @@ export async function setLag([wren, bodkin]: Windows, pingMs: number, lossPercen
   }
 }
 
-/** Has each window's player press their half of the script, from about two seconds from now. Returns the first tick. */
-export async function press(windows: Windows, script: Script): Promise<number> {
-  const from = (await tickOf(windows[0])) + 120;
+/** Has each window's player press their half of the script, from this tick or from about two seconds from now. Returns the first tick. */
+export async function press(windows: Windows, script: Script, at?: number): Promise<number> {
+  const from = at ?? (await tickOf(windows[0])) + 120;
   for (const page of windows) await page.evaluate(([s, f]) => window.__grey!.press(s, f), [script, from] as const);
   for (const page of windows) expect(await tickOf(page), 'the presses came too late').toBeLessThan(from);
   return from;

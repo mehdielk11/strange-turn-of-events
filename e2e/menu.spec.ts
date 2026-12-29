@@ -3,7 +3,7 @@ import type {} from '../src/app/testHook';
 import { tower } from '../src/sim/levels';
 import { Btn } from '../src/sim/buttons';
 import { initSim } from '../src/sim/world';
-import { throughPart } from '../tests/sim/rooms/throughTower';
+import { throughPart, throughStorm, WAITED } from '../tests/sim/rooms/throughTower';
 import { watchErrors } from './helpers';
 import { expectReadable } from './looks';
 import { click, says, title, xOf } from './players';
@@ -65,8 +65,8 @@ async function leastOnPainting(page: Page, selector: string): Promise<number> {
 }
 
 /** Has both press a script from soon on. */
-async function press(page: Page, script: ReturnType<typeof throughPart>): Promise<void> {
-  await page.evaluate((s) => window.__grey!.press(s, window.__grey!.view.tick + 30), script);
+async function press(page: Page, script: ReturnType<typeof throughPart>, at?: number): Promise<void> {
+  await page.evaluate(([s, at]) => window.__grey!.press(s, at ?? window.__grey!.view.tick + 30), [script, at] as const);
 }
 
 test('one keyboard: both heroes move at the same time and can finish First Steps', async ({ page }) => {
@@ -331,11 +331,11 @@ test('one keyboard: the counter goes up with them, a lantern of their own is a p
   await press(page, throughPart(2).slice(0, 900));
   await expect.poll(async () => parseInt(await page.locator('.height .now').innerText()), { timeout: 30_000 }).toBeGreaterThan(3);
   await page.waitForTimeout(12_000);
-  const heroes = () => page.evaluate(() => window.__grey!.view.heroes.map(({ pos }) => pos));
   const best = parseInt((await climb.innerText()).match(/Best (\d+) m/)![1]);
   expect(best).toBeGreaterThan(3);
   await page.keyboard.down('Backspace');
-  await expect.poll(async () => (await heroes())[0].y).toBeLessThan(1);
+  // Back where they came in, side by side.
+  for (const i of [0, 1] as const) await expect.poll(() => xOf(page, i)).toBeCloseTo(tower.rooms[2].spawns[i].x, 1);
   await page.keyboard.up('Backspace');
   // Side by side on the floor, both powers: then there is one.
   await page.waitForTimeout(500);
@@ -353,7 +353,7 @@ test('the ending shows after the last room and Play again starts over for both',
   test.setTimeout(480_000);
   await initSim();
   await playHere(page, LAST);
-  await press(page, throughPart(LAST));
+  await press(page, throughStorm(), WAITED);
   await expect(says(page, 'You made it!')).toBeVisible({ timeout: 400_000 });
   await expect(page.locator('.ending dl')).toContainText(/Time\s*\d:\d\d/);
   await expect(page.locator('.ending dl')).toContainText(/Bodkin pulled Wren \d+ metres?\. Wren pulled Bodkin \d+ metres?\./);

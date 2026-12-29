@@ -65,6 +65,8 @@ test('10,000 recorded steps give the same fingerprint in two Chrome windows and 
 });
 
 test('a chapter played from room to room gives the same fingerprints in Chrome and in Node', async ({ page }) => {
+  // More than half an hour of play.
+  test.setTimeout(400_000);
   await initSim();
   const { rooms } = tower;
   // Twice, with a new start in between: that takes both back to the first room.

@@ -4,7 +4,7 @@ A game for two. Wren the witch and Bodkin the knight are chained together and ha
 could climb alone: one holds on while the other swings, climbs or is hoisted up.
 
 One of you makes a room and sends the other its link. You choose heroes, press Ready, and play, each on your own
-computer. Or you share one keyboard. Chapter One has nine rooms. **Play it at [strange-turn-of-events.vercel.app](https://strange-turn-of-events.vercel.app)**, in Chrome.
+computer. Or you share one keyboard. The tower is 300 m high, and it is a long way down. **Play it at [strange-turn-of-events.vercel.app](https://strange-turn-of-events.vercel.app)**, in Chrome.
 
 ![The title page](docs/pictures/title.webp)
 ![The Last Beam](docs/pictures/last-beam.webp)
@@ -112,11 +112,29 @@ last room, **Play again** and the next game begin with the first.
 - **Hide my address,** under Settings, is chosen before you go into a room. It needs a relay, which there is only once
   the game is on the internet with a key for one. Until then the game says that it cannot hide the address.
 
-## The test climb
+## The climb
 
-`/?climb` in place of `/` opens one tall tower of 40 m instead of the nine rooms, to try out how climbing feels. A fall is real
-there: you fall until there is something below, or until your partner holds on. Where no jump goes, one holds on at the edge
-and the other swings; when the holder lets go as the swing goes up, both fly across. Whoever lands first holds on.
+The tower is 300 m high and has six parts of 50 m, each with its own idea. A few small rooms, where a fall costs nothing,
+show what each part asks for. Then comes a climb, where a fall is real: you fall until there is something below, or until
+your partner holds on. No fall goes further down than the floor of the part you are in.
+
+Where no jump goes, one holds on at the edge and the other swings. When the holder lets go as the swing goes up, both fly
+across. Whoever lands first holds on.
+
+The rail at the right of the picture shows how high you are. The gold mark on it is the highest you have ever been.
+
+**How do you want to climb?** is on the first page. Your friend gets the same with the link.
+
+| | |
+|---|---|
+| **With lanterns** | You may light two lanterns on each climb, and start again from there |
+| **Cursed** | No lanterns |
+| **Helping hand** | Hands hold on twice as long, and there are as many lanterns as you like |
+
+To light a lantern, stand side by side on firm stone, Wren glowing and Bodkin heavy, until the ring over you closes. Holding
+`Backspace` then leads back to it. Each way keeps its own progress, best height and best time.
+
+Twelve small bells hang where nobody has to go. The game remembers which of them you have found.
 
 ## What to try
 
@@ -137,7 +155,15 @@ and the other swings; when the holder lets go as the swing goes up, both fly acr
   holds the bridge at the chandelier, and at the last window it is she who has to swing.
 - **The Last Beam.** Get the chain over the beam. Bodkin breaks the floor below you both, Wren hangs on the far side, and he
   goes heavy and sinks, which hoists her up. The same at the second beam, then over ghost stone to the edge of the tower.
-- **Fall.** Nothing is lost: you both come back where you last stood safely. When stuck, both hold `Backspace`.
+- **The Long Cellar,** 0 m. Swing, let go, hold on: the first real climb.
+- **The Rotten Climb,** 50 m. Old planks carry Wren for as long as she likes, and Bodkin only if he is not heavy. Broken ones are
+  back after eight seconds.
+- **The Ghost Climb,** 100 m. Some ledges are there only in Wren's light, also in the middle of a swing. A hand that glows holds on
+  to nothing, so think about who swings.
+- **The Bell Loft,** 150 m. Trapdoors, and walls that only a hoist gets you over.
+- **The Fallen Hall,** 200 m. The tower lies on its side and is wide: up to three flings in a row, with a small ledge between.
+- **The Storm,** 250 m. Gusts of wind. The air stirs before each of them: hold on, or jump with it.
+- **Fall in a small room.** Nothing is lost: you both come back where you last stood safely. When stuck, both hold `Backspace`.
 
 ## The grey room, without a room server
 
@@ -181,7 +207,7 @@ what to check afterwards. [docs/playtest.md](docs/playtest.md) says how to watch
 
 ```
 npm test             rules, connection and drawing, without a browser (one to two and a half minutes)
-npm run test:rooms   all searches for dead ends and short cuts in the rooms (three to four minutes); run it after changing a room
+npm run test:rooms   all searches for dead ends and short cuts, and every climb played through (up to a quarter of an hour); run it after changing a room
 npm run e2e          checks in real Chrome (about eleven minutes)
 npm run e2e:speed    speed in real Chrome (about four minutes)
 ```
