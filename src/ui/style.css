@@ -833,6 +833,24 @@ input {
     min-width: 0;
     margin-top: 0;
   }
+  /* The frame gets thinner, so that the buttons at the end of a panel are in view. */
+  #page:not(.playing) .panel {
+    gap: 6px;
+    padding: 24px 34px 22px;
+    border-image-width: 34px;
+  }
+  #page:not(.playing) .panel .row {
+    margin-top: 0;
+  }
+  #page:not(.playing) .player {
+    padding-block: 8px;
+  }
+  #page:not(.playing) .player header svg {
+    height: 44px;
+  }
+  .player dl > div {
+    padding: 1px 0;
+  }
   #page:not(.playing) #lobby-keys {
     bottom: 6px;
     gap: 6px;
