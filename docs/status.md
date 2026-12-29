@@ -1,7 +1,7 @@
 # Where the game stands
 
-29 December 2026: the tower of 300 m is built on the branch `long-climb` and not published. What is published at
-https://strange-turn-of-events.vercel.app is the first chapter of nine rooms. No two people have told us yet how either plays.
+29 December 2026: the tower of 300 m is complete and published at https://strange-turn-of-events.vercel.app, in place of the first chapter
+of nine rooms. No two people have told us yet how it plays.
 How to start and play it: `README.md`. Publishing: `docs/vercel.md`, or `docs/publishing.md` for Cloudflare. Watching a first pair: `docs/playtest.md`.
 Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 
@@ -22,7 +22,7 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 - A room server for Cloudflare and one for Vercel, by the same rules (`server/seats.ts`) and the same tests (`tests/server/routes.ts`).
 - Title, menus, settings, changeable keys, gamepads, an ending with the pair's own tale.
 
-## On the branch `long-climb`, not published
+## New with the tower
 
 All five steps of `docs/audit-2026-12-28.md`, and other names for the two heroes, under Settings. The test climb of 40 m at `/?climb` is
 gone: the tower took its place. Old progress in the nine rooms does not carry over.
