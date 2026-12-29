@@ -87,7 +87,8 @@ export class Scene {
     const app = new Application();
     const [kits] = await Promise.all([
       loadKits(),
-      app.init({ background: COLOR.back, antialias: true, autoDensity: true, autoStart: false, preference: ['webgl', 'webgpu'] }),
+      // Pixi would throw away what was not drawn for a minute, and with it all the rooms that were made ready below.
+      app.init({ background: COLOR.back, antialias: true, autoDensity: true, autoStart: false, preference: ['webgl', 'webgpu'], gcActive: false }),
     ]);
     const paintings = new Paintings(app.renderer);
     // The painting is wanted at once, but the game does not wait for long.
@@ -177,8 +178,8 @@ export class Scene {
       }),
     );
     app.stage.addChild(this.backdrops, this.world, this.motes.shape, this.vignette, ...this.heroes.map((h) => h.name), this.signals.shape, this.dark);
-    // Pixi prepares a shape when it is first drawn: now, and not in the middle of play. It keeps it for as long as the
-    // shape is part of the picture, seen or not.
+    // Pixi prepares a shape when it is first drawn: now, and not in the middle of play. It keeps it until the
+    // picture is destroyed, seen or not.
     for (const { behind, front, backdrop } of this.rooms) {
       for (const c of [behind, front, backdrop.shape]) c.visible = true;
       app.render();

@@ -1,4 +1,5 @@
 import { crookedSteeple, tower } from '../../../src/sim/levels';
+import { Btn } from '../../../src/sim/buttons';
 import { climbs } from '../../../src/sim/levels/climbs';
 import { box, type Room } from '../../../src/sim/room';
 import { SimWorld } from '../../../src/sim/world';
@@ -24,10 +25,11 @@ export const throughStorm = (): Script => goAllTheWay(climbs[climbs.length - 1],
 /** From the cellar to the peak. */
 export const throughTower = (): Script => tower.rooms.flatMap((_, n) => throughPart(n));
 
-/** The tower with a way out of each climb right where it begins: so that all of its rooms are seen in minutes. */
+/** The tower with a way out of each climb a few steps from where it begins: so that all of its rooms are seen in minutes. */
 export const quickRooms: Room[] = tower.rooms.map((room) => {
   const { x, y } = room.spawns[0];
-  return room.tall ? { ...room, exit: box(x - 3, x + 3, y - 0.5, y + 1.5) } : room;
+  const middle = x + (x > 0 ? -5 : 5);
+  return room.tall ? { ...room, exit: box(middle - 1.5, middle + 1.5, y - 0.5, y + 1.5) } : room;
 });
 
 /** What takes both through those. */
@@ -35,11 +37,14 @@ export function throughQuickRooms(): Script {
   const world = new SimWorld(quickRooms);
   const script: Script[number][] = [];
   quickRooms.forEach((room, n) => {
-    const part = room.tall ? [] : throughPart(n);
+    const part = room.tall ? null : throughPart(n);
+    const walk = (i: 0 | 1): number => {
+      const d = room.exit.x + (i - 0.5) * 0.8 - world.view().heroes[i].pos.x;
+      return Math.abs(d) < 0.3 ? 0 : d > 0 ? Btn.Right : Btn.Left;
+    };
     for (let t = 0; world.view().room === n && !world.view().finished; t++) {
       if (t > 6000) throw new Error(`never came out of ${room.name}`);
-      // A moment in each, so that its first pictures are seen.
-      script.push(part[t] ?? [0, 0]);
+      script.push(part ? (part[t] ?? [0, 0]) : [walk(0), walk(1)]);
       world.step(script.at(-1)!);
     }
   });

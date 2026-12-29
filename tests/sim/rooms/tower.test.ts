@@ -1,7 +1,9 @@
 import { beforeAll, expect, test } from 'vitest';
 import { tower } from '../../../src/sim/levels';
+import { checked } from '../../../src/sim/levels/check';
 import { initSim, SimWorld } from '../../../src/sim/world';
-import { throughTower } from './throughTower';
+import { bubbles } from '../../../src/ui/words';
+import { quickRooms, throughQuickRooms, throughTower } from './throughTower';
 import { playTogether } from './together';
 
 const inFull = import.meta.env.MODE === 'rooms';
@@ -21,3 +23,11 @@ test.runIf(inFull)('the whole tower can be climbed, also by two far apart on a b
   world.dispose();
   playTogether(tower.rooms, script, { oneWayMs: 50, loss: 0.02 }, 1);
 }, 900_000);
+
+test('the shortened tower of the speed checks is fit to be played, and leads through every room', () => {
+  expect(() => checked(quickRooms, bubbles)).not.toThrow();
+  const world = new SimWorld(quickRooms);
+  for (const buttons of throughQuickRooms()) world.step(buttons);
+  expect(world.view()).toMatchObject({ room: tower.rooms.length - 1, finished: true });
+  world.dispose();
+}, 60_000);
