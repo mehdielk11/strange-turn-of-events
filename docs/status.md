@@ -66,6 +66,8 @@ Each with the reason and what it costs if it was wrong.
 - Ruling: a lantern takes both powers at once, side by side on stone - nobody lights one by mistake, and never alone - a line in the header has to explain it
 - Ruling: broken planks in climbs mend after eight seconds - otherwise a heavy step could leave a pair without a way up - none
 - Ruling: the picture is close while both stand and wide while somebody hangs or swings - larger heroes, and still a view of where the swing goes - some zooming; none for who asks for less movement
+- Ruling: Pixi no longer throws away what was not drawn for a minute - every room is made ready while the game loads, and the later ones were lost
+  again before anyone got there, up to 10 ms of a frame each - all rooms stay in the graphics memory until the game is left
 - Ruling: the check of the frames between rooms has the way out of each climb where it begins - the whole tower takes 18 minutes - it does not see the frames inside a climb, which the drawing check does
 
 - Ruling: strong swings and flings only in rooms that are `tall` - in the nine rooms they would open short cuts - two kinds of swing in one game until the tower replaces the rooms

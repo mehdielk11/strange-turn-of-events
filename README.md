@@ -208,8 +208,8 @@ what to check afterwards. [docs/playtest.md](docs/playtest.md) says how to watch
 ```
 npm test             rules, connection and drawing, without a browser (one to two and a half minutes)
 npm run test:rooms   all searches for dead ends and short cuts, and every climb played through (up to a quarter of an hour); run it after changing a room
-npm run e2e          checks in real Chrome (about eleven minutes)
-npm run e2e:speed    speed in real Chrome (about four minutes)
+npm run e2e          checks in real Chrome (about half an hour: two windows climb the whole tower)
+npm run e2e:speed    speed in real Chrome (about five minutes)
 ```
 
 The last two open and close Chrome windows by themselves. For the speed checks, unlock the screen, plug the computer in,
@@ -226,17 +226,17 @@ over the link to playing, by keyboard alone, and through everything under "When 
 ## Measured
 
 Laptop with an Intel Core i7-11370H, Intel Iris Xe and NVIDIA GeForce RTX 3050 graphics, 16 GB memory, a 1920 x 1080
-screen at 60 Hz, Windows 11, Chrome 158, on 28 December 2026.
+screen at 60 Hz, Windows 11, Chrome 158 without a window, on 29 December 2026.
 
 | | Measured | Limit |
 |---|---|---|
 | One step of the game (there are 60 a second), usually | 0.05 ms | 2 ms |
-| Working out 10 steps again, 99 times in 100 | under 1.9 ms | 8 ms |
-| Drawing one picture, on average, by room | 1.8 to 2.7 ms | 4 ms |
-| The slowest frame on the way from one room to the next | 2.9 to 6.7 ms of work | 8 ms |
+| Working out 10 steps again, 99 times in 100 | under 1.7 ms | 8 ms |
+| Drawing one picture, on average, by room | 1.9 to 3.0 ms | 4 ms |
+| The slowest frame on the way from one room to the next | 3.6 to 6.1 ms of work | 8 ms |
 | Frames a second that the game plays and draws, in both windows at 100 ms ping and 2% loss | 60 | 58/60 of an empty page |
 | Frames a second of an empty page at the same moment | 60 | |
-| All files of the game, compressed | 2.9 MB | 3.2 MB |
+| All files of the game, compressed | 3.0 MB | 3.2 MB |
 
 The screen was unlocked. With a locked screen Chrome has nothing to keep time with, and all pages come to about 54 to 56 frames.
 
