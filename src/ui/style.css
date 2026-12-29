@@ -113,72 +113,268 @@ input {
   align-items: center;
   justify-items: start;
 }
+/* Before the game: night blue, lilac lines, and coral for the one thing to do next. */
 #page:not(.playing) {
+  --light: #e3b1f7;
+  --on-light: #1d0f2b;
+  --line: #7a72b0;
+  --panel: rgb(6 13 32 / 0.92);
+  --inset: #131c3c;
+  --quiet: #c9cbe2;
+  --text: #f4effa;
+  --coral: #ff7566;
+  --book: system-ui, 'Segoe UI', sans-serif;
+  --narrow: Bahnschrift, 'Avenir Next Condensed', 'Arial Narrow', system-ui, sans-serif;
   background:
-    linear-gradient(90deg, rgb(8 13 22 / 0.72), rgb(8 13 22 / 0.35) 45%, transparent 62%),
-    url('/art/title.webp') 78% 60% / cover fixed,
-    var(--back);
+    linear-gradient(90deg, rgb(2 10 24 / 0.7), rgb(2 10 24 / 0.45) 42%, transparent 62%),
+    url('/art/title.webp') 100% 58% / cover fixed,
+    #020a18;
+  color: var(--text);
 }
+#page.meeting {
+  justify-items: center;
+  background:
+    radial-gradient(ellipse 46% 90% at 50% 45%, rgb(2 10 24 / 0.72), rgb(2 10 24 / 0.5) 55%, transparent),
+    url('/art/meeting.webp') 50% 45% / cover fixed,
+    #020a18;
+}
+#page:not(.playing) button {
+  font-family: system-ui, 'Segoe UI', sans-serif;
+}
+#page:not(.playing) button.main {
+  border-color: var(--coral);
+  background: var(--coral);
+  color: #1c0709;
+}
+#page:not(.playing) button.main:hover {
+  border-color: #ff9285;
+  background: #ff9285;
+}
+#page:not(.playing) button.main:is([aria-disabled='true'], [aria-pressed='true']) {
+  border-color: var(--line);
+  background: #0b1430;
+  color: var(--text);
+}
+.icon {
+  display: block;
+  flex: none;
+  width: 1.7em;
+  height: 1.7em;
+}
+/* For screen readers, which can't read painted letters. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.lettering {
+  position: relative;
+}
+.lettering img {
+  display: block;
+  max-width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  object-fit: contain;
+}
+.star {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  color: #c58ae0;
+}
+.star::before,
+.star::after {
+  width: 96px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, currentColor);
+  content: '';
+}
+.star::after {
+  transform: scaleX(-1);
+}
+
 .start {
   display: grid;
-  gap: clamp(14px, 2.6vh, 26px);
-  align-self: start;
-  width: min(100%, 720px);
-  margin-top: 9vh;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: clamp(8px, 1.9vh, 20px);
+  --column: clamp(min(100vw - 40px, 440px), 46vw, 620px);
+  width: var(--column);
+  /* Left of the tower, in the quiet part of the sky. */
+  margin-left: max(0px, calc((31vw - clamp(20px, 6vw, 120px)) / var(--larger, 1) - var(--column) / 2));
+  text-align: center;
 }
-.start > h1 {
-  white-space: nowrap;
-  color: #fff3d6;
-  font-size: clamp(36px, min(6.4vw, 12.5vh), 104px);
-  line-height: 0.98;
-  letter-spacing: -0.015em;
-  text-shadow: 0 3px 22px rgb(0 0 0 / 0.55);
+#page.meeting > .start {
+  margin-left: 0;
 }
-/* Two lines, whatever the size. */
-.start > h1 .events {
-  display: block;
+#page:has(> :is(.start, .lobby)) {
+  padding-block: clamp(8px, 2vh, 24px);
 }
-/* The tower isn't the only thing that leans. */
-.turned {
-  display: inline-block;
-  color: var(--light);
-  transform: rotate(-9deg) translateY(-0.04em);
+.start > .lettering {
+  height: clamp(72px, 29vh, 330px);
+}
+.start.join > .lettering {
+  height: clamp(60px, 17vh, 160px);
 }
 .start.join > h1 {
-  max-width: 11em;
-  white-space: normal;
-  font-size: clamp(32px, 4vw, 56px);
-}
-.start > .game-name {
-  color: var(--light);
-  font: 700 22px/1.2 var(--book);
+  font-size: clamp(26px, 3.4vw, 44px);
 }
 .start > .about {
-  max-width: 26em;
-  font: 400 clamp(17px, 1.3vw, 21px) / 1.4 var(--book);
+  max-width: 34em;
+  font-size: clamp(15px, 2.1vh, 20px);
+  line-height: 1.4;
   text-wrap: balance;
 }
 .ways {
+  --ring: clamp(48px, 10.4vh, 98px);
   display: grid;
-  gap: 8px;
-  max-width: 34em;
+  justify-items: center;
+  gap: clamp(4px, 1.1vh, 12px);
 }
 .ways > b {
-  font: 700 17px/1.2 var(--book);
+  font-size: clamp(15px, 2.1vh, 19px);
+  font-weight: 600;
 }
 .ways > .row {
-  justify-content: flex-start;
+  position: relative;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.ways button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: clamp(104px, 19vh, 176px);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--quiet);
+  font-size: clamp(15px, 1.95vh, 18px);
+}
+/* The dotted line from one to the next, as between two who are chained together. */
+.ways button + button::before {
+  position: absolute;
+  top: calc(var(--ring) / 2 - 1px);
+  right: calc(50% + var(--ring) / 2 + 8px);
+  left: calc(-50% + var(--ring) / 2 + 8px);
+  border-top: 3px dotted #8f7dbb;
+  content: '';
+}
+.ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--ring);
+  height: var(--ring);
+  border: 1.5px solid #a18fd0;
+  border-radius: 50%;
+  background: rgb(4 12 30 / 0.6);
+  color: #d9c2f2;
+}
+.ring .icon {
+  width: 62%;
+  height: 62%;
+}
+.ways button:hover .ring {
+  border-color: var(--light);
 }
 .ways button[aria-pressed='true'] {
-  border-color: var(--light);
-  background: var(--light);
-  color: var(--on-light);
+  color: var(--light);
+}
+.ways button[aria-pressed='true'] .ring {
+  border: 3px solid var(--light);
+  background: #34234f;
+  color: #fff0d2;
+  box-shadow: 0 0 26px rgb(214 140 255 / 0.5);
+}
+/* A tick on what is chosen. */
+.ways button[aria-pressed='true'] .ring::after,
+.hero:not([data-owner='free']) .portrait::after {
+  position: absolute;
+  top: -2%;
+  right: -4%;
+  display: grid;
+  place-items: center;
+  width: clamp(18px, 3vh, 28px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #dc93f5;
+  color: #170b24;
+  font: 700 clamp(11px, 1.7vh, 16px)/1 system-ui, sans-serif;
+  content: '✓' / '';
 }
 .ways > .hint {
   min-height: 1.45em;
+  color: var(--text);
+  font-size: clamp(14px, 1.85vh, 17px);
+}
+.start > button.main,
+.lobby > button.main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-width: min(100%, 400px);
+  padding: clamp(7px, 1.7vh, 16px) 34px;
+  border-radius: 99px;
+  font-size: clamp(18px, 2.5vh, 24px);
+  box-shadow: 0 8px 30px rgb(255 90 80 / 0.22);
+}
+.start > button.main {
+  text-align: left;
+}
+.start.join > button.main {
+  text-align: center;
+}
+.start b,
+.start small {
+  display: block;
+}
+.start small {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.start > button.main b {
+  font-weight: 700;
+  line-height: 1.2;
+}
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 28px;
+}
+.others button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 17px;
+  text-align: left;
+}
+.others button .icon {
+  color: #dca4f2;
+}
+.others button b {
+  font-weight: 600;
+}
+.others button small {
+  color: var(--quiet);
+}
+.others button:hover {
+  border-color: var(--line);
 }
 .start > .problem {
-  max-width: 30em;
+  max-width: 34em;
   padding: 10px 16px;
   border-radius: 8px;
   background: var(--panel);
@@ -186,13 +382,6 @@ input {
 .start > .needs-keys {
   display: none;
   max-width: 26em;
-}
-/* A low window: all that can be chosen stays in view. */
-@media (max-height: 560px) {
-  .start {
-    gap: 10px;
-    margin-top: 3vh;
-  }
 }
 /* A phone or a tablet, without a mouse. */
 @media (hover: none) and (pointer: coarse) {
@@ -203,48 +392,6 @@ input {
 .start > .problem:empty,
 .hint:empty {
   display: none;
-}
-/* A list to choose from: a light goes along with what is chosen. */
-.choices {
-  display: grid;
-  gap: 8px;
-  width: min(100%, 380px);
-}
-.choices > button {
-  position: relative;
-  padding: 11px 22px 11px 26px;
-  border: 0;
-  border-radius: 4px 10px 10px 4px;
-  background: rgb(11 17 28 / 0.78);
-  font-size: 21px;
-  text-align: left;
-}
-.choices > button b {
-  display: block;
-  font-weight: 600;
-}
-.choices > button span {
-  display: block;
-  color: var(--quiet);
-  font: 400 15px/1.35 system-ui, 'Segoe UI', sans-serif;
-}
-.choices > button::before {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 5px;
-  border-radius: 4px;
-  background: var(--line);
-  content: '';
-}
-.choices > button:is(:hover, :focus-visible),
-.choices:not(:hover, :focus-within) > button:first-child {
-  background: rgb(38 34 32 / 0.9);
-  color: var(--light);
-}
-.choices > button:is(:hover, :focus-visible)::before,
-.choices:not(:hover, :focus-within) > button:first-child::before {
-  background: var(--light);
-  box-shadow: 0 0 18px 3px rgb(255 178 70 / 0.65);
 }
 
 .panel {
@@ -415,19 +562,23 @@ input {
 }
 
 .lobby {
+  display: grid;
   justify-items: center;
-  width: min(100%, 980px);
+  gap: clamp(6px, 1.5vh, 16px);
+  width: min(100%, 720px);
   text-align: center;
 }
+.lobby > .lettering {
+  height: clamp(60px, 14.5vh, 150px);
+}
 .lobby > h1 {
-  font-size: 28px;
+  font: 600 clamp(20px, 3vh, 28px)/1.25 system-ui, 'Segoe UI', sans-serif;
 }
 .lobby > .note {
   padding: 8px 16px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--inset);
-  color: var(--text);
 }
 .lobby > .progress {
   display: flex;
@@ -439,90 +590,236 @@ input {
 .lobby > .progress:not(:has(.hint:not(:empty))) {
   display: none;
 }
-.invitation {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  max-width: 520px;
-}
-.invitation label,
 .hint {
   color: var(--quiet);
   font-size: 15px;
 }
-.invitation .row {
-  flex-wrap: nowrap;
+.invitation {
+  display: grid;
+  gap: 4px;
+  width: 100%;
 }
-.invitation input {
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(5px, 1.2vh, 12px) 12px clamp(5px, 1.2vh, 12px) 26px;
+  border: 1.5px solid #8f84c4;
+  border-radius: 99px;
+  background: rgb(4 11 28 / 0.88);
+  text-align: left;
+}
+.pill > .icon {
+  width: 34px;
+  height: 34px;
+  color: #dca4f2;
+}
+.pill > div {
   flex: 1;
   min-width: 0;
-  padding: 9px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--inset);
-  color: var(--text);
-  font: inherit;
 }
-.invitation button {
+.pill label {
+  display: block;
+  font-weight: 600;
+}
+.pill input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--quiet);
+  font: 15px/1.5 system-ui, 'Segoe UI', sans-serif;
+  text-overflow: ellipsis;
+}
+.pill input:focus-visible {
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+.pill button {
   flex: none;
+  border-radius: 99px;
 }
 .heroes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  width: 100%;
+  grid-template-columns: 1fr clamp(56px, 9vw, 120px) 1fr;
+  align-items: center;
+  width: min(100%, 660px);
 }
-.hero {
-  --own: var(--wren);
+.tie {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 16px 10px 10px;
-  border: 2px solid transparent;
-  border-radius: 12px;
-  background: var(--inset);
-  font: 400 15px/1.4 system-ui, 'Segoe UI', sans-serif;
-  text-align: left;
+  gap: 6px;
+  color: #a18fd0;
+}
+.tie::before,
+.tie::after {
+  flex: 1;
+  border-top: 3px dotted currentColor;
+  content: '';
+}
+.tie .icon {
+  width: 40px;
+  height: 40px;
+}
+.tie[data-closed='true'] {
+  color: #ffc98a;
+  filter: drop-shadow(0 0 8px rgb(255 160 70 / 0.8));
+}
+.hero {
+  display: grid;
+  justify-items: center;
+  align-content: space-between;
+  gap: clamp(4px, 1vh, 10px);
+  height: 100%;
+  padding: clamp(8px, 1.8vh, 18px) 16px;
+  border: 1.5px solid #4b4a7c;
+  border-radius: 24px;
+  background: #060f26;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.35;
 }
 .hero:hover {
-  border-color: var(--line);
+  border-color: var(--light);
   color: var(--text);
 }
-.hero.bodkin {
-  --own: var(--bodkin);
+.portrait {
+  position: relative;
+  width: clamp(64px, 17.5vh, 172px);
+  aspect-ratio: 1;
+  padding: 7px;
+  border: 2px dashed #8d6fb8;
+  border-radius: 50%;
 }
-.hero > svg {
-  flex: none;
-  height: 118px;
+.portrait img {
+  display: block;
+  width: 100%;
+  border-radius: 50%;
 }
 .hero b {
   display: block;
-  color: var(--own);
-  font: 700 23px/1.2 var(--book);
+  color: #f0b9fa;
+  font: 600 clamp(20px, 3.3vh, 31px)/1.15 var(--narrow);
+  font-stretch: condensed;
 }
 .hero .about > span {
   display: block;
+  text-wrap: balance;
 }
-.hero .about > .who {
-  width: max-content;
-  margin-top: 8px;
-  padding: 1px 10px;
-  border: 1px solid var(--line);
+.hero > .who {
+  width: 100%;
+  max-width: 230px;
+  padding: clamp(2px, 0.7vh, 7px) 12px;
+  border: 1px solid #655c9c;
   border-radius: 99px;
-  color: var(--quiet);
-  font-size: 14px;
-}
-.hero:not([data-owner='free']) {
-  border-color: var(--own);
-}
-.hero:not([data-owner='free']) .about > .who {
-  border-color: var(--own);
-  background: var(--own);
-  color: #12151a;
+  background: #1c1b42;
+  font-size: 16px;
   font-weight: 600;
 }
-.hero[data-owner='friends'] {
-  border-style: dashed;
+.hero[data-owner='yours'] {
+  border-color: var(--light);
+  background: #1b1437;
+  box-shadow: 0 0 26px rgb(214 140 255 / 0.3);
+}
+.hero[data-owner='yours'] .portrait {
+  border: 2px solid var(--light);
+}
+.hero[data-owner='yours'] > .who {
+  border-color: var(--light);
+  background: var(--light);
+  color: var(--on-light);
+}
+.hero[data-owner='friends'] .portrait {
+  border: 2px solid #8d6fb8;
+}
+.lobby > button.main[aria-disabled='true'] {
+  box-shadow: none;
+}
+.lobby > .row button {
+  padding: 4px 14px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 16px;
+}
+.lobby > .row button:hover {
+  border-color: var(--line);
+}
+/* Over all else, so that nothing moves aside for them. */
+#lobby-keys {
+  position: fixed;
+  z-index: 2;
+  bottom: 60px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  background: #081027;
+  transform: translateX(-50%);
+}
+#lobby-keys > button {
+  justify-self: center;
+}
+/* A large screen: all of it larger. */
+@media (min-width: 1900px) and (min-height: 1200px) {
+  .start,
+  .lobby {
+    --larger: 1.25;
+    zoom: 1.25;
+  }
+}
+@media (max-width: 1000px) {
+  .start > button.main {
+    gap: 14px;
+    padding-inline: 24px;
+  }
+  .ways button {
+    width: min(30vw, 116px);
+  }
+}
+/* A low window: words and buttons first, then pictures. */
+@media (max-height: 760px) {
+  .star {
+    display: none;
+  }
+  .lobby > .lettering {
+    height: 11vh;
+  }
+  .portrait {
+    width: 14.5vh;
+  }
+}
+@media (max-height: 620px) {
+  .star,
+  .lobby > .lettering {
+    display: none;
+  }
+  .start > .lettering {
+    height: 21vh;
+  }
+  .ways button[aria-pressed='true'] .ring::after {
+    top: -8px;
+    right: -9px;
+  }
+  .hero {
+    grid-template-columns: auto 1fr;
+    justify-items: start;
+    text-align: left;
+    gap: 4px 14px;
+    padding: 10px 14px;
+  }
+  .hero > .portrait {
+    grid-row: 1 / 3;
+    align-self: center;
+    width: 72px;
+    padding: 4px;
+  }
+  .hero > .who {
+    text-align: center;
+  }
+  #lobby-keys {
+    bottom: 44px;
+    padding: 8px 14px;
+  }
 }
 
 /* The game */

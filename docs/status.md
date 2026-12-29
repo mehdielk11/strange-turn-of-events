@@ -22,6 +22,13 @@ Design: `docs/superpowers/specs/2026-12-25-strange-turn-of-events-design.md`.
 - A room server for Cloudflare and one for Vercel, by the same rules (`server/seats.ts`) and the same tests (`tests/server/routes.ts`).
 - Title, menus, settings, changeable keys, gamepads, an ending with the pair's own tale.
 
+## New after the tower, not published yet
+
+The start page and the waiting room have a new look, picked by the owner from drafts made with 12ui: two new paintings (`title.webp`,
+`meeting.webp`), painted lettering (`logo*.webp`) and portraits (`wren.webp`, `bodkin.webp`). The way to climb is chosen by lanterns in
+rings, above the one coral button. In the waiting room the keys are behind **Controls**. All other pages before the game share the
+colours (`#page:not(.playing)` in `src/ui/style.css`); the game itself looks as before, and so do its heroes.
+
 ## New with the tower
 
 All five steps of `docs/audit-2026-12-28.md`, and other names for the two heroes, under Settings. The test climb of 40 m at `/?climb` is

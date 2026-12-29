@@ -36,7 +36,8 @@ const page: Page = {
   show(next) {
     screen = next;
     play = null;
-    place.className = '';
+    // Who is on the way to a friend sees the two who set out; all else is before the tower.
+    place.className = location.pathname.startsWith('/r') ? 'meeting' : '';
     place.replaceChildren(next.root);
     page.setTitle(next.title.textContent);
     if (!isFirst) next.title.focus();
@@ -96,6 +97,9 @@ function show(next: Screen, at?: string): void {
   page.show(next);
   if (at) focusButton(next.root, at);
 }
+
+/** The next painting, so that it is there when a room is made. */
+const fetchMeeting = (): void => void (new Image().src = `${import.meta.env.BASE_URL}art/meeting.webp`);
 
 const showStart = (at?: string): void =>
   show(startScreen({ play: makeRoom, oneKeyboard: () => showOneKeyboard(), settings: () => showSettings(() => showStart(words.settings.title)), way: way(), choose: (how) => history.replaceState(null, '', addressOf('/', how)) }), at);
@@ -158,6 +162,7 @@ function route(): void {
   leave();
   if (!/^\/r(\/|$)/.test(location.pathname)) {
     history.replaceState(null, '', addressOf('/'));
+    window.addEventListener('load', fetchMeeting, { once: true });
     return showStart();
   }
   const code = codeInAddress();

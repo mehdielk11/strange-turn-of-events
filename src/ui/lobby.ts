@@ -4,7 +4,7 @@ import { WAYS, type Way } from '../sim/world';
 import { controls } from './controls';
 import { announce, button, el, heading, setText } from './dom';
 import type { KeySets } from '../input/keys';
-import { heroPicture } from './heroPicture';
+import { icon } from './icons';
 import * as words from './words';
 
 /** What fills the page in place of the game. The focus goes to its heading. */
@@ -18,15 +18,20 @@ export type Screen = {
 /** For how long a player waits for a friend who is there but not ready before being told what may be the reason. */
 const PATIENCE_MS = 20_000;
 
-/** The game's name, as it stands on the first page: one of its words has taken a knock. */
-const gameName = (): HTMLHeadingElement => el('h1', { tabIndex: -1 }, 'Strange ', el('span', { className: 'turned' }, 'Turn'), ' ', el('span', { className: 'events' }, 'Of Events'));
+/** A picture that says nothing which the words don't. */
+const picture = (file: string): HTMLImageElement => el('img', { src: `${import.meta.env.BASE_URL}art/${file}.webp`, alt: '' });
 
-/** A button of the first page, with a line on what it leads to. */
-const choice = (name: string, about: string, press: () => void): HTMLButtonElement => {
-  const made = button('', press);
-  made.append(el('b', {}, name), el('span', {}, about));
+/** The game's name in painted letters, with the words themselves for who can't see them. */
+const lettering = (file: string): Node[] => [picture(file), el('span', { className: 'unseen' }, words.TITLE)];
+
+/** A button with a drawing, and a line on what it leads to. */
+const choice = (drawing: Parameters<typeof icon>[0], name: HTMLElement, about: string, press: () => void, className = ''): HTMLButtonElement => {
+  const made = button('', press, className);
+  made.append(icon(drawing), el('span', { className: 'text' }, name, ...(about ? [el('small', {}, about)] : [])));
   return made;
 };
+
+const star = (): HTMLElement => el('div', { className: 'star', ariaHidden: 'true' }, '✦');
 
 /** For who opens a link on a phone. Elsewhere it is not shown. */
 const needsKeys = (): HTMLElement => el('p', { className: 'needs-keys' }, words.start.needsKeys);
@@ -34,12 +39,14 @@ const needsKeys = (): HTMLElement => el('p', { className: 'needs-keys' }, words.
 /** The ways to play, one of which is chosen. */
 function wayPicker(chosen: Way, choose: (way: Way) => void): HTMLElement {
   const about = el('p', { className: 'hint', id: 'way-about' });
-  const buttons = WAYS.map((way) =>
-    button(words.ways[way].name, () => {
+  const buttons = WAYS.map((way) => {
+    const made = button('', () => {
       choose(way);
       show(way);
-    }),
-  );
+    });
+    made.append(el('span', { className: 'ring' }, icon(way)), el('span', {}, words.ways[way].name));
+    return made;
+  });
   const show = (now: Way): void => {
     WAYS.forEach((way, i) => (buttons[i].ariaPressed = String(way === now)));
     setText(about, words.ways[now].about);
@@ -50,10 +57,10 @@ function wayPicker(chosen: Way, choose: (way: Way) => void): HTMLElement {
 
 /** The first page. `play` gives the words for what went wrong, if it did. */
 export function startScreen(go: { play: () => Promise<string | null>; oneKeyboard: () => void; settings: () => void; way: Way; choose: (way: Way) => void }): Screen {
-  const title = gameName();
+  const title = el('h1', { tabIndex: -1, className: 'lettering' }, ...lettering('logo'));
   const problem = el('p', { className: 'problem' });
   const name = el('b', {}, words.start.play);
-  const play = button('', async () => {
+  const play = choice('friends', name, words.start.playAbout, async () => {
     if (play.ariaDisabled === 'true') return;
     play.ariaDisabled = 'true';
     setText(name, words.start.making);
@@ -64,22 +71,24 @@ export function startScreen(go: { play: () => Promise<string | null>; oneKeyboar
     setText(name, words.start.play);
     setText(problem, wrong);
     announce(wrong);
-  });
-  play.append(name, el('span', {}, words.start.playAbout));
+  }, 'main');
+  play.append(icon('arrow'));
+  play.dataset.first = '';
   const root = el(
     'div',
     { className: 'start' },
     title,
     el('p', { className: 'about' }, words.start.about),
+    wayPicker(go.way, go.choose),
+    play,
+    problem,
+    star(),
     el(
       'div',
-      { className: 'choices' },
-      play,
-      choice(words.start.oneKeyboard, words.start.oneKeyboardAbout, go.oneKeyboard),
-      button(words.settings.title, go.settings),
+      { className: 'others' },
+      choice('keyboard', el('b', {}, words.start.oneKeyboard), words.start.oneKeyboardAbout, go.oneKeyboard),
+      choice('settings', el('b', {}, words.settings.title), '', go.settings),
     ),
-    wayPicker(go.way, go.choose),
-    problem,
     needsKeys(),
   );
   return { root, title };
@@ -91,11 +100,13 @@ export function joinScreen(go: { join: () => void; settings: () => void; way: Wa
   const root = el(
     'div',
     { className: 'start join' },
-    el('p', { className: 'game-name' }, words.TITLE),
+    el('p', { className: 'lettering' }, ...lettering('logo-small')),
     title,
     el('p', { className: 'about' }, words.start.about),
     el('p', { className: 'about' }, words.wayIs(go.way)),
-    el('div', { className: 'choices' }, button(words.join.join, go.join), button(words.settings.title, go.settings)),
+    star(),
+    button(words.join.join, go.join, 'main'),
+    el('div', { className: 'others' }, choice('settings', el('b', {}, words.settings.title), '', go.settings)),
     needsKeys(),
   );
   return { root, title };
@@ -152,7 +163,11 @@ export class Lobby implements Screen {
   private readonly refresh = button(words.refresh, () => location.reload());
   private readonly invitation: HTMLElement;
   private readonly heroes: { choose: HTMLButtonElement; who: HTMLElement }[];
+  /** The chain between the two. */
+  private readonly tie = el('span', { className: 'tie', ariaHidden: 'true' }, icon('chain'));
   private readonly ready: HTMLButtonElement;
+  private readonly keys: HTMLElement;
+  private readonly showKeys: HTMLButtonElement;
   private readonly hint = el('p', { className: 'hint', id: 'ready-hint' });
   private readonly progress = el('p', { className: 'hint' });
   private readonly anew: HTMLButtonElement;
@@ -170,8 +185,10 @@ export class Lobby implements Screen {
       });
       choose.className = `hero ${words.HEROES[hero]}`;
       choose.append(
-        heroPicture(hero),
-        el('span', { className: 'about' }, el('b', {}, names[hero]), ' ', el('span', {}, words.lobby.skills[hero]), ' ', who),
+        el('span', { className: 'portrait' }, picture(words.HEROES[hero])),
+        el('span', { className: 'about' }, el('b', {}, names[hero]), ' ', el('span', {}, words.lobby.skills[hero])),
+        ' ',
+        who,
       );
       return { choose, who };
     });
@@ -185,20 +202,27 @@ export class Lobby implements Screen {
       this.anew.hidden = true;
     });
     this.hasBegun = act.hasBegun;
-    const heroes = el('div', { className: 'heroes', role: 'group', ariaLabel: words.lobby.heroes }, ...this.heroes.map((h) => h.choose));
+    const heroes = el('div', { className: 'heroes', role: 'group', ariaLabel: words.lobby.heroes }, this.heroes[0].choose, this.tie, this.heroes[1].choose);
+    this.keys = el('section', { className: 'panel', id: 'lobby-keys', ariaLabel: words.controls.title, hidden: true }, controls(null, keys), button(words.settings.done, () => this.openKeys(false)));
+    this.showKeys = button(words.controls.title, () => this.openKeys(Boolean(this.keys.hidden)));
+    this.showKeys.ariaExpanded = 'false';
+    this.showKeys.setAttribute('aria-controls', this.keys.id);
     this.root = el(
       'div',
-      { className: 'panel lobby' },
+      { className: 'lobby' },
+      el('p', { className: 'lettering' }, ...lettering('logo-small')),
       this.note,
       this.refresh,
       this.title,
+      star(),
       this.invitation,
       heroes,
-      el('div', { className: 'row' }, this.ready, button(words.back, act.leave)),
+      this.ready,
       this.hint,
-      el('p', { className: 'hint' }, words.wayIs(way)),
       el('div', { className: 'progress' }, this.progress, this.anew),
-      el('section', { ariaLabel: words.controls.title }, controls(null, keys)),
+      el('p', { className: 'hint way' }, words.wayIs(way)),
+      el('div', { className: 'row' }, this.showKeys, button(words.back, act.leave)),
+      this.keys,
     );
   }
 
@@ -233,6 +257,7 @@ export class Lobby implements Screen {
       choose.ariaPressed = String(owner === 'yours');
       choose.ariaDisabled = String(!this.can(hero as 0 | 1));
     });
+    this.tie.dataset.closed = String(me.hero !== null && friend.hero !== null);
     this.ready.ariaPressed = String(me.ready);
     this.ready.ariaDisabled = String(!this.canBeReady);
 
@@ -240,6 +265,17 @@ export class Lobby implements Screen {
     if (!waiting) this.stop();
     if (waiting && this.patience === undefined) this.patience = setTimeout(() => this.showHint(words.lobby.notReadyYet), PATIENCE_MS);
     if (!waiting) this.showHint(me.hero === null ? words.lobby.heroFirst : '');
+  }
+
+  /** What Escape does. Leaving the room by it would be too easy. */
+  back(): void {
+    if (!this.keys.hidden) this.openKeys(false);
+  }
+
+  private openKeys(open: boolean): void {
+    this.keys.hidden = !open;
+    this.showKeys.ariaExpanded = String(open);
+    if (!open) this.showKeys.focus();
   }
 
   /** To be called when it is not shown any more. `update` begins anew. */
@@ -291,8 +327,7 @@ function invitation(link: string): HTMLElement {
   return el(
     'div',
     { className: 'invitation' },
-    el('label', { htmlFor: field.id }, words.lobby.link),
-    el('div', { className: 'row' }, field, copy),
+    el('div', { className: 'pill' }, icon('send'), el('div', {}, el('label', { htmlFor: field.id }, words.lobby.link), field), copy),
     result,
   );
 }
